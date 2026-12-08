@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@layer base {
+  .dz-admin-shell {
+    font-family: var(--font-hanken), "Hanken Grotesk", "Inter", system-ui, sans-serif;
+    background-color: #f8f9fa;
+    color: #111111;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

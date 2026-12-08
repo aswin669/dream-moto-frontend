@@ -1,0 +1,13 @@
+{
+  "name": "dream-moto-store",
+  "version": "1.0.0",
+  "description": "Dream Moto storefront frontend",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": ["motorcycle", "storefront", "ecommerce"],
+  "author": "",
+  "license": "ISC"
+}
+

@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b0b0b">
+  <title>D-ZONE — Everyday Products for a Better Lifestyle | Dream Moto &amp; Decore Dreams</title>
+  <meta name="description" content="D-ZONE is an Indian multi-category consumer products company uniting Dream Moto Accessories, Decore Dreams, and Dream Plastics.">
+  <link rel="icon" type="image/png" href="assets/dzone-watermark.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;1,400;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="dzone-styles.css">
+</head>
+<body>
+
+  <!-- FLOATING QUICK CART PILL (VISIBLE WHEN ITEMS ADDED OR CLICKED) -->
+  <button class="floating-cart-btn" id="dzCartTrigger" aria-label="Open D-Zone Shopping Bag" title="View D-Zone Cart">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
+    <span>Cart</span>
+    <b id="dzCartCount">0</b>
+  </button>
+
+  <!-- TOP NAVIGATION OVER HERO -->
+  <header class="dz-header" id="dzHeader">
+    <div class="dz-container dz-header-inner">
+      <a href="#top" class="dz-logo-link" aria-label="D-ZONE Home">
+        <img src="assets/dzone-logo.png" alt="D-ZONE Logo" class="dz-logo-img">
+      </a>
+
+      <button class="dz-mobile-toggle" id="dzMobileToggle" aria-label="Toggle Menu">☰</button>
+
+      <nav class="dz-nav" id="dzNav">
+        <a href="#top" class="active">Home</a>
+        <a href="#brands">Our Brands</a>
+        <a href="#manufacturing">Manufacturing</a>
+        <a href="#business">Business (B2B)</a>
+        <a href="#about">About Us</a>
+        <a href="#contact" data-open-enquiry="Contact Us">Contact</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- SECTION 1: HERO -->
+  <section class="dz-hero" id="top">
+    <img src="assets/hero-showcase.png" alt="D-ZONE Motorcycle Gear and Home Essentials Showcase" class="dz-hero-bg">
+    <div class="dz-hero-overlay"></div>
+
+    <div class="dz-container dz-hero-content">
+      <h1 class="dz-hero-title">
+        EVERYDAY PRODUCTS<br>
+        <em class="serif-italic">for a better lifestyle</em>
+      </h1>
+      <p class="dz-hero-subtitle">
+        From automotive accessories to home essentials thoughtfully designed, manufactured and delivered for modern India.
+      </p>
+      <div class="dz-hero-ctas">
+        <a href="#featured" class="dz-btn-primary">
+          <span>Shop on D-Zone</span>
+          <span class="dz-btn-arrow">↗</span>
+        </a>
+        <button type="button" class="dz-btn-ghost" id="watchStoryBtn">
+          <span>Watch Our Story</span>
+          <span class="dz-play-circle">▶</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom Trust Strip inside Hero -->
+    <div class="dz-trust-strip">
+      <div class="dz-container dz-trust-grid">
+        <div class="dz-trust-item">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 20h20M4 20V9l5 3V9l5 3V4h6v16"/><path d="M8 16h2m4 0h2"/></svg>
+          <span>In-house<br>Manufacturing</span>
+        </div>
+        <div class="dz-trust-item">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="9" r="6"/><path d="M9 14.5L7 22l5-2.5L17 22l-2-7.5"/><path d="M9.5 9l1.8 1.8L15 7"/></svg>
+          <span>Quality<br>Assured</span>
+        </div>
+        <div class="dz-trust-item">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1" y="5" width="14" height="11" rx="1"/><path d="M15 9h4l3 3v4h-7V9z"/><circle cx="5.5" cy="18.5" r="2"/><circle cx="18.5" cy="18.5" r="2"/></svg>
+          <span>Reliable<br>Delivery</span>
+        </div>
+        <div class="dz-trust-item">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span>Made in<br>India</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 2: FEATURED PRODUCTS ("DISCOVER OUR bestsellers") -->
+  <section class="dz-section dz-white-section" id="featured">
+    <div class="dz-container">
+      <div class="dz-eyebrow-row">
+        <span class="dz-eyebrow-text">FEATURED PRODUCTS</span>
+        <span class="dz-red-line"></span>
+      </div>
+
+      <div class="dz-section-head">
+        <h2 class="dz-section-title">
+          DISCOVER OUR<br>
+          <em class="serif-italic">bestsellers</em>
+        </h2>
+        <button type="button" class="dz-view-all-btn" id="dzViewAllProductsBtn">
+          <span id="dzViewAllText">View All Products</span>
+          <span class="dz-red-sq-btn">↗</span>
+        </button>
+      </div>
+
+      <div class="dz-products-grid" id="dzBestsellersGrid">
+        <!-- Populated dynamically by dzone-app.js -->
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 3: EXPLORE OUR STORE ("THREE STORES one family") -->
+  <section class="dz-section dz-white-section" id="brands">
+    <div class="dz-container">
+      <div class="dz-eyebrow-row">
+        <span class="dz-eyebrow-text">EXPLORE OUR STORE</span>
+        <span class="dz-red-line"></span>
+      </div>
+
+      <div class="dz-split-head">
+        <h2 class="dz-section-title">
+          THREE STORES<br>
+          <em class="serif-italic">one family</em>
+        </h2>
+        <p class="dz-split-desc">
+          Choose the shopping experience that fits your needs, or explore everything on the D-Zone main store.
+        </p>
+      </div>
+
+      <div class="dz-stores-bento">
+        <!-- Store 1: All Products in One Place (D-ZONE Main Store) -->
+        <a href="#featured" class="dz-store-card dz-store-large" id="storeCardAll">
+          <img src="assets/store-all-dzone.png" alt="All Products in One Place" class="dz-store-bg">
+          <div class="dz-store-shade-left"></div>
+          <div class="dz-store-content-top">
+            <img src="assets/dzone-card-logo.png" alt="D-ZONE" class="dz-card-logo-dzone">
+          </div>
+          <div class="dz-store-content-mid">
+            <h3>All Products in<br>One Place</h3>
+          </div>
+          <div class="dz-store-content-bottom">
+            <p>Explore the complete range of products, including Dream Moto, Decore Dreams and more.</p>
+            <span class="dz-white-sq-btn">↗</span>
+          </div>
+        </a>
+
+        <!-- Right Stack -->
+        <div class="dz-stores-right-col">
+          <!-- Store 2: Dream Moto Store -->
+          <a href="./dream-moto-store/" class="dz-store-card dz-store-small">
+            <img src="assets/store-dream-moto.png" alt="Dream Moto Motorcycle & Automotive Accessories" class="dz-store-bg">
+            <div class="dz-store-shade-bottom"></div>
+            <div class="dz-store-content-top">
+              <img src="assets/dream-moto-logo.png" alt="Dream Moto Accessories" class="dz-card-logo-child">
+            </div>
+            <div class="dz-store-content-bottom">
+              <h4>Motorcycle &amp; Automotive<br>Accessories</h4>
+              <span class="dz-white-sq-btn">↗</span>
+            </div>
+          </a>
+
+          <!-- Store 3: Dream Decore / Decore Dreams -->
+          <a href="./dream-decore/" class="dz-store-card dz-store-small">
+            <img src="assets/store-dream-decore.png" alt="Decore Dreams Home Decor & Lifestyle Products" class="dz-store-bg">
+            <div class="dz-store-shade-bottom"></div>
+            <div class="dz-store-content-top">
+              <img src="assets/dream-decore-logo.png" alt="Decore Dreams" class="dz-card-logo-child decore-logo-size">
+            </div>
+            <div class="dz-store-content-bottom">
+              <h4>Home Decor, Organisers &amp;<br>Lifestyle Products</h4>
+              <span class="dz-white-sq-btn">↗</span>
+            </div>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 4: ABOUT US & OUR MANUFACTURING (DREAM PLASTICS) -->
+  <section class="dz-section dz-white-section dz-pt-sm" id="about">
+    <div class="dz-container">
+      <div class="dz-eyebrow-row">
+        <span class="dz-eyebrow-text">ABOUT US</span>
+        <span class="dz-red-line"></span>
+      </div>
+
+      <div class="dz-split-head" id="manufacturing">
+        <h2 class="dz-section-title">
+          A MULTI-CATEGORY<br>
+          <em class="serif-italic">lifestyle store</em>
+        </h2>
+        <p class="dz-split-desc">
+          D-Zone is an Indian multi-category consumer products company focused on making everyday life better through thoughtful design, practical innovation and reliable quality.
+        </p>
+      </div>
+
+      <div class="dz-manufacturing-card">
+        <div class="dz-mfg-photo">
+          <img src="assets/manufacturing-dream-plastics.png" alt="Dream Plastics In-house Manufacturing Facility">
+        </div>
+        <div class="dz-mfg-panel">
+          <img src="assets/dzone-watermark.png" alt="" class="dz-mfg-watermark" aria-hidden="true">
+          <div class="dz-mfg-body">
+            <span class="dz-mfg-eyebrow">OUR MANUFACTURING</span>
+            <h3>Made with<br>Precision<br><em class="serif-italic">Built for Quality.</em></h3>
+            <p>
+              Dream Plastics is the in-house manufacturing backbone of D-Zone, specialising in plastic product manufacturing and development. With a focus on precision, consistent quality and practical innovation, we support the creation of reliable products designed for everyday needs across our growing family of brands.
+            </p>
+          </div>
+          <div class="dz-mfg-footer">
+            <span>About Us</span>
+            <button type="button" class="dz-white-sq-btn" id="openAboutStoryBtn" aria-label="Read About D-Zone">↗</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 5: WHY D-ZONE (RED GRADIENT BAND) -->
+  <section class="dz-why-section">
+    <div class="dz-container">
+      <div class="dz-why-eyebrow">
+        <span class="dz-white-line"></span>
+        <span>WHY D-ZONE</span>
+        <span class="dz-white-line"></span>
+      </div>
+      <h2 class="dz-why-title">
+        A STRONG FOUNDATION<br>FOR LASTING VALUE.
+      </h2>
+
+      <div class="dz-pillars-grid">
+        <div class="dz-pillar-card">
+          <div class="dz-pillar-icon">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ff3b47" stroke-width="1.7"><path d="M6 3h12l4 6-10 12L2 9l4-6z"/><path d="M2 9h20M12 21L8 9l4-6 4 6-4 12z"/></svg>
+          </div>
+          <h3>Thoughtful<br>Product Design</h3>
+          <p>Practical, user-friendly products designed for everyday needs.</p>
+        </div>
+
+        <div class="dz-pillar-card">
+          <div class="dz-pillar-icon">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ff3b47" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </div>
+          <h3>Reliable<br>Manufacturing</h3>
+          <p>Quality craftsmanship and durable products you can trust.</p>
+        </div>
+
+        <div class="dz-pillar-card">
+          <div class="dz-pillar-icon">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ff3b47" stroke-width="1.7"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </div>
+          <h3>For Everyone<br>(D2C &amp; B2B)</h3>
+          <p>Serving individuals and businesses with solutions for every need.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 6: CUSTOMER VOICES + PARTNER WITH US -->
+  <section class="dz-section dz-light-gray-section">
+    <div class="dz-container">
+      <div class="dz-eyebrow-row">
+        <span class="dz-eyebrow-text">CUSTOMER VOICES</span>
+        <span class="dz-red-line"></span>
+      </div>
+
+      <div class="dz-section-head">
+        <h2 class="dz-section-title">
+          VOICES OF<br>
+          <em class="serif-italic">trust</em>
+        </h2>
+        <div class="dz-slider-controls">
+          <button type="button" class="dz-circle-nav" id="revPrevBtn" aria-label="Previous Testimonials">←</button>
+          <button type="button" class="dz-circle-nav" id="revNextBtn" aria-label="Next Testimonials">→</button>
+        </div>
+      </div>
+
+      <div class="dz-voices-grid" id="dzTestimonialsGrid">
+        <!-- Populated by dzone-app.js -->
+      </div>
+
+      <!-- PARTNER WITH US BANNER -->
+      <div class="dz-partner-banner" id="business">
+        <div class="dz-partner-text">
+          <h2>PARTNER WITH US</h2>
+          <p>For distribution, bulk orders or business collaborations, get in touch with our team.</p>
+        </div>
+        <button type="button" class="dz-partner-cta" id="openBusinessEnquiryBtn" data-open-enquiry="Business & B2B Enquiry">
+          <span>Business Enquiry</span>
+          <span class="dz-partner-arrow">↗</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 7: FOOTER -->
+  <footer class="dz-footer" id="contact">
+    <div class="dz-container">
+      <div class="dz-footer-grid">
+        <!-- Brand Column -->
+        <div class="dz-footer-brand">
+          <img src="assets/dzone-logo.png" alt="D-ZONE" class="dz-footer-logo">
+          <p class="dz-footer-tagline">
+            Smart &amp; practical utility products for everyday life
+          </p>
+          <div class="dz-footer-child-badges">
+            <a href="./dream-moto-store/" class="dz-child-badge" title="Visit Dream Moto Store">
+              <img src="assets/dream-moto-logo.png" alt="Dream Moto">
+            </a>
+            <a href="./dream-decore/" class="dz-child-badge" title="Visit Decore Dreams Store">
+              <img src="assets/dream-decore-logo.png" alt="Decore Dreams">
+            </a>
+          </div>
+        </div>
+
+        <!-- Quick Links -->
+        <div class="dz-footer-col">
+          <h4>Quick Links</h4>
+          <a href="#top">Home</a>
+          <a href="#brands">Our brands</a>
+          <a href="#manufacturing">Manufacturing</a>
+          <a href="#about">About Us</a>
+          <a href="#contact" data-open-enquiry="Contact Us">Contact Us</a>
+        </div>
+
+        <!-- For Business -->
+        <div class="dz-footer-col">
+          <h4>For Business</h4>
+          <a href="#business" data-open-enquiry="Business Enquiry">Business enquiry</a>
+          <a href="#business" data-open-enquiry="Distributors Application">Distributors</a>
+          <a href="#business" data-open-enquiry="Bulk Orders Quote">Bulk orders</a>
+          <a href="#business" data-open-enquiry="Partner With D-Zone">Partner with us</a>
+        </div>
+
+        <!-- Support -->
+        <div class="dz-footer-col">
+          <h4>Support</h4>
+          <a href="./dream-moto-store/#/faq">FAQs</a>
+          <a href="./dream-moto-store/#/shipping">Shipping &amp; Delivery</a>
+          <a href="./dream-moto-store/#/returns">Returns &amp; Refunds</a>
+          <a href="#warranty" data-open-info="warranty">Warranty</a>
+          <a href="#product-care" data-open-info="care">Product care</a>
+        </div>
+
+        <!-- Stay Connected -->
+        <div class="dz-footer-col dz-footer-subscribe">
+          <h4>Stay Connected</h4>
+          <p>Get product updates, new launches and exclusive offers.</p>
+          <form class="dz-newsletter-form" id="dzNewsletterForm">
+            <input type="email" id="dzNewsEmail" required placeholder="Enter your email address">
+            <button type="submit" aria-label="Subscribe">→</button>
+          </form>
+          <div class="dz-social-row">
+            <a href="https://www.instagram.com/dream_.moto/" target="_blank" rel="noreferrer" aria-label="Instagram" class="dz-social-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1"/></svg>
+            </a>
+            <a href="https://youtube.com/@dreammoto" target="_blank" rel="noreferrer" aria-label="YouTube" class="dz-social-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.33z"/><polygon points="9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02"/></svg>
+            </a>
+            <a href="https://facebook.com/" target="_blank" rel="noreferrer" aria-label="Facebook" class="dz-social-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>
+            </a>
+            <a href="https://linkedin.com/" target="_blank" rel="noreferrer" aria-label="LinkedIn" class="dz-social-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="dz-footer-bottom">
+        <span>© 2026 D-ZONE. All rights reserved.</span>
+        <div class="dz-footer-legal">
+          <a href="./dream-moto-store/#/privacy">Privacy Policy</a>
+          <a href="./dream-moto-store/#/terms">Terms &amp; Conditions</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- MODAL OVERLAY -->
+  <div class="dz-overlay" id="dzOverlay"></div>
+
+  <!-- D-ZONE CART DRAWER -->
+  <aside class="dz-drawer" id="dzCartDrawer" aria-label="D-Zone Cart">
+    <div class="dz-drawer-head">
+      <div>
+        <small>D-ZONE UNIFIED BAG</small>
+        <h3>Your Cart (<span id="dzDrawerCount">0</span>)</h3>
+      </div>
+      <button type="button" class="dz-close-btn" data-dz-close>✕</button>
+    </div>
+    <div class="dz-drawer-body" id="dzCartItems"></div>
+    <div class="dz-drawer-foot" id="dzCartFoot"></div>
+  </aside>
+
+  <!-- SHARED INTERACTIVE MODAL (STORY / ENQUIRY / INFO) -->
+  <div class="dz-modal" id="dzModal">
+    <button type="button" class="dz-close-btn dz-modal-close" data-dz-close>✕</button>
+    <div id="dzModalBody"></div>
+  </div>
+
+  <div class="dz-toast" id="dzToast"></div>
+  <script src="dzone-app.js"></script>
+</body>
+</html>

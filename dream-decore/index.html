@@ -1,0 +1,1158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#090909">
+  <title>Dream Decore — Architectural Living & Studio Decor | By Dzone</title>
+  <meta name="description" content="Dream Decore by Dzone — Sculptural lighting, walnut furniture, acoustic panels, ceramics, and moto-studio display pieces.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- PUBLIC STOREFRONT SHELL -->
+  <div id="storeRoot">
+    <!-- Top Announcement Bar -->
+    <div class="announcement">
+      <a href="../" style="color:var(--red); font-weight:800;">← DZONE PARENT HUB</a>
+      <i></i>
+      <span>⚡ FREE WHITE-GLOVE SHIPPING ABOVE ₹2,499</span>
+      <i></i>
+      <a href="../dream-moto-store/" style="color:#ccc;">DREAM MOTO STORE ↗</a>
+      <i></i>
+      <a href="#/admin" class="badge-admin"><i></i> ADMIN PANEL ↗</a>
+    </div>
+
+    <!-- Main Header -->
+    <header class="site-header">
+      <a class="brand" href="#/" aria-label="Dream Decore home">
+        <span class="brand-mark">D<span>D</span></span>
+        <span class="brand-name">DREAM<br>DECORE</span>
+      </a>
+
+      <button class="mobile-menu icon-btn" id="mobileMenu" aria-label="Open menu">☰</button>
+
+      <nav class="main-nav" id="mainNav">
+        <a href="#/" class="nav-link active" data-route="">Home</a>
+        <a href="#/shop" class="nav-link" data-route="shop">Shop All <span class="tiny-caret">⌄</span></a>
+        <a href="#/categories" class="nav-link" data-route="categories">Categories</a>
+        <a href="#/track" class="nav-link" data-route="track">Track Order</a>
+        <a href="#/about" class="nav-link" data-route="about">Our Story</a>
+        <a href="#/faq" class="nav-link" data-route="faq">FAQ</a>
+        <a href="#/contact" class="nav-link" data-route="contact">Contact</a>
+      </nav>
+
+      <div class="header-actions">
+        <label class="search-box">
+          <span>⌕</span>
+          <input id="searchInput" type="search" placeholder="Search lighting, furniture, art..." autocomplete="off">
+        </label>
+        <button class="icon-btn" id="accountBtn" title="Customer Account" aria-label="Account">♙</button>
+        <button class="icon-btn with-count" id="wishlistBtn" title="Wishlist" aria-label="Wishlist">
+          ♡<b id="wishCount">0</b>
+        </button>
+        <button class="icon-btn with-count" id="cartBtn" title="Shopping Cart" aria-label="Shopping cart">
+          ♧<b id="cartCount">0</b>
+        </button>
+        <a href="#/admin" class="badge-admin" style="margin-left: 6px;"><i></i> ADMIN</a>
+      </div>
+    </header>
+
+    <!-- MAIN VIEWS CONTAINER -->
+    <main id="mainContainer">
+
+      <!-- 1. HOME VIEW -->
+      <section class="page-view active" id="viewHome">
+        <!-- Hero Section -->
+        <section class="hero" id="home">
+          <div class="hero-shade"></div>
+          <div class="hero-content">
+            <p class="eyebrow"><span></span> DZONE DESIGN HOUSE • ARCHITECTURAL INTERIORS</p>
+            <h1>SHAPE YOUR<br><em>SPACE.</em></h1>
+            <p class="hero-copy">Sculptural lighting, heirloom furniture, and<br>custom studio decor by Dzone.</p>
+            <div style="display:flex; gap:12px; flex-wrap:wrap;">
+              <a class="btn btn-red" href="#/shop">SHOP THE COLLECTION <span>↗</span></a>
+              <a class="btn btn-outline" href="#/categories">EXPLORE CATEGORIES <span>→</span></a>
+            </div>
+            <div class="hero-meta">
+              <strong>01</strong><span>/ 03</span><i></i><small>ARCHITECTURAL STUDIO COLLECTION</small>
+            </div>
+          </div>
+          <div class="hero-stamp">
+            <span>DD / 02</span>
+            <b>CRAFT<br>MODERN<br>LIVING</b>
+            <small>BY DZONE GROUP</small>
+          </div>
+        </section>
+
+        <!-- Category Strip -->
+        <section class="category-strip section-wrap" id="homeCategories">
+          <button class="category active" data-category="All"><span class="cat-icon">◉</span><b>ALL DECORE</b></button>
+          <button class="category" data-category="Lighting"><span class="cat-icon">☀</span><b>LIGHTING</b></button>
+          <button class="category" data-category="Furniture"><span class="cat-icon">🛋</span><b>FURNITURE</b></button>
+          <button class="category" data-category="Wall Art"><span class="cat-icon">🖼</span><b>WALL ART</b></button>
+          <button class="category" data-category="Accents"><span class="cat-icon">🏺</span><b>CERAMICS</b></button>
+          <button class="category" data-category="Garage Studio"><span class="cat-icon">⚙</span><b>MOTO STUDIO</b></button>
+        </section>
+
+        <!-- Featured Products Grid -->
+        <section class="shop-section section-wrap">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow red-text">THE DREAM DECORE EDIT</p>
+              <h2>ATELIER <em>SIGNATURES</em></h2>
+            </div>
+            <a href="#/shop" class="text-link">VIEW ALL PRODUCTS ↗</a>
+          </div>
+          <div class="shop-toolbar">
+            <span id="featuredCount">Showing featured essentials</span>
+            <select id="homeSortSelect" aria-label="Sort products">
+              <option value="featured">Sort: Featured</option>
+              <option value="low">Price: Low to High</option>
+              <option value="high">Price: High to Low</option>
+              <option value="name">Name: A to Z</option>
+            </select>
+          </div>
+          <div class="product-grid" id="featuredProductGrid"></div>
+        </section>
+
+        <!-- Flash Sale / Limited Deal Banner -->
+        <section class="section-wrap" style="margin-bottom: 50px;" id="homeFlashSaleBanner"></section>
+
+        <!-- Brand Campaign Banner -->
+        <section class="campaign">
+          <div class="campaign-image"></div>
+          <div class="campaign-content">
+            <p class="eyebrow">CURATED UNDER THE DZONE HOUSE</p>
+            <h2>DESIGNED FOR<br><em>PERMANENCE.</em></h2>
+            <p>From solid travertine and walnut to signature moto-studio helmet displays — pieces crafted to anchor every room.</p>
+            <a class="btn btn-outline" href="#/shop">EXPLORE FULL CATALOG ↗</a>
+          </div>
+        </section>
+
+        <!-- Customer Testimonials Section -->
+        <section class="section-wrap" style="padding: 60px 0 30px;">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow red-text">COMMUNITY VOICES</p>
+              <h2>WHAT CLIENTS <em>SAY</em></h2>
+            </div>
+            <span style="font-size:11px; color:#888;">Verified Architects & Collectors Across India</span>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:20px;" id="homeTestimonials"></div>
+        </section>
+
+        <!-- Benefits Row -->
+        <section class="benefits section-wrap">
+          <div><span>↗</span><p><b>FREE SHIPPING</b><small>On orders above ₹2,499</small></p></div>
+          <div><span>◇</span><p><b>SECURE CHECKOUT</b><small>Protected 256-bit payments</small></p></div>
+          <div><span>⟲</span><p><b>EASY RETURNS</b><small>Within 7 days of delivery</small></p></div>
+          <div><span>♧</span><p><b>STUDIO CONCIERGE</b><small>Expert team ready to help</small></p></div>
+        </section>
+
+        <!-- Newsletter Subscription -->
+        <section class="newsletter">
+          <div>
+            <p class="eyebrow red-text">THE ATELIER JOURNAL</p>
+            <h2>PRIVATE STUDIO <em>DROPS.</em></h2>
+            <p>Receive early access to numbered lighting drops, walnut runs, and Dzone collector previews.</p>
+          </div>
+          <form id="newsletterForm">
+            <input type="email" placeholder="Your email address" required>
+            <button class="btn btn-red" type="submit">JOIN THE CLUB ↗</button>
+          </form>
+        </section>
+      </section>
+
+      <!-- 2. SHOP / ALL PRODUCTS & SEARCH RESULTS VIEW -->
+      <section class="page-view section-wrap" id="viewShop" style="padding: 30px 0 80px;">
+        <div class="breadcrumbs">
+          <a href="#/">Home</a> <span>/</span> <span style="color:#fff;">Shop All Products</span>
+        </div>
+
+        <div class="section-heading" style="margin-bottom: 15px;">
+          <div>
+            <p class="eyebrow red-text">CATALOGUE</p>
+            <h1 style="font:800 48px/0.95 var(--display); margin:0;">ALL <em>INTERIOR DECORE</em></h1>
+          </div>
+          <div style="display:flex; align-items:center; gap:12px;">
+            <select id="shopSortSelect" aria-label="Sort products" style="background:#151515; color:#ccc; border:1px solid #333; padding:9px 14px;">
+              <option value="featured">Sort: Featured</option>
+              <option value="low">Price: Low to High</option>
+              <option value="high">Price: High to Low</option>
+              <option value="rating">Highest Rated</option>
+              <option value="name">Name: A to Z</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Active Filter Chips -->
+        <div class="active-filters-bar" id="activeFilterChips"></div>
+
+        <!-- Main Shop Layout -->
+        <div class="shop-layout">
+          <!-- Filter Sidebar -->
+          <aside class="filter-sidebar">
+            <div class="filter-block">
+              <div class="filter-title"><span>CATEGORIES</span> <button id="clearCategoryFilter" style="background:none;border:0;color:var(--red);font-size:10px;cursor:pointer;">Clear</button></div>
+              <div class="filter-list" id="shopCategoryFilterList"></div>
+            </div>
+
+            <div class="filter-block">
+              <div class="filter-title">PRICE RANGE (₹)</div>
+              <div class="price-range-inputs">
+                <input type="number" id="minPriceInput" placeholder="Min" value="0">
+                <span>—</span>
+                <input type="number" id="maxPriceInput" placeholder="Max" value="30000">
+              </div>
+            </div>
+
+            <div class="filter-block">
+              <div class="filter-title">MINIMUM RATING</div>
+              <div class="filter-list">
+                <label><input type="radio" name="ratingFilter" value="0" checked> All Ratings</label>
+                <label><input type="radio" name="ratingFilter" value="4.5"> 4.5 ★ & above</label>
+                <label><input type="radio" name="ratingFilter" value="4.0"> 4.0 ★ & above</label>
+              </div>
+            </div>
+
+            <div class="filter-block">
+              <div class="filter-title">AVAILABILITY</div>
+              <div class="filter-list">
+                <label><input type="checkbox" id="inStockOnlyCheckbox"> In Stock Only</label>
+              </div>
+            </div>
+
+            <div class="filter-actions">
+              <button class="btn btn-red" id="applyShopFiltersBtn">APPLY</button>
+              <button class="btn btn-secondary" id="resetShopFiltersBtn">RESET</button>
+            </div>
+          </aside>
+
+          <!-- Products Content Area -->
+          <div>
+            <div style="margin-bottom: 16px; font-size:12px; color:#888;" id="shopResultsSummary">Showing products</div>
+            <div class="product-grid" id="shopProductGrid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. PRODUCT CATEGORIES VIEW -->
+      <section class="page-view section-wrap" id="viewCategories" style="padding: 30px 0 80px;">
+        <div class="breadcrumbs">
+          <a href="#/">Home</a> <span>/</span> <span style="color:#fff;">Product Categories</span>
+        </div>
+        <div class="section-heading" style="margin-bottom: 30px;">
+          <div>
+            <p class="eyebrow red-text">EXPLORE BY SPECIALIZATION</p>
+            <h1 style="font:800 48px/0.95 var(--display); margin:0;">PRODUCT <em>CATEGORIES</em></h1>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:22px;" id="categoriesGrid"></div>
+      </section>
+
+      <!-- 4. PRODUCT DETAILS VIEW -->
+      <section class="page-view section-wrap" id="viewProductDetail" style="padding: 20px 0 80px;">
+        <div class="breadcrumbs" id="detailBreadcrumbs">
+          <a href="#/">Home</a> <span>/</span> <a href="#/shop">Shop</a> <span>/</span> <span style="color:#fff;" id="detailBreadcrumbTitle">Product</span>
+        </div>
+
+        <div class="product-details-container">
+          <!-- Image Gallery -->
+          <div class="gallery-container">
+            <div class="gallery-main">
+              <img id="detailMainImg" src="" alt="Product">
+              <span class="product-tag" id="detailTag" style="position:absolute;top:15px;left:15px;"></span>
+            </div>
+            <div class="gallery-thumbnails" id="detailThumbnails"></div>
+          </div>
+
+          <!-- Product Details Content -->
+          <div class="product-detail-content">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span class="product-category" id="detailCategory" style="font-size:11px; letter-spacing:2px;">LIGHTING</span>
+              <span style="font-size:11px; color:#777;" id="detailSku">SKU: DD-101</span>
+            </div>
+
+            <h1 id="detailName">Product Title</h1>
+
+            <div class="rating-summary-row">
+              <span class="stars" id="detailStars">★★★★★</span>
+              <span id="detailRatingText">4.9 (24 reviews)</span>
+              <span style="color:#444;">•</span>
+              <span id="detailStockBadge" class="stock-badge">In Stock - Ready to Ship</span>
+            </div>
+
+            <div class="price-row" style="margin: 8px 0;">
+              <span class="price" id="detailPrice" style="font-size:28px;">₹7,999</span>
+              <span class="old-price" id="detailOldPrice" style="font-size:16px;">₹9,999</span>
+              <span class="discount" id="detailDiscount">20% OFF</span>
+            </div>
+
+            <p style="color:#ccc; line-height:1.7; font-size:13px;" id="detailDesc">Description goes here.</p>
+
+            <!-- Color Options -->
+            <div class="variant-selector-group">
+              <span class="variant-title">FINISH / COLOR</span>
+              <div class="color-chips" id="detailColorChips"></div>
+            </div>
+
+            <!-- Size Options -->
+            <div class="variant-selector-group">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span class="variant-title">DIMENSIONS / EDITION</span>
+                <a href="#/faq" style="font-size:10px; color:var(--red); letter-spacing:1px;">SIZE GUIDE ↗</a>
+              </div>
+              <div class="size-chips" id="detailSizeChips"></div>
+            </div>
+
+            <!-- Quantity & Actions -->
+            <div class="qty-cta-row">
+              <div class="qty-control">
+                <button id="detailQtyMinus">−</button>
+                <span id="detailQtyVal">1</span>
+                <button id="detailQtyPlus">+</button>
+              </div>
+              <div class="cta-group">
+                <button class="btn btn-red" id="detailAddToCartBtn">ADD TO CART ↗</button>
+                <button class="btn btn-secondary" id="detailBuyNowBtn">BUY NOW ⚡</button>
+                <button class="wish-toggle" id="detailWishBtn" style="position:static; width:48px; height:48px; border-radius:0; border:1px solid #444;" title="Add to Wishlist">♡</button>
+              </div>
+            </div>
+
+            <!-- Assurance -->
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; border-top:1px solid #252525; padding-top:18px; margin-top:10px; font-size:11px; color:#aaa;">
+              <div>✓ Free White-Glove over ₹2,499</div>
+              <div>✓ 7-Day Hassle-Free Returns</div>
+              <div>✓ FSC Wood & Kiln-Fired Craft</div>
+              <div>✓ Secure Encrypted Payments</div>
+            </div>
+
+            <!-- Specifications Table -->
+            <div style="margin-top: 15px;">
+              <h3 style="font:800 20px var(--display); margin:0 0 10px;">TECHNICAL SPECIFICATIONS</h3>
+              <table class="specs-table" id="detailSpecsTable"></table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Reviews & Ratings Section -->
+        <section class="reviews-section">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow red-text">CUSTOMER VERIFICATION</p>
+              <h2>RATINGS & <em>REVIEWS</em></h2>
+            </div>
+            <button class="btn btn-secondary" id="openReviewFormBtn">WRITE A REVIEW ↗</button>
+          </div>
+
+          <div class="reviews-grid">
+            <div class="review-score-box">
+              <div class="big-score" id="detailBigScore">4.9</div>
+              <div class="stars" id="detailBigStars">★★★★★</div>
+              <p style="font-size:11px; color:#888; margin:5px 0 0;" id="detailTotalReviewsText">Based on 28 verified reviews</p>
+
+              <div class="score-breakdown">
+                <div class="score-row"><span>5★</span><div class="score-bar"><div class="score-fill" style="width:82%;"></div></div><span>82%</span></div>
+                <div class="score-row"><span>4★</span><div class="score-bar"><div class="score-fill" style="width:14%;"></div></div><span>14%</span></div>
+                <div class="score-row"><span>3★</span><div class="score-bar"><div class="score-fill" style="width:4%;"></div></div><span>4%</span></div>
+                <div class="score-row"><span>2★</span><div class="score-bar"><div class="score-fill" style="width:0%;"></div></div><span>0%</span></div>
+                <div class="score-row"><span>1★</span><div class="score-bar"><div class="score-fill" style="width:0%;"></div></div><span>0%</span></div>
+              </div>
+            </div>
+
+            <div>
+              <!-- Write Review Card (Toggled) -->
+              <div class="review-form-card" id="writeReviewCard" style="display:none; margin-top:0; margin-bottom:25px;">
+                <h4>SHARE YOUR STUDIO REVIEW</h4>
+                <form id="writeReviewForm">
+                  <div class="star-rating-select" id="starRatingSelector">
+                    <span data-star="1">★</span>
+                    <span data-star="2">★</span>
+                    <span data-star="3">★</span>
+                    <span data-star="4">★</span>
+                    <span data-star="5" class="active">★</span>
+                  </div>
+                  <div class="form-grid-2" style="margin-bottom:12px;">
+                    <div class="form-group">
+                      <label>YOUR NAME</label>
+                      <input id="revName" required placeholder="e.g. Meera Nair">
+                    </div>
+                    <div class="form-group">
+                      <label>REVIEW HEADLINE</label>
+                      <input id="revTitle" required placeholder="e.g. Museum-grade finish & warm lighting">
+                    </div>
+                  </div>
+                  <div class="form-group" style="margin-bottom:14px;">
+                    <label>DETAILED REVIEW</label>
+                    <textarea id="revComment" rows="3" required placeholder="Share notes on finish quality, illumination warmth, materials, and room placement."></textarea>
+                  </div>
+                  <div style="display:flex; gap:10px;">
+                    <button class="btn btn-red" type="submit">SUBMIT REVIEW ↗</button>
+                    <button class="btn btn-secondary" type="button" id="cancelReviewBtn">CANCEL</button>
+                  </div>
+                </form>
+              </div>
+
+              <!-- Reviews List -->
+              <div id="detailReviewsList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Related Products Grid -->
+        <section style="margin-top: 50px;">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow red-text">CURATED PAIRINGS</p>
+              <h2>RELATED <em>DECORE</em></h2>
+            </div>
+          </div>
+          <div class="product-grid" id="detailRelatedGrid"></div>
+        </section>
+      </section>
+
+      <!-- 5. WISHLIST VIEW -->
+      <section class="page-view section-wrap" id="viewWishlist" style="padding: 30px 0 80px;">
+        <div class="breadcrumbs">
+          <a href="#/">Home</a> <span>/</span> <span style="color:#fff;">My Saved Wishlist</span>
+        </div>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow red-text">SAVED FOR LATER</p>
+            <h1 style="font:800 48px/0.95 var(--display); margin:0;">MY <em>WISHLIST</em></h1>
+          </div>
+          <button class="btn btn-secondary" id="clearAllWishlistBtn">CLEAR WISHLIST</button>
+        </div>
+        <div class="product-grid" id="fullWishlistGrid"></div>
+      </section>
+
+      <!-- 6. SHOPPING CART VIEW -->
+      <section class="page-view section-wrap" id="viewCart" style="padding: 30px 0 80px;">
+        <div class="breadcrumbs">
+          <a href="#/">Home</a> <span>/</span> <span style="color:#fff;">Shopping Cart</span>
+        </div>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow red-text">CURRENT ORDER</p>
+            <h1 style="font:800 48px/0.95 var(--display); margin:0;">SHOPPING <em>CART</em></h1>
+          </div>
+        </div>
+
+        <div class="checkout-container">
+          <div id="fullCartLines"></div>
+
+          <aside class="order-summary-card">
+            <h3 style="font:800 24px var(--display); margin:0 0 16px;">ORDER SUMMARY</h3>
+
+            <div class="summary-line"><span>Items Subtotal</span><span id="cartSubtotal">₹0</span></div>
+            <div class="summary-line"><span>Coupon Discount</span><span id="cartDiscount" style="color:#4ade80;">- ₹0</span></div>
+            <div class="summary-line"><span>Standard Shipping</span><span id="cartShipping">₹0</span></div>
+            <div class="summary-line"><span>Estimated Tax (18% GST)</span><span id="cartTax">Included</span></div>
+            <div class="summary-line total"><span>Estimated Total</span><span id="cartGrandTotal">₹0</span></div>
+
+            <div class="coupon-input-box">
+              <input type="text" id="cartCouponInput" placeholder="PROMO CODE (e.g. DECORE15)">
+              <button class="btn btn-secondary" id="applyCartCouponBtn">APPLY</button>
+            </div>
+            <div id="couponMessage" style="font-size:11px; margin-bottom:14px;"></div>
+
+            <a href="#/checkout" class="btn btn-red" style="width:100%;" id="proceedCheckoutBtn">PROCEED TO CHECKOUT ↗</a>
+            <p style="text-align:center; font-size:10px; color:#888; margin-top:14px;">🔒 256-Bit SSL Encrypted & Protected</p>
+          </aside>
+        </div>
+      </section>
+
+      <!-- 7. CHECKOUT VIEW -->
+      <section class="page-view section-wrap" id="viewCheckout" style="padding: 30px 0 80px;">
+        <div class="breadcrumbs">
+          <a href="#/">Home</a> <span>/</span> <a href="#/cart">Cart</a> <span>/</span> <span style="color:#fff;">Checkout</span>
+        </div>
+        <div class="section-heading" style="margin-bottom: 25px;">
+          <div>
+            <p class="eyebrow red-text">STEP-BY-STEP</p>
+            <h1 style="font:800 48px/0.95 var(--display); margin:0;">EXPRESS <em>CHECKOUT</em></h1>
+          </div>
+        </div>
+
+        <form id="fullCheckoutForm" class="checkout-container">
+          <!-- Left Steps -->
+          <div class="checkout-steps">
+            <!-- Step 1: Customer Contact -->
+            <div class="checkout-step-card">
+              <div class="step-header">
+                <span class="step-num">1</span>
+                <h3>CONTACT INFORMATION</h3>
+              </div>
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label>FULL NAME *</label>
+                  <input id="chkName" required value="Meera Nair" placeholder="Full name">
+                </div>
+                <div class="form-group">
+                  <label>EMAIL ADDRESS *</label>
+                  <input id="chkEmail" type="email" required value="meera.interiors@gmail.com" placeholder="email@domain.com">
+                </div>
+              </div>
+              <div class="form-group" style="margin-top:12px;">
+                <label>PHONE NUMBER (FOR DELIVERY UPDATES) *</label>
+                <input id="chkPhone" required value="+91 98801 44556" placeholder="+91 98765 43210">
+              </div>
+            </div>
+
+            <!-- Step 2: Shipping Address -->
+            <div class="checkout-step-card">
+              <div class="step-header">
+                <span class="step-num">2</span>
+                <h3>DELIVERY ADDRESS</h3>
+              </div>
+              <div class="form-group" style="margin-bottom:12px;">
+                <label>STREET ADDRESS / FLAT / BUILDING *</label>
+                <input id="chkAddress" required value="Villa 14, Palm Meadows Phase 2" placeholder="House/Flat, Building, Street">
+              </div>
+              <div class="form-grid-2" style="margin-bottom:12px;">
+                <div class="form-group">
+                  <label>CITY *</label>
+                  <input id="chkCity" required value="Bangalore" placeholder="City">
+                </div>
+                <div class="form-group">
+                  <label>STATE *</label>
+                  <input id="chkState" required value="Karnataka" placeholder="State">
+                </div>
+              </div>
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label>PINCODE *</label>
+                  <input id="chkPincode" required value="560066" placeholder="6-digit PIN">
+                </div>
+                <div class="form-group">
+                  <label>DELIVERY NOTES (OPTIONAL)</label>
+                  <input id="chkNotes" placeholder="e.g. Leave with security">
+                </div>
+              </div>
+            </div>
+
+            <!-- Step 3: Shipping Method -->
+            <div class="checkout-step-card">
+              <div class="step-header">
+                <span class="step-num">3</span>
+                <h3>SHIPPING METHOD</h3>
+              </div>
+              <label class="shipping-method-option selected">
+                <div>
+                  <b style="font-size:13px; display:block;">Standard Courier Delivery</b>
+                  <span style="font-size:11px; color:#888;">Delivery in 3-5 business days across India</span>
+                </div>
+                <b id="chkStandardFee">FREE</b>
+              </label>
+              <label class="shipping-method-option">
+                <div>
+                  <b style="font-size:13px; display:block;">White-Glove Express Dispatch (+ ₹499)</b>
+                  <span style="font-size:11px; color:#888;">Scheduled next-day van delivery & foam unboxing</span>
+                </div>
+                <b>₹499</b>
+              </label>
+            </div>
+
+            <!-- Step 4: Payment Selection -->
+            <div class="checkout-step-card">
+              <div class="step-header">
+                <span class="step-num">4</span>
+                <h3>PAYMENT METHOD</h3>
+              </div>
+              <label class="payment-method-option selected">
+                <div>
+                  <b style="font-size:13px; display:block;">⚡ UPI / Instant QR (Google Pay, PhonePe, Paytm)</b>
+                  <span style="font-size:11px; color:#888;">Fastest zero-fee payment</span>
+                </div>
+                <span style="color:#22c55e;">RECOMMENDED</span>
+              </label>
+              <label class="payment-method-option">
+                <div>
+                  <b style="font-size:13px; display:block;">💳 Credit / Debit Card (Visa, MasterCard, RuPay)</b>
+                  <span style="font-size:11px; color:#888;">Encrypted 3D Secure verification</span>
+                </div>
+              </label>
+              <label class="payment-method-option">
+                <div>
+                  <b style="font-size:13px; display:block;">🏛 Net Banking (All Major Indian Banks)</b>
+                  <span style="font-size:11px; color:#888;">SBI, HDFC, ICICI, Axis & others</span>
+                </div>
+              </label>
+              <label class="payment-method-option">
+                <div>
+                  <b style="font-size:13px; display:block;">💵 Cash on Delivery (COD)</b>
+                  <span style="font-size:11px; color:#888;">Pay cash or UPI at your doorstep upon arrival</span>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Right Summary -->
+          <aside class="order-summary-card">
+            <h3 style="font:800 24px var(--display); margin:0 0 16px;">REVIEW ORDER</h3>
+            <div id="checkoutSummaryItems" style="border-bottom:1px solid #282828; padding-bottom:15px; margin-bottom:15px; max-height:260px; overflow-y:auto;"></div>
+
+            <div class="summary-line"><span>Subtotal</span><span id="chkSubtotal">₹0</span></div>
+            <div class="summary-line"><span>Coupon Discount</span><span id="chkDiscount" style="color:#4ade80;">- ₹0</span></div>
+            <div class="summary-line"><span>Shipping</span><span id="chkShipping">FREE</span></div>
+            <div class="summary-line total"><span>Total Amount</span><span id="chkTotal">₹0</span></div>
+
+            <button type="submit" class="btn btn-red" style="width:100%; margin-top:20px;">PLACE DEMO ORDER ↗</button>
+            <p style="text-align:center; font-size:10px; color:#777; margin-top:12px;">This demo creates a real order in your local store database.</p>
+          </aside>
+        </form>
+      </section>
+
+      <!-- 8. ORDER CONFIRMATION VIEW -->
+      <section class="page-view section-wrap" id="viewOrderConfirmation">
+        <div class="receipt-wrapper">
+          <div class="receipt-header">
+            <div class="success-icon">✓</div>
+            <p class="eyebrow red-text">PAYMENT SUCCESSFUL • ORDER VERIFIED</p>
+            <h2>CURATED! YOUR DECORE ORDER IS PLACED!</h2>
+            <p style="color:#aaa; font-size:13px; margin:0;">Our studio team has confirmed your order and started protective foam-crating.</p>
+            <div class="order-num-tag" id="confirmOrderId">ORDER #DD-40121</div>
+          </div>
+
+          <div style="padding: 25px 0; border-bottom:1px solid #282828;">
+            <h4 style="font:800 18px var(--display); margin:0 0 12px;">DELIVERY SUMMARY</h4>
+            <div class="form-grid-2" style="font-size:12px; color:#aaa;">
+              <div>
+                <b style="color:#fff; display:block; margin-bottom:4px;">Shipping To:</b>
+                <span id="confirmName">Meera Nair</span><br>
+                <span id="confirmAddress">Villa 14, Palm Meadows Phase 2, Bangalore - 560066</span><br>
+                <span id="confirmPhone">Phone: +91 98801 44556</span>
+              </div>
+              <div>
+                <b style="color:#fff; display:block; margin-bottom:4px;">Delivery Method & ETA:</b>
+                <span>Dzone White-Glove Courier</span><br>
+                <span style="color:#22c55e;">Estimated Delivery: 3-5 Business Days</span><br>
+                <span>Payment Mode: Verified</span>
+              </div>
+            </div>
+          </div>
+
+          <div style="padding: 25px 0; border-bottom:1px solid #282828;">
+            <h4 style="font:800 18px var(--display); margin:0 0 12px;">ORDER ITEMS</h4>
+            <div id="confirmItemsList"></div>
+            <div style="display:flex; justify-content:space-between; margin-top:14px; font-size:16px; font-weight:800;">
+              <span>Amount Paid</span>
+              <span id="confirmTotal" style="color:var(--red);">₹9,498</span>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:12px; margin-top:25px; flex-wrap:wrap;">
+            <a href="#/track" class="btn btn-red" id="confirmTrackBtn" style="flex:1;">TRACK LIVE SHIPMENT ↗</a>
+            <a href="#/shop" class="btn btn-secondary" style="flex:1;">CONTINUE SHOPPING</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 9. ORDER TRACKING VIEW -->
+      <section class="page-view section-wrap" id="viewTrackOrder" style="padding: 30px 0 80px;">
+        <div class="breadcrumbs">
+          <a href="#/">Home</a> <span>/</span> <span style="color:#fff;">Order Tracking</span>
+        </div>
+
+        <div class="tracking-wrapper">
+          <div class="section-heading" style="margin-bottom: 20px; text-align:center; display:block;">
+            <p class="eyebrow red-text">REAL-TIME SHIPMENT STATUS</p>
+            <h1 style="font:800 48px/0.95 var(--display); margin:0;">TRACK YOUR <em>DECORE ORDER</em></h1>
+            <p style="color:#aaa; font-size:13px; max-width:500px; margin:10px auto 0;">Enter your Order ID (e.g. DD-40121 or DD-40098) to inspect real-time courier checkpoints and delivery status.</p>
+          </div>
+
+          <form id="trackOrderForm" style="display:flex; gap:10px; max-width:550px; margin:25px auto;">
+            <input id="trackInput" required placeholder="Enter Order ID (e.g. DD-40121)" style="flex:1; background:#141414; border:1px solid #333; color:#fff; padding:12px 16px; text-transform:uppercase;">
+            <button class="btn btn-red" type="submit">TRACK SHIPMENT ↗</button>
+          </form>
+
+          <div class="timeline-card" id="trackingDetailsCard">
+            <!-- Populated via Javascript -->
+          </div>
+        </div>
+      </section>
+
+      <!-- 10. CUSTOMER ACCOUNT & ORDERS DASHBOARD -->
+      <section class="page-view section-wrap" id="viewAccount" style="padding: 30px 0 80px;">
+        <div class="breadcrumbs">
+          <a href="#/">Home</a> <span>/</span> <span style="color:#fff;">Customer Dashboard</span>
+        </div>
+
+        <div class="account-layout">
+          <aside class="account-nav">
+            <div style="padding: 0 22px 20px; border-bottom:1px solid #242424; margin-bottom:10px; display:flex; align-items:center; gap:12px;">
+              <div style="width:44px; height:44px; border-radius:50%; background:#252525; border:1px solid #444; display:grid; place-items:center; font-weight:800; font-size:18px;">MN</div>
+              <div>
+                <b style="font-size:14px; display:block;" id="accGreetName">Meera Nair</b>
+                <span style="font-size:11px; color:#888;">Dzone Atelier Member</span>
+              </div>
+            </div>
+
+            <button class="account-nav-btn active" data-tab="orders"><span>📦</span> My Orders</button>
+            <button class="account-nav-btn" data-tab="profile"><span>👤</span> Personal Profile</button>
+            <button class="account-nav-btn" data-tab="addresses"><span>📍</span> Saved Addresses</button>
+            <button class="account-nav-btn" data-tab="accountWishlist"><span>♡</span> My Wishlist</button>
+            <button class="account-nav-btn" id="customerLogoutBtn" style="color:#ef4444; margin-top:20px;"><span>🚪</span> Log Out</button>
+          </aside>
+
+          <div class="account-content-card" id="accountTabContent">
+            <!-- Dynamically populated via app.js -->
+          </div>
+        </div>
+      </section>
+
+      <!-- 11. INFORMATIONAL & POLICY VIEWS -->
+      <!-- About Us -->
+      <section class="page-view section-wrap policy-container" id="viewAbout">
+        <div class="breadcrumbs"><a href="#/">Home</a> <span>/</span> <span>Our Story</span></div>
+        <p class="eyebrow red-text">A DZONE DIVISION • ARCHITECTURAL INTERIORS</p>
+        <h1>ABOUT <em>DREAM DECORE</em></h1>
+        <p>Dream Decore is the interior design and studio architecture division under parent brand Dzone. Founded to unite brutalist concrete, smoked walnut, brushed brass lighting, and custom motorcycle garage displays.</p>
+        
+        <h2>THE DREAM DECORE ETHOS</h2>
+        <p>Every space deserves tactile permanence. Alongside our sister brand Dream Moto Store, we bridge fine residential interiors with automotive and rider-centric studio galleries.</p>
+
+        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:16px; margin:35px 0; text-align:center;">
+          <div style="background:#141414; border:1px solid #292929; padding:25px;">
+            <b style="font:800 40px var(--display); color:var(--red);">100%</b>
+            <p style="margin:5px 0 0; font-size:12px; color:#aaa;">FSC Timber & Solid Marble Craft</p>
+          </div>
+          <div style="background:#141414; border:1px solid #292929; padding:25px;">
+            <b style="font:800 40px var(--display); color:var(--red);">45K+</b>
+            <p style="margin:5px 0 0; font-size:12px; color:#aaa;">Studios & Homes Styled</p>
+          </div>
+          <div style="background:#141414; border:1px solid #292929; padding:25px;">
+            <b style="font:800 40px var(--display); color:var(--red);">24h</b>
+            <p style="margin:5px 0 0; font-size:12px; color:#aaa;">Express Dispatch Guarantee</p>
+          </div>
+        </div>
+
+        <h2>CRAFT & SUSTAINABILITY</h2>
+        <p>Under the Dzone Design House umbrella, we source FSC-certified walnut and oak timber, natural Italian & Indian stone slabs, and recycled acoustic felt backing—built to anchor residences and moto-studios for decades.</p>
+      </section>
+
+      <!-- Contact Us -->
+      <section class="page-view section-wrap" id="viewContact" style="padding: 30px 0 80px;">
+        <div class="breadcrumbs"><a href="#/">Home</a> <span>/</span> <span>Contact Us</span></div>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow red-text">WE'RE HERE TO HELP</p>
+            <h1 style="font:800 48px/0.95 var(--display); margin:0;">CONTACT <em>DREAM DECORE</em></h1>
+          </div>
+        </div>
+
+        <div class="contact-grid">
+          <div class="contact-cards-stack">
+            <div class="contact-info-card">
+              <h4>STUDIO CONCIERGE & SUPPORT</h4>
+              <p style="color:#aaa; font-size:13px; margin:0 0 8px;">Monday to Saturday: 9:00 AM – 8:00 PM IST</p>
+              <b style="font-size:18px; color:#fff;">+91 98450 67890</b>
+            </div>
+            <div class="contact-info-card">
+              <h4>EMAIL INQUIRIES</h4>
+              <p style="color:#aaa; font-size:13px; margin:0 0 8px;">Product sizing, orders, exchanges, and sponsorships</p>
+              <b style="font-size:16px; color:var(--red);">concierge@dreamdecore.in</b>
+            </div>
+            <div class="contact-info-card">
+              <h4>FLAGSHIP EXPERIENCE SHOWROOM</h4>
+              <p style="color:#aaa; font-size:13px; line-height:1.6; margin:0;">
+                Dzone Design Studio & Dream Decore Gallery<br>
+                100ft Road, Indiranagar 2nd Stage<br>
+                Bangalore, Karnataka — 560038
+              </p>
+            </div>
+          </div>
+
+          <div style="background:#141414; border:1px solid var(--line); padding:32px;">
+            <h3 style="font:800 24px var(--display); margin:0 0 16px;">SEND A MESSAGE</h3>
+            <form id="contactForm" style="display:flex; flex-direction:column; gap:14px;">
+              <div class="form-group">
+                <label>YOUR NAME *</label>
+                <input required placeholder="Meera Nair">
+              </div>
+              <div class="form-group">
+                <label>EMAIL ADDRESS *</label>
+                <input required type="email" placeholder="meera.interiors@gmail.com">
+              </div>
+              <div class="form-group">
+                <label>SUBJECT</label>
+                <input required placeholder="Custom dimensions / Trade inquiry">
+              </div>
+              <div class="form-group">
+                <label>MESSAGE *</label>
+                <textarea rows="4" required placeholder="Share room dimensions, finish preferences, or trade inquiry..."></textarea>
+              </div>
+              <button class="btn btn-red" type="submit">TRANSMIT MESSAGE ↗</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section class="page-view section-wrap policy-container" id="viewFAQ">
+        <div class="breadcrumbs"><a href="#/">Home</a> <span>/</span> <span>FAQ</span></div>
+        <p class="eyebrow red-text">KNOWLEDGE BASE</p>
+        <h1>FREQUENTLY ASKED <em>QUESTIONS</em></h1>
+
+        <div class="faq-accordion" id="faqAccordion">
+          <div class="faq-item open">
+            <button class="faq-question">How are fragile lamps, glass, and travertine slabs packaged? <span>+</span></button>
+            <div class="faq-answer">Every Dream Decore piece ships in custom-cut dual-density EPE foam crating with reinforced corner guards and transit insurance included. Large stone and furniture items qualify for scheduled white-glove van delivery.</div>
+          </div>
+          <div class="faq-item">
+            <button class="faq-question">Are Pit-Lane Helmet Racks compatible with Dream Moto helmets? <span>+</span></button>
+            <div class="faq-answer">Yes! Engineered in collaboration with our sister division Dream Moto Store (under parent company Dzone), every silicone-capped steel dome supports full-face ECE 22.06 helmets without compressing interior cheek pads.</div>
+          </div>
+          <div class="faq-item">
+            <button class="faq-question">What is your shipping policy and delivery timeline? <span>+</span></button>
+            <div class="faq-answer">We offer FREE shipping across India on orders above ₹2,499. Ready-to-ship lighting and ceramic accents dispatch within 24 hours; solid walnut & travertine pieces deliver within 4-7 business days.</div>
+          </div>
+          <div class="faq-item">
+            <button class="faq-question">How does the 7-day return & studio exchange policy work? <span>+</span></button>
+            <div class="faq-answer">If a luminaire, ceramic piece, or studio rack isn't the right match for your room, initiate a pickup within 7 days via your account or by emailing concierge@dreamdecore.in. Items must remain uninstalled in original crating.</div>
+          </div>
+          <div class="faq-item">
+            <button class="faq-question">Do you offer trade discounts for architects and interior studios? <span>+</span></button>
+            <div class="faq-answer">Yes! Registered architects, interior stylists, and automotive lounge builders receive dedicated Dzone Trade pricing and custom dimension quotes. Reach out via our Contact page.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Policies -->
+      <section class="page-view section-wrap policy-container" id="viewPrivacy">
+        <div class="breadcrumbs"><a href="#/">Home</a> <span>/</span> <span>Privacy Policy</span></div>
+        <h1>PRIVACY <em>POLICY</em></h1>
+        <p>Last updated: December 2026. At Dream Decore (a Dzone Group brand), accessible from dreamdecore.in, protecting your privacy and project confidentiality is our highest priority.</p>
+        <h2>1. INFORMATION WE COLLECT</h2>
+        <p>We collect essential delivery details including name, site/home address, email, and contact number for scheduled logistics. We do NOT store payment card numbers; all payments route through PCI-DSS compliant gateways.</p>
+        <h2>2. HOW WE USE YOUR DATA</h2>
+        <p>Your details are used strictly to coordinate white-glove deliveries, share shipment updates, and deliver studio drops if you subscribed to the Atelier Journal.</p>
+      </section>
+
+      <section class="page-view section-wrap policy-container" id="viewTerms">
+        <div class="breadcrumbs"><a href="#/">Home</a> <span>/</span> <span>Terms & Conditions</span></div>
+        <h1>TERMS & <em>CONDITIONS</em></h1>
+        <p>Welcome to Dream Decore by Dzone. By browsing our catalog or purchasing decor and furnishings, you agree to the following terms.</p>
+        <h2>1. NATURAL MATERIALS & ARTISAN VARIANCE</h2>
+        <p>Solid American walnut, honed marble, Roman travertine, and wheel-thrown stoneware feature organic veining and tonal variations that celebrate authentic craftsmanship rather than uniform synthetic printing.</p>
+        <h2>2. PRICING & INVENTORY</h2>
+        <p>All prices are listed in Indian Rupees (₹ INR) inclusive of GST. Custom finishes or trade commissions carry confirmed lead times prior to billing.</p>
+      </section>
+
+      <section class="page-view section-wrap policy-container" id="viewReturns">
+        <div class="breadcrumbs"><a href="#/">Home</a> <span>/</span> <span>Return Policy</span></div>
+        <h1>RETURN & REFUND <em>POLICY</em></h1>
+        <p>We stand behind the architectural quality of every Dream Decore piece. Uninstalled items may be returned or exchanged within 7 calendar days of delivery.</p>
+        <h2>RETURN ELIGIBILITY</h2>
+        <ul>
+          <li>Return request must be submitted within 7 calendar days of confirmed delivery.</li>
+          <li>Lighting fixtures must be uninstalled with original wiring sleeves and foam packaging intact.</li>
+          <li>Transit-damaged pieces are replaced immediately at zero cost upon photo verification within 24 hours.</li>
+        </ul>
+        <h2>REFUND PROCESSING</h2>
+        <p>Refunds are initiated within 48 hours of inspection at our Bangalore Studio Hub back to your original payment method within 3-5 business days.</p>
+      </section>
+
+      <section class="page-view section-wrap policy-container" id="viewShipping">
+        <div class="breadcrumbs"><a href="#/">Home</a> <span>/</span> <span>Shipping Policy</span></div>
+        <h1>SHIPPING & DELIVERY <em>POLICY</em></h1>
+        <h2>DOMESTIC WHITE-GLOVE & EXPRESS LOGISTICS</h2>
+        <p>We partner with Dzone White-Glove Express and specialist fragile carriers to deliver lighting, stone furniture, and ceramics safely across India.</p>
+        <ul>
+          <li><strong>Free Shipping:</strong> On all orders above ₹2,499.</li>
+          <li><strong>Standard Insured Rate:</strong> ₹199 for decor orders below ₹2,499.</li>
+          <li><strong>White-Glove Express:</strong> Scheduled next-day dispatch and in-room placement available for ₹499.</li>
+        </ul>
+      </section>
+
+    </main>
+
+    <!-- Public Store Footer -->
+    <footer id="footer">
+      <div class="footer-main">
+        <a class="brand" href="#/">
+          <span class="brand-mark">D<span>D</span></span>
+          <span class="brand-name">DREAM<br>DECORE</span>
+        </a>
+        <p>Curated living & moto-studio interiors.<br>A Dzone Group Brand.<br><br>
+          <a href="#/admin" class="badge-admin"><i></i> ACCESS ADMIN CONTROL PANEL ↗</a>
+        </p>
+        <div class="footer-links">
+          <div>
+            <b>EXPLORE</b>
+            <a href="#/shop">Shop All Decore</a>
+            <a href="#/categories">Categories</a>
+            <a href="#/track">Track Order</a>
+            <a href="#/about">Our Story</a>
+          </div>
+          <div>
+            <b>CUSTOMER HELP</b>
+            <a href="#/contact">Contact Support</a>
+            <a href="#/faq">FAQs & Sizing</a>
+            <a href="#/returns">Returns & Refunds</a>
+            <a href="#/shipping">Shipping Policy</a>
+          </div>
+          <div>
+            <b>LEGAL</b>
+            <a href="#/privacy">Privacy Policy</a>
+            <a href="#/terms">Terms of Service</a>
+            <a href="#/admin">Admin Dashboard</a>
+          </div>
+          <div>
+            <b>DZONE ECOSYSTEM</b>
+            <a href="../">Dzone Parent Hub ↗</a>
+            <a href="../dream-moto-store/">Dream Moto Store ↗</a>
+            <a href="#/admin">Decore Admin ↗</a>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 DREAM DECORE — A DZONE PARENT BRAND DIVISION. GSTIN: 29AADCD9876M1Z2</span>
+        <span>DZONE • DREAM DECORE • ARCHITECTURAL LIVING</span>
+      </div>
+    </footer>
+  </div>
+
+
+  <!-- ========================================================================= -->
+  <!-- ADMIN DASHBOARD PANEL (COMPLETE A-Z SCREENS) -->
+  <!-- ========================================================================= -->
+  <div id="adminRoot">
+    <!-- Admin Header -->
+    <header class="admin-header">
+      <div class="admin-brand">
+        <a class="brand" href="#/admin" style="min-width:auto;">
+          <span class="brand-mark" style="font-size:32px;">D<span>D</span></span>
+          <span class="brand-name" style="font-size:16px;">DREAM<br>DECORE</span>
+        </a>
+        <span class="admin-badge-tag">ADMIN CONSOLE</span>
+      </div>
+
+      <div style="width:340px; position:relative;">
+        <label class="search-box" style="width:100%;">
+          <span>⌕</span>
+          <input id="adminSearchInput" type="search" placeholder="Search orders, products, customers..." autocomplete="off">
+        </label>
+        <div class="admin-search-results" id="adminSearchResults"></div>
+      </div>
+
+      <div class="admin-header-actions">
+        <a href="#/" class="table-btn" style="text-decoration:none; padding:7px 14px; font-size:11px;">
+          <span>🌐</span> Public Storefront ↗
+        </a>
+
+        <div style="position:relative;">
+          <button class="icon-btn with-count" id="adminNoticeBtn" title="Notifications">
+            🔔<b id="adminNoticeCount">3</b>
+          </button>
+          <div class="admin-notice-dropdown" id="adminNoticeDropdown"></div>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:10px; border-left:1px solid #282828; padding-left:16px;">
+          <img src="https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=150&q=80" style="width:34px; height:34px; border-radius:50%; object-fit:cover; border:1px solid #444;" alt="Admin Avatar">
+          <div style="line-height:1.2;">
+            <b style="font-size:12px; display:block;">Vikram Singhania</b>
+            <small style="color:var(--red); font-weight:700; font-size:10px;">SUPER ADMIN</small>
+          </div>
+          <button id="adminHeaderLogoutBtn" class="table-btn danger" style="margin-left:8px;" title="Logout">Log out</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Admin Body -->
+    <div class="admin-body">
+      <!-- Admin Sidebar -->
+      <aside class="admin-sidebar" id="adminSidebar">
+        <div class="sidebar-section-title">CORE OVERVIEW</div>
+        <div class="admin-nav-item active" data-admin-page="dashboard">
+          <span>📊</span> Dashboard
+        </div>
+
+        <div class="sidebar-section-title">PRODUCT CATALOG</div>
+        <div class="admin-nav-item" data-admin-page="products">
+          <span>🛋</span> Products Management <span class="nav-count" id="navProdCount">12</span>
+        </div>
+        <div class="admin-nav-item" data-admin-page="categories">
+          <span>🗂</span> Category Management <span class="nav-count" id="navCatCount">5</span>
+        </div>
+
+        <div class="sidebar-section-title">SALES & FULFILLMENT</div>
+        <div class="admin-nav-item" data-admin-page="orders">
+          <span>📦</span> Orders & Invoices <span class="nav-count" id="navOrderCount">4</span>
+        </div>
+        <div class="admin-nav-item" data-admin-page="customers">
+          <span>👥</span> Customer Directory <span class="nav-count" id="navCustCount">5</span>
+        </div>
+
+        <div class="sidebar-section-title">GROWTH & PROMOTIONS</div>
+        <div class="admin-nav-item" data-admin-page="banners">
+          <span>🖼</span> Banner Management
+        </div>
+        <div class="admin-nav-item" data-admin-page="flashSales">
+          <span>⚡</span> Flash Sales & Deals
+        </div>
+        <div class="admin-nav-item" data-admin-page="coupons">
+          <span>🏷</span> Coupon Management
+        </div>
+
+        <div class="sidebar-section-title">BUSINESS INTELLIGENCE</div>
+        <div class="admin-nav-item" data-admin-page="analyticsBusiness">
+          <span>📈</span> Sales & Business Analytics
+        </div>
+        <div class="admin-nav-item" data-admin-page="analyticsVisitors">
+          <span>👁</span> Website Visitor Analytics
+        </div>
+        <div class="admin-nav-item" data-admin-page="analyticsCustomers">
+          <span>🎯</span> Customer Analytics & CLV
+        </div>
+
+        <div class="sidebar-section-title">MODERATION & TRUST</div>
+        <div class="admin-nav-item" data-admin-page="reviews">
+          <span>★</span> Reviews & Testimonials <span class="nav-count" id="navReviewCount">4</span>
+        </div>
+
+        <div class="sidebar-section-title">SYSTEM & SECURITY</div>
+        <div class="admin-nav-item" data-admin-page="security">
+          <span>🛡</span> Roles, RBAC & Audit Logs
+        </div>
+        <div class="admin-nav-item" data-admin-page="settings">
+          <span>⚙</span> Store & Website Settings
+        </div>
+      </aside>
+
+      <!-- Admin Main Dynamic Content Canvas -->
+      <main class="admin-main-content" id="adminContent">
+        <!-- Rendered by app.js based on active admin tab -->
+      </main>
+    </div>
+  </div>
+
+
+  <!-- ========================================================================= -->
+  <!-- DRAWERS & SHARED MODALS -->
+  <!-- ========================================================================= -->
+  <div class="overlay" id="overlay"></div>
+
+  <!-- Cart Drawer -->
+  <aside class="drawer" id="cartDrawer" aria-label="Shopping cart drawer">
+    <div class="drawer-head">
+      <div>
+        <p class="eyebrow red-text">YOUR SELECTION</p>
+        <h3>YOUR CART <span id="drawerCartCount">(0)</span></h3>
+      </div>
+      <button class="close-btn" data-close>✕</button>
+    </div>
+    <div class="drawer-body" id="cartItems"></div>
+    <div class="drawer-foot" id="cartFoot"></div>
+  </aside>
+
+  <!-- Wishlist Drawer -->
+  <aside class="drawer" id="wishlistDrawer" aria-label="Wishlist drawer">
+    <div class="drawer-head">
+      <div>
+        <p class="eyebrow red-text">SAVED FOR LATER</p>
+        <h3>YOUR WISHLIST</h3>
+      </div>
+      <button class="close-btn" data-close>✕</button>
+    </div>
+    <div class="drawer-body" id="wishlistItems"></div>
+  </aside>
+
+  <!-- Auth Modal (Login / Register / Forgot Password) -->
+  <div class="modal small-modal" id="modalAuth">
+    <button class="close-btn modal-close" data-close>✕</button>
+    <div id="authModalContent"></div>
+  </div>
+
+  <!-- Customer Add / Edit Address Modal -->
+  <div class="modal small-modal" id="modalAddressForm">
+    <button class="close-btn modal-close" data-close>✕</button>
+    <div id="addressFormModalContent"></div>
+  </div>
+
+  <!-- Admin Add / Edit Product Modal -->
+  <div class="modal" id="modalProductForm" style="width:min(900px, 94vw);">
+    <button class="close-btn modal-close" data-close>✕</button>
+    <div id="productFormModalContent"></div>
+  </div>
+
+  <!-- Admin Add / Edit Category Modal -->
+  <div class="modal small-modal" id="modalCategoryForm">
+    <button class="close-btn modal-close" data-close>✕</button>
+    <div id="categoryFormModalContent"></div>
+  </div>
+
+  <!-- Admin Add / Edit Coupon Modal -->
+  <div class="modal small-modal" id="modalCouponForm">
+    <button class="close-btn modal-close" data-close>✕</button>
+    <div id="couponFormModalContent"></div>
+  </div>
+
+  <!-- Admin Add / Edit Banner Modal -->
+  <div class="modal small-modal" id="modalBannerForm">
+    <button class="close-btn modal-close" data-close>✕</button>
+    <div id="bannerFormModalContent"></div>
+  </div>
+
+  <!-- Admin Add Flash Sale Modal -->
+  <div class="modal small-modal" id="modalFlashSaleForm">
+    <button class="close-btn modal-close" data-close>✕</button>
+    <div id="flashSaleFormModalContent"></div>
+  </div>
+
+  <!-- Admin Add Limited Deal Modal -->
+  <div class="modal small-modal" id="modalDealForm">
+    <button class="close-btn modal-close" data-close>✕</button>
+    <div id="dealFormModalContent"></div>
+  </div>
+
+  <!-- Admin Add Operator Modal -->
+  <div class="modal small-modal" id="modalAdminUserForm">
+    <button class="close-btn modal-close" data-close>✕</button>
+    <div id="adminUserFormModalContent"></div>
+  </div>
+
+  <!-- Admin Order Details & Status Updater Modal -->
+  <div class="modal" id="modalOrderDetails" style="width:min(860px, 92vw);">
+    <button class="close-btn modal-close" data-close>✕</button>
+    <div id="orderDetailsModalContent"></div>
+  </div>
+
+  <!-- Customer Details Inspection Modal -->
+  <div class="modal" id="modalCustomerDetails" style="width:min(800px, 92vw);">
+    <button class="close-btn modal-close" data-close>✕</button>
+    <div id="customerDetailsModalContent"></div>
+  </div>
+
+  <!-- Printable Tax Invoice Modal -->
+  <div class="modal" id="modalInvoice" style="width:min(840px, 95vw);">
+    <button class="close-btn modal-close" data-close>✕</button>
+    <div id="invoiceModalContent"></div>
+  </div>
+
+  <!-- Confirmation Dialog Modal -->
+  <div class="modal small-modal" id="modalConfirm">
+    <button class="close-btn modal-close" data-close>✕</button>
+    <div style="text-align:center; padding:15px 0;">
+      <div style="font-size:38px; color:var(--red); margin-bottom:12px;">⚠</div>
+      <h3 style="font:800 24px var(--display); margin:0 0 10px;" id="confirmModalTitle">Are you sure?</h3>
+      <p style="font-size:13px; color:#aaa; margin:0 0 20px;" id="confirmModalDesc">This action cannot be undone.</p>
+      <div style="display:flex; gap:10px; justify-content:center;">
+        <button class="btn btn-red" id="confirmActionBtn">CONFIRM PROCEED</button>
+        <button class="btn btn-secondary" data-close>CANCEL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Alert -->
+  <div class="toast" id="toast"></div>
+
+  <!-- Application Logic & Mock Database -->
+  <script src="decore-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
