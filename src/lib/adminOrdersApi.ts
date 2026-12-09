@@ -1,4 +1,4 @@
-import { API_BASE_URL, getAdminToken } from "@/lib/adminAuth";
+import { adminFetch } from "@/lib/adminHttp";
 import { ApiError, buildApiError, type ApiErrorPayload } from "@/lib/apiError";
 import type { CategoryStore } from "@/types/category";
 import type { Order } from "@/types/order";
@@ -8,21 +8,7 @@ async function adminOrderRequest<T>(
   path: string,
   init: RequestInit = {}
 ): Promise<{ data: T; meta?: Record<string, unknown> }> {
-  const token = getAdminToken();
-  if (!token) {
-    throw new ApiError("Admin authentication required.", 401, "UNAUTHORIZED");
-  }
-
-  const headers = new Headers(init.headers);
-  headers.set("Authorization", `Bearer ${token}`);
-  if (init.body && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
-  }
-
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers,
-  });
+  const res = await adminFetch(path, init);
 
   const json = (await res.json().catch(() => null)) as
     | ({ status: string; data?: T; meta?: Record<string, unknown> } & ApiErrorPayload)
@@ -99,14 +85,9 @@ export async function updateAdminOrderStatus(
 }
 
 export async function exportAdminOrdersCsv(store?: CategoryStore): Promise<Blob> {
-  const token = getAdminToken();
-  if (!token) {
-    throw new ApiError("Admin authentication required.", 401, "UNAUTHORIZED");
-  }
   const qs = store ? `?store=${encodeURIComponent(store)}` : "";
-  const res = await fetch(`${API_BASE_URL}/api/admin/orders/export${qs}`, {
+  const res = await adminFetch(`/api/admin/orders/export${qs}`, {
     method: "GET",
-    headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) {
     throw new ApiError(`Export failed (${res.status})`, res.status, "API_ERROR");

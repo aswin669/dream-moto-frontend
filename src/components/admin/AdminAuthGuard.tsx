@@ -6,8 +6,10 @@ import { Lock, ShieldCheck } from "lucide-react";
 import { Button, Input } from "@/components/admin/ui/primitives";
 import {
   ADMIN_SESSION_EVENT,
+  getAdminRefreshToken,
   isAdminTokenActive,
   loginAdmin,
+  refreshAdminSession,
 } from "@/lib/adminAuth";
 
 type AuthStatus = "loading" | "authed" | "guest";
@@ -21,7 +23,21 @@ export function AdminAuthGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
   useEffect(() => {
-    const sync = () => setStatus(isAdminTokenActive() ? "authed" : "guest");
+    const sync = () => {
+      if (isAdminTokenActive()) {
+        setStatus("authed");
+        return;
+      }
+      if (getAdminRefreshToken()) {
+        // Access token expired but a refresh token exists — rotate it.
+        setStatus("loading");
+        refreshAdminSession()
+          .then(() => setStatus("authed"))
+          .catch(() => setStatus("guest"));
+        return;
+      }
+      setStatus("guest");
+    };
     sync();
     window.addEventListener(ADMIN_SESSION_EVENT, sync);
     window.addEventListener("storage", sync);

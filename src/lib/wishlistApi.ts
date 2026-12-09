@@ -1,6 +1,6 @@
-import { API_BASE_URL } from "@/lib/adminAuth";
 import { ApiError, buildApiError, type ApiErrorPayload } from "@/lib/apiError";
 import { getCustomerToken } from "@/lib/customerAuth";
+import { customerFetch } from "@/lib/customerHttp";
 import type { CategoryStore } from "@/types/category";
 import type { Product } from "@/types/product";
 
@@ -24,16 +24,7 @@ async function wishlistRequest<T>(
     throw new ApiError("Customer sign in required.", 401, "UNAUTHORIZED");
   }
 
-  const headers = new Headers(init.headers);
-  headers.set("Authorization", `Bearer ${token}`);
-  if (init.body && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
-  }
-
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers,
-  });
+  const res = await customerFetch(path, init);
 
   const json = (await res.json().catch(() => null)) as
     | ({ status: string; data?: T } & ApiErrorPayload)

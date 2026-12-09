@@ -9,6 +9,7 @@ export interface CustomerUser {
 
 export interface CustomerSession {
   accessToken: string;
+  refreshToken?: string;
   user: CustomerUser;
 }
 

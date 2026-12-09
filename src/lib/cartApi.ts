@@ -1,6 +1,6 @@
-import { API_BASE_URL } from "@/lib/adminAuth";
 import { buildApiError, type ApiErrorPayload } from "@/lib/apiError";
 import { getCustomerToken } from "@/lib/customerAuth";
+import { customerFetch } from "@/lib/customerHttp";
 
 const GUEST_CART_ID_KEY = "dzone_guest_cart_id";
 
@@ -50,20 +50,11 @@ async function cartRequest<T>(
 ): Promise<T> {
   const headers = new Headers(init.headers);
   const token = getCustomerToken();
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
   if (includeGuestHeader || !token) {
     headers.set("x-cart-id", getGuestCartId());
   }
-  if (init.body && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
-  }
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers,
-  });
+  const res = await customerFetch(path, { ...init, headers });
 
   const json = (await res.json().catch(() => null)) as
     | ({ status: string; data?: T } & ApiErrorPayload)

@@ -1,21 +1,13 @@
-import { API_BASE_URL, getAdminToken } from "@/lib/adminAuth";
-import { ApiError, buildApiError, type ApiErrorPayload } from "@/lib/apiError";
+import { adminFetch } from "@/lib/adminHttp";
+import { buildApiError, type ApiErrorPayload } from "@/lib/apiError";
 import type { UploadedMedia } from "@/types/product";
 
 export async function uploadAdminMedia(file: File): Promise<UploadedMedia> {
-  const token = getAdminToken();
-  if (!token) {
-    throw new ApiError("Admin authentication required.", 401, "UNAUTHORIZED");
-  }
-
   const formData = new FormData();
   formData.append("file", file);
 
-  const res = await fetch(`${API_BASE_URL}/api/admin/upload`, {
+  const res = await adminFetch("/api/admin/upload", {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
     body: formData,
   });
 

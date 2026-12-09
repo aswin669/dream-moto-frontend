@@ -1,4 +1,4 @@
-import { buildApiError, type ApiErrorPayload } from "@/lib/apiError";
+import { ApiError, buildApiError, type ApiErrorPayload } from "@/lib/apiError";
 
 export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL || "https://dzone-backend.onrender.com"
@@ -6,6 +6,7 @@ export const API_BASE_URL = (
 
 const TOKEN_STORAGE_KEY = "dzone_admin_token";
 const USER_STORAGE_KEY = "dzone_admin_user";
+const REFRESH_TOKEN_STORAGE_KEY = "dzone_admin_refresh";
 
 export const ADMIN_SESSION_EVENT = "dzone:admin-session-change";
 
@@ -23,12 +24,18 @@ export interface AdminUser {
 
 export interface AdminLoginResponse {
   accessToken: string;
+  refreshToken?: string;
   user: AdminUser;
 }
 
 export function getAdminToken(): string | null {
   if (typeof window === "undefined") return null;
   return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
+export function getAdminRefreshToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
 }
 
 export function isAdminTokenActive(): boolean {
@@ -58,18 +65,88 @@ export function getAdminUser(): AdminUser | null {
   }
 }
 
+function storeTokens(accessToken: string, refreshToken?: string): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(TOKEN_STORAGE_KEY, accessToken);
+  if (refreshToken) {
+    window.localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, refreshToken);
+  } else {
+    window.localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+  }
+  emitSessionChange();
+}
+
 export function setAdminSession(session: AdminLoginResponse): void {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(TOKEN_STORAGE_KEY, session.accessToken);
   window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(session.user));
-  emitSessionChange();
+  storeTokens(session.accessToken, session.refreshToken);
 }
 
 export function clearAdminSession(): void {
   if (typeof window === "undefined") return;
+  const refreshToken = window.localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
   window.localStorage.removeItem(TOKEN_STORAGE_KEY);
   window.localStorage.removeItem(USER_STORAGE_KEY);
+  window.localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
   emitSessionChange();
+  if (refreshToken) {
+    // Best-effort revocation; the endpoint is idempotent.
+    void fetch(`${API_BASE_URL}/api/admin/auth/logout`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    }).catch(() => {});
+  }
+}
+
+let refreshInFlight: Promise<string> | null = null;
+
+/**
+ * Exchanges the stored refresh token for a new access + refresh pair
+ * (rotation). Single-flight so concurrent 401s trigger one refresh.
+ * Resolves with the new access token; rejects (and clears the session)
+ * when the refresh token is invalid, expired, or already rotated.
+ */
+export function refreshAdminSession(): Promise<string> {
+  if (!refreshInFlight) {
+    refreshInFlight = doRefreshAdminSession().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
+async function doRefreshAdminSession(): Promise<string> {
+  const refreshToken = getAdminRefreshToken();
+  if (!refreshToken) {
+    throw new ApiError("Admin session expired. Please sign in again.", 401, "UNAUTHORIZED");
+  }
+
+  const res = await fetch(`${API_BASE_URL}/api/admin/auth/refresh`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refreshToken }),
+  });
+
+  const json = (await res.json().catch(() => null)) as
+    | ({
+        status: string;
+        data?: { accessToken?: string; refreshToken?: string };
+      } & ApiErrorPayload)
+    | null;
+
+  if (!res.ok || !json || json.status !== "success" || !json.data?.accessToken) {
+    clearAdminSession();
+    throw buildApiError(res.status, json, "Admin session expired. Please sign in again.");
+  }
+
+  window.localStorage.setItem(TOKEN_STORAGE_KEY, json.data.accessToken);
+  window.localStorage.setItem(
+    REFRESH_TOKEN_STORAGE_KEY,
+    json.data.refreshToken || refreshToken
+  );
+  emitSessionChange();
+  return json.data.accessToken;
 }
 
 export async function loginAdmin(email: string, password: string): Promise<AdminLoginResponse> {
@@ -88,6 +165,7 @@ export async function loginAdmin(email: string, password: string): Promise<Admin
 
   const session: AdminLoginResponse = {
     accessToken: json.data.accessToken,
+    refreshToken: json.data.refreshToken,
     user: json.data.user,
   };
   setAdminSession(session);

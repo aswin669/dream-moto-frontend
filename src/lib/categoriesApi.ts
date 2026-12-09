@@ -1,4 +1,4 @@
-import { API_BASE_URL, getAdminToken } from "@/lib/adminAuth";
+import { adminFetch } from "@/lib/adminHttp";
 import { ApiError, buildApiError, type ApiErrorPayload } from "@/lib/apiError";
 import type {
   Category,
@@ -10,21 +10,7 @@ import type {
 export { ApiError as CategoryApiError };
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getAdminToken();
-  if (!token) {
-    throw new ApiError("Admin authentication required.", 401, "UNAUTHORIZED");
-  }
-
-  const headers = new Headers(init.headers);
-  headers.set("Authorization", `Bearer ${token}`);
-  if (init.body && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
-  }
-
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers,
-  });
+  const res = await adminFetch(path, init);
 
   const json = (await res.json().catch(() => null)) as
     | ({ status: string; data?: T } & ApiErrorPayload)

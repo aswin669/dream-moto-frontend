@@ -1,13 +1,19 @@
 import { API_BASE_URL } from "@/lib/adminAuth";
-import { buildApiError, type ApiErrorPayload } from "@/lib/apiError";
+import { ApiError, buildApiError, type ApiErrorPayload } from "@/lib/apiError";
 import type { CustomerSession, CustomerUser } from "@/types/order";
 
 export const CUSTOMER_TOKEN_KEY = "dzone_customer_token";
 export const CUSTOMER_USER_KEY = "dzone_customer_user";
+const CUSTOMER_REFRESH_KEY = "dzone_customer_refresh";
 
 export function getCustomerToken(): string | null {
   if (typeof window === "undefined") return null;
   return window.localStorage.getItem(CUSTOMER_TOKEN_KEY);
+}
+
+export function getCustomerRefreshToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(CUSTOMER_REFRESH_KEY);
 }
 
 export function getCustomerUser(): CustomerUser | null {
@@ -25,12 +31,75 @@ export function setCustomerSession(session: CustomerSession): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(CUSTOMER_TOKEN_KEY, session.accessToken);
   window.localStorage.setItem(CUSTOMER_USER_KEY, JSON.stringify(session.user));
+  if (session.refreshToken) {
+    window.localStorage.setItem(CUSTOMER_REFRESH_KEY, session.refreshToken);
+  } else {
+    window.localStorage.removeItem(CUSTOMER_REFRESH_KEY);
+  }
 }
 
 export function clearCustomerSession(): void {
   if (typeof window === "undefined") return;
+  const refreshToken = window.localStorage.getItem(CUSTOMER_REFRESH_KEY);
   window.localStorage.removeItem(CUSTOMER_TOKEN_KEY);
   window.localStorage.removeItem(CUSTOMER_USER_KEY);
+  window.localStorage.removeItem(CUSTOMER_REFRESH_KEY);
+  if (refreshToken) {
+    // Best-effort revocation; the endpoint is idempotent.
+    void fetch(`${API_BASE_URL}/api/auth/logout`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    }).catch(() => {});
+  }
+}
+
+let customerRefreshInFlight: Promise<string> | null = null;
+
+/**
+ * Exchanges the stored customer refresh token for a new access + refresh
+ * pair (rotation). Single-flight; rejects and clears the session when the
+ * refresh token is invalid, expired, or already rotated.
+ */
+export function refreshCustomerSession(): Promise<string> {
+  if (!customerRefreshInFlight) {
+    customerRefreshInFlight = doRefreshCustomerSession().finally(() => {
+      customerRefreshInFlight = null;
+    });
+  }
+  return customerRefreshInFlight;
+}
+
+async function doRefreshCustomerSession(): Promise<string> {
+  const refreshToken = getCustomerRefreshToken();
+  if (!refreshToken) {
+    throw new ApiError("Session expired. Please sign in again.", 401, "UNAUTHORIZED");
+  }
+
+  const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refreshToken }),
+  });
+
+  const json = (await res.json().catch(() => null)) as
+    | ({
+        status: string;
+        data?: { accessToken?: string; refreshToken?: string };
+      } & ApiErrorPayload)
+    | null;
+
+  if (!res.ok || !json || json.status !== "success" || !json.data?.accessToken) {
+    clearCustomerSession();
+    throw buildApiError(res.status, json, "Session expired. Please sign in again.");
+  }
+
+  window.localStorage.setItem(CUSTOMER_TOKEN_KEY, json.data.accessToken);
+  window.localStorage.setItem(
+    CUSTOMER_REFRESH_KEY,
+    json.data.refreshToken || refreshToken
+  );
+  return json.data.accessToken;
 }
 
 export async function registerCustomer(params: {

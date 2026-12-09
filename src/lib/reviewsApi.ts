@@ -1,6 +1,7 @@
-import { API_BASE_URL, getAdminToken } from "@/lib/adminAuth";
-import { ApiError, buildApiError, type ApiErrorPayload } from "@/lib/apiError";
-import { getCustomerToken } from "@/lib/customerAuth";
+import { API_BASE_URL } from "@/lib/adminAuth";
+import { adminFetch } from "@/lib/adminHttp";
+import { buildApiError, type ApiErrorPayload } from "@/lib/apiError";
+import { customerFetch } from "@/lib/customerHttp";
 import type { CategoryStore } from "@/types/category";
 
 export interface ProductReview {
@@ -24,24 +25,18 @@ async function reviewRequest<T>(
   init: RequestInit = {},
   authMode: "none" | "customer-optional" | "admin" = "none"
 ): Promise<T> {
-  const headers = new Headers(init.headers);
+  let res: Response;
   if (authMode === "admin") {
-    const token = getAdminToken();
-    if (!token) throw new ApiError("Admin authentication required.", 401, "UNAUTHORIZED");
-    headers.set("Authorization", `Bearer ${token}`);
+    res = await adminFetch(path, init);
   } else if (authMode === "customer-optional") {
-    const token = getCustomerToken();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
+    res = await customerFetch(path, init);
+  } else {
+    const headers = new Headers(init.headers);
+    if (init.body && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    res = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
   }
-
-  if (init.body && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
-  }
-
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers,
-  });
 
   const json = (await res.json().catch(() => null)) as
     | ({ status: string; data?: T } & ApiErrorPayload)

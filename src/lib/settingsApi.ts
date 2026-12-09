@@ -1,5 +1,5 @@
-import { API_BASE_URL, getAdminToken } from "@/lib/adminAuth";
-import { ApiError, buildApiError, type ApiErrorPayload } from "@/lib/apiError";
+import { adminFetch } from "@/lib/adminHttp";
+import { buildApiError, type ApiErrorPayload } from "@/lib/apiError";
 import type { CategoryStore } from "@/types/category";
 
 export interface StoreSettings {
@@ -29,22 +29,7 @@ async function settingsRequest<T>(
   init: RequestInit = {},
   requireAdmin = false
 ): Promise<T> {
-  const headers = new Headers(init.headers);
-  if (requireAdmin) {
-    const token = getAdminToken();
-    if (!token) {
-      throw new ApiError("Admin authentication required.", 401, "UNAUTHORIZED");
-    }
-    headers.set("Authorization", `Bearer ${token}`);
-  }
-  if (init.body && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
-  }
-
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers,
-  });
+  const res = await adminFetch(path, init, { requireAuth: requireAdmin });
 
   const json = (await res.json().catch(() => null)) as
     | ({ status: string; data?: T } & ApiErrorPayload)
