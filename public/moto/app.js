@@ -15,6 +15,8 @@
   const STORE_SLUG = 'dream-moto';
   const ADMIN_TOKEN_KEY = 'dzone_admin_token';
   const ADMIN_USER_KEY = 'dzone_admin_user';
+  const ADMIN_REFRESH_KEY = 'dzone_admin_refresh';
+  const ADMIN_SESSION_EVENT = 'dzone:admin-session-change';
   const CUSTOMER_TOKEN_KEY = 'dzone_customer_token';
   const CUSTOMER_USER_KEY = 'dzone_customer_user';
   const GUEST_CART_ID_KEY = 'dzone_guest_cart_id';
@@ -114,16 +116,76 @@
     return localStorage.getItem(ADMIN_TOKEN_KEY);
   }
 
+  function isAdminTokenActive() {
+    const token = getAdminToken();
+    if (!token) return false;
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      if (typeof payload.exp === 'number') {
+        return payload.exp * 1000 > Date.now();
+      }
+    } catch {
+      /* non-JWT or malformed */
+    }
+    return true;
+  }
+
+  function syncAdminIndicators() {
+    const isAdmin = isAdminTokenActive();
+    $$('.badge-admin').forEach(el => {
+      el.style.display = isAdmin ? '' : 'none';
+      const prev = el.previousElementSibling;
+      if (prev && prev.tagName === 'I' && el.closest('.announcement')) {
+        prev.style.display = isAdmin ? '' : 'none';
+      }
+    });
+  }
+
   function setAdminSession(data) {
     localStorage.setItem(ADMIN_TOKEN_KEY, data.accessToken);
     localStorage.setItem(ADMIN_USER_KEY, JSON.stringify(data.user || null));
+    if (data.refreshToken) {
+      localStorage.setItem(ADMIN_REFRESH_KEY, data.refreshToken);
+    } else {
+      localStorage.removeItem(ADMIN_REFRESH_KEY);
+    }
     State.adminUser = data.user || null;
+    syncAdminIndicators();
+    window.dispatchEvent(new Event(ADMIN_SESSION_EVENT));
   }
 
-  function clearAdminSession() {
+  async function clearAdminSession() {
+    const refreshToken = localStorage.getItem(ADMIN_REFRESH_KEY);
+    const accessToken = localStorage.getItem(ADMIN_TOKEN_KEY);
+
     localStorage.removeItem(ADMIN_TOKEN_KEY);
     localStorage.removeItem(ADMIN_USER_KEY);
+    localStorage.removeItem(ADMIN_REFRESH_KEY);
     State.adminUser = null;
+    window._dzoneDashboardData = null;
+
+    ['dzone_admin_token', 'dzone_admin_refresh', 'accessToken', 'refreshToken'].forEach(name => {
+      document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/;`;
+    });
+
+    syncAdminIndicators();
+    window.dispatchEvent(new Event(ADMIN_SESSION_EVENT));
+
+    if (refreshToken || accessToken) {
+      try {
+        const headers = { 'Content-Type': 'application/json' };
+        if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
+        const res = await fetch(`${API_BASE_URL}/api/admin/auth/logout`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(refreshToken ? { refreshToken } : {})
+        });
+        return res.ok;
+      } catch {
+        return false;
+      }
+    }
+    return true;
   }
 
   async function adminApiFetch(path, options = {}) {
@@ -409,6 +471,7 @@
   function switchToStoreMode() {
     $('#adminRoot').classList.remove('active');
     $('#storeRoot').style.display = 'block';
+    syncAdminIndicators();
   }
 
   function renderAdminLoginGate(container, targetPage) {
@@ -481,7 +544,9 @@
       item.classList.toggle('active', page === subPage);
     });
 
-    if (!getAdminToken()) {
+    if (!isAdminTokenActive()) {
+      clearAdminSession();
+      if ($('#adminContent')) $('#adminContent').innerHTML = '';
       renderAdminLoginGate($('#adminContent'), subPage);
     } else {
       renderAdminPage(subPage);
@@ -1773,6 +1838,12 @@
   function renderAdminPage(pageKey) {
     const container = $('#adminContent');
     if (!container) return;
+    if (!isAdminTokenActive()) {
+      clearAdminSession();
+      container.innerHTML = '';
+      renderAdminLoginGate(container, pageKey || 'dashboard');
+      return;
+    }
 
     if (pageKey === 'dashboard') {
       renderAdminDashboard(container);
@@ -4056,10 +4127,32 @@
     });
 
     // Admin Logout
-    $('#adminHeaderLogoutBtn').onclick = () => {
-      navigateTo('#/');
-      toast('Signed out from Admin Console.');
-    };
+    const adminLogoutBtn = $('#adminHeaderLogoutBtn');
+    if (adminLogoutBtn) {
+      adminLogoutBtn.onclick = async () => {
+        if (adminLogoutBtn.disabled) return;
+        const prevText = adminLogoutBtn.textContent;
+        adminLogoutBtn.disabled = true;
+        adminLogoutBtn.textContent = 'SIGNING OUT...';
+        let backendOk = true;
+        try {
+          backendOk = await clearAdminSession();
+        } catch {
+          backendOk = false;
+        } finally {
+          adminLogoutBtn.disabled = false;
+          adminLogoutBtn.textContent = prevText;
+          if ($('#adminContent')) $('#adminContent').innerHTML = '';
+          if ($('#adminNoticeDropdown')) $('#adminNoticeDropdown').classList.remove('show');
+          if ($('#adminSearchResults')) $('#adminSearchResults').classList.remove('show');
+          closeAllModalsAndDrawers();
+          syncAdminIndicators();
+          window.location.replace('#/');
+          handleRoute();
+          toast(backendOk ? 'Signed out from Admin Console.' : 'Signed out locally (server session revocation failed).');
+        }
+      };
+    }
 
     // Admin Notification Bell Toggle
     $('#adminNoticeBtn').onclick = e => {
@@ -5558,10 +5651,23 @@
 
   // Initialize Application
   function init() {
+    syncAdminIndicators();
     updateHeaderCounts();
     setupEventListeners();
     handleRoute();
     hydratePublicStorefront();
+
+    const enforceAdminAuthState = () => {
+      syncAdminIndicators();
+      if ((window.location.hash || '').startsWith('#/admin') && !isAdminTokenActive()) {
+        if ($('#adminContent')) $('#adminContent').innerHTML = '';
+        renderAdminLoginGate($('#adminContent'), State.activeAdminPage || 'dashboard');
+      }
+    };
+    window.addEventListener('pageshow', enforceAdminAuthState);
+    window.addEventListener('popstate', enforceAdminAuthState);
+    window.addEventListener('storage', enforceAdminAuthState);
+    window.addEventListener(ADMIN_SESSION_EVENT, enforceAdminAuthState);
 
     // Start flash sale timer tick
     setInterval(() => {

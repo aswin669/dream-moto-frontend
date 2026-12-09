@@ -91,6 +91,7 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
   const { dateRange, setDateRange, globalSearch, setGlobalSearch, commissions } = useAffiliateStore();
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
   const [searchResults, setSearchResults] = useState<AdminSearchResponse | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -409,14 +410,25 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
                 </Link>
                 <button
                   type="button"
-                  onClick={() => {
-                    setProfileOpen(false);
-                    clearAdminSession();
+                  disabled={signingOut}
+                  onClick={async () => {
+                    setSigningOut(true);
+                    try {
+                      await clearAdminSession();
+                    } finally {
+                      setSigningOut(false);
+                      setProfileOpen(false);
+                      setNotifications([]);
+                      setSearchResults(null);
+                      if (typeof window !== "undefined") {
+                        window.location.replace("/admin");
+                      }
+                    }
                   }}
-                  className="w-full text-left px-3 py-2 text-[#374151] hover:bg-[#F8F9FA] flex items-center gap-2 border-t border-[#E5E7EB] cursor-pointer"
+                  className="w-full text-left px-3 py-2 text-[#374151] hover:bg-[#F8F9FA] flex items-center gap-2 border-t border-[#E5E7EB] cursor-pointer disabled:opacity-50"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  Sign Out
+                  {signingOut ? "Signing out..." : "Sign Out"}
                 </button>
               </div>
             )}

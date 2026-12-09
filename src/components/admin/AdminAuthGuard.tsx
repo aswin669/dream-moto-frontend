@@ -39,11 +39,16 @@ export function AdminAuthGuard({ children }: { children: React.ReactNode }) {
       setStatus("guest");
     };
     sync();
+    const handlePageShow = () => sync();
     window.addEventListener(ADMIN_SESSION_EVENT, sync);
     window.addEventListener("storage", sync);
+    window.addEventListener("popstate", sync);
+    window.addEventListener("pageshow", handlePageShow);
     return () => {
       window.removeEventListener(ADMIN_SESSION_EVENT, sync);
       window.removeEventListener("storage", sync);
+      window.removeEventListener("popstate", sync);
+      window.removeEventListener("pageshow", handlePageShow);
     };
   }, [pathname]);
 

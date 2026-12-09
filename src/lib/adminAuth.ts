@@ -82,21 +82,39 @@ export function setAdminSession(session: AdminLoginResponse): void {
   storeTokens(session.accessToken, session.refreshToken);
 }
 
-export function clearAdminSession(): void {
-  if (typeof window === "undefined") return;
+export async function clearAdminSession(): Promise<boolean> {
+  if (typeof window === "undefined") return true;
   const refreshToken = window.localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
+  const accessToken = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+
   window.localStorage.removeItem(TOKEN_STORAGE_KEY);
   window.localStorage.removeItem(USER_STORAGE_KEY);
   window.localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
-  emitSessionChange();
-  if (refreshToken) {
-    // Best-effort revocation; the endpoint is idempotent.
-    void fetch(`${API_BASE_URL}/api/admin/auth/logout`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken }),
-    }).catch(() => {});
+
+  // Clear any non-HttpOnly auth cookies if set
+  if (typeof document !== "undefined") {
+    for (const name of ["dzone_admin_token", "dzone_admin_refresh", "accessToken", "refreshToken"]) {
+      document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/;`;
+    }
   }
+
+  emitSessionChange();
+
+  if (refreshToken || accessToken) {
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+      const res = await fetch(`${API_BASE_URL}/api/admin/auth/logout`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 let refreshInFlight: Promise<string> | null = null;
