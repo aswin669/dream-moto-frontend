@@ -3,10 +3,17 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, ChevronDown, ChevronRight, Menu, Search } from "lucide-react";
+import { Bell, ChevronDown, ChevronRight, LogOut, Menu, Search } from "lucide-react";
 import { DateRangeFilter } from "@/components/admin/DateRangeFilter";
 import { useAffiliateStore } from "@/context/AffiliateStoreContext";
-import { getAdminToken } from "@/lib/adminAuth";
+import {
+  ADMIN_SESSION_EVENT,
+  clearAdminSession,
+  getAdminToken,
+  getAdminUser,
+  type AdminUser,
+} from "@/lib/adminAuth";
+import { getAdminMe } from "@/lib/adminRbacApi";
 import {
   globalAdminSearch,
   listAdminNotifications,
@@ -87,6 +94,28 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
   const [searchResults, setSearchResults] = useState<AdminSearchResponse | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
+
+  useEffect(() => {
+    const sync = () => {
+      const token = getAdminToken();
+      if (!token) {
+        setAdminUser(null);
+        return;
+      }
+      setAdminUser(getAdminUser());
+      getAdminMe()
+        .then((me) => setAdminUser(me))
+        .catch(() => {});
+    };
+    sync();
+    window.addEventListener(ADMIN_SESSION_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(ADMIN_SESSION_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
 
   useEffect(() => {
     if (!getAdminToken()) return;
@@ -123,6 +152,26 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
       { label: pathname.split("/").pop()?.replace(/-/g, " ") || "Details" },
     ],
   };
+
+  const displayName = adminUser?.name || adminUser?.email || "Admin";
+  const initials =
+    displayName
+      .split(/[\s@.]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part.charAt(0).toUpperCase())
+      .join("") || "A";
+  const roleValue = adminUser?.role as unknown;
+  const roleName =
+    typeof roleValue === "string"
+      ? roleValue
+      : ((roleValue as { name?: string } | null)?.name ?? "");
+  const roleLabel = roleName
+    ? roleName
+        .replace(/[_-]+/g, " ")
+        .toLowerCase()
+        .replace(/\b\w/g, (c) => c.toUpperCase())
+    : "Admin";
 
   return (
     <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-[#E5E7EB]">
@@ -325,19 +374,24 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
               className="flex items-center gap-2 h-9 pl-1.5 pr-2.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#F3F4F6] cursor-pointer"
             >
               <span className="w-6 h-6 rounded-md bg-[#111111] text-white text-xs font-semibold flex items-center justify-center">
-                AS
+                {initials}
               </span>
               <span className="hidden sm:inline text-xs font-medium text-[#111111]">
-                Aswin S.
+                {displayName}
               </span>
               <ChevronDown className="w-3.5 h-3.5 text-[#6B7280]" />
             </button>
 
             {profileOpen && (
-              <div className="absolute right-0 mt-2 w-48 bg-white border border-[#E5E7EB] rounded-xl shadow-lg py-1.5 z-40 text-xs">
+              <div className="absolute right-0 mt-2 w-56 bg-white border border-[#E5E7EB] rounded-xl shadow-lg py-1.5 z-40 text-xs">
                 <div className="px-3 py-2 border-b border-[#E5E7EB]">
-                  <p className="font-semibold text-[#111111]">Aswin Sreedharan</p>
-                  <p className="text-[#6B7280]">Super Admin • D-Zone</p>
+                  <p className="font-semibold text-[#111111] truncate">{displayName}</p>
+                  <p className="text-[#6B7280]">
+                    {roleLabel} • D-Zone
+                  </p>
+                  {adminUser?.email && (
+                    <p className="text-[#6B7280] truncate">{adminUser.email}</p>
+                  )}
                 </div>
                 <Link
                   href="/admin/settings"
@@ -353,6 +407,17 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
                 >
                   View Storefront
                 </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    clearAdminSession();
+                  }}
+                  className="w-full text-left px-3 py-2 text-[#374151] hover:bg-[#F8F9FA] flex items-center gap-2 border-t border-[#E5E7EB] cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Sign Out
+                </button>
               </div>
             )}
           </div>

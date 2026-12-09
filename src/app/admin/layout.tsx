@@ -2,6 +2,7 @@ import React from "react";
 import "./admin.css";
 import { AffiliateStoreProvider } from "@/context/AffiliateStoreContext";
 import { DashboardLayout } from "@/components/admin/DashboardLayout";
+import { AdminAuthGuard } from "@/components/admin/AdminAuthGuard";
 
 export const metadata = {
   title: "D-ZONE Admin — Influencer & Affiliate Management",
@@ -11,8 +12,10 @@ export const metadata = {
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
-    <AffiliateStoreProvider>
-      <DashboardLayout>{children}</DashboardLayout>
-    </AffiliateStoreProvider>
+    <AdminAuthGuard>
+      <AffiliateStoreProvider>
+        <DashboardLayout>{children}</DashboardLayout>
+      </AffiliateStoreProvider>
+    </AdminAuthGuard>
   );
 }
