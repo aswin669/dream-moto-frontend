@@ -11,13 +11,223 @@
   const $$ = (s, ctx = document) => Array.from(ctx.querySelectorAll(s));
   const money = n => '₹' + Number(n || 0).toLocaleString('en-IN');
 
+  const API_BASE_URL = 'https://dzone-backend.onrender.com';
+  const STORE_SLUG = 'dream-moto';
+  const ADMIN_TOKEN_KEY = 'dzone_admin_token';
+  const ADMIN_USER_KEY = 'dzone_admin_user';
+  const CUSTOMER_TOKEN_KEY = 'dzone_customer_token';
+  const CUSTOMER_USER_KEY = 'dzone_customer_user';
+  const GUEST_CART_ID_KEY = 'dzone_guest_cart_id';
+
+  function getGuestCartId() {
+    let id = localStorage.getItem(GUEST_CART_ID_KEY);
+    if (!id) {
+      id = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+        ? `guest-${crypto.randomUUID()}`
+        : `guest-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      localStorage.setItem(GUEST_CART_ID_KEY, id);
+    }
+    return id;
+  }
+
+  async function cartApiFetch(path, options = {}, includeGuestHeader = true) {
+    const headers = Object.assign({}, options.headers || {});
+    const token = getCustomerToken();
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    if (includeGuestHeader || !token) headers['x-cart-id'] = getGuestCartId();
+    if (options.body && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+    const res = await fetch(`${API_BASE_URL}${path}`, Object.assign({}, options, { headers }));
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json || json.status !== 'success') {
+      const err = new Error((json && (json.message || json.error)) || `Request failed (${res.status})`);
+      err.status = res.status;
+      err.code = json && json.code;
+      err.details = json && json.details;
+      throw err;
+    }
+    return json.data;
+  }
+
+  function syncServerCart(serverCart) {
+    if (!serverCart || !Array.isArray(serverCart.items)) return;
+    State.cart = serverCart.items.map(it => {
+      if (it.product && !DB.getProduct(it.productId)) {
+        DB.data.products.push(it.product);
+      }
+      return {
+        itemId: it.id,
+        id: it.productId,
+        size: it.size || 'Standard',
+        color: it.color || 'Default',
+        qty: Number(it.qty || 1),
+        unitPrice: it.unitPrice
+      };
+    });
+    persistState();
+    if (State.currentRoute === 'cart') renderCartPage();
+  }
+
+  function getCustomerToken() {
+    return localStorage.getItem(CUSTOMER_TOKEN_KEY);
+  }
+
+  function setCustomerSession(data) {
+    localStorage.setItem(CUSTOMER_TOKEN_KEY, data.accessToken);
+    localStorage.setItem(CUSTOMER_USER_KEY, JSON.stringify(data.user || null));
+    State.user = data.user || State.user;
+    localStorage.setItem('dm-user', JSON.stringify(State.user));
+  }
+
+  function clearCustomerSession() {
+    localStorage.removeItem(CUSTOMER_TOKEN_KEY);
+    localStorage.removeItem(CUSTOMER_USER_KEY);
+  }
+
+  async function customerApiFetch(path, options = {}, requireAuth = false) {
+    const token = getCustomerToken();
+    if (requireAuth && !token) {
+      const err = new Error('Please sign in to continue.');
+      err.status = 401;
+      err.code = 'UNAUTHORIZED';
+      throw err;
+    }
+    const headers = Object.assign({}, options.headers || {});
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    if (options.body && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+    const res = await fetch(`${API_BASE_URL}${path}`, Object.assign({}, options, { headers }));
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json || json.status !== 'success') {
+      const err = new Error((json && (json.message || json.error)) || `Request failed (${res.status})`);
+      err.status = res.status;
+      err.code = json && json.code;
+      err.details = json && json.details;
+      throw err;
+    }
+    return json.data;
+  }
+
+  function getAdminToken() {
+    return localStorage.getItem(ADMIN_TOKEN_KEY);
+  }
+
+  function setAdminSession(data) {
+    localStorage.setItem(ADMIN_TOKEN_KEY, data.accessToken);
+    localStorage.setItem(ADMIN_USER_KEY, JSON.stringify(data.user || null));
+    State.adminUser = data.user || null;
+  }
+
+  function clearAdminSession() {
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+    localStorage.removeItem(ADMIN_USER_KEY);
+    State.adminUser = null;
+  }
+
+  async function adminApiFetch(path, options = {}) {
+    const token = getAdminToken();
+    if (!token) {
+      const err = new Error('Admin authentication required.');
+      err.status = 401;
+      throw err;
+    }
+    const headers = Object.assign({}, options.headers || {}, {
+      'Authorization': `Bearer ${token}`
+    });
+    if (options.body && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+    const res = await fetch(`${API_BASE_URL}${path}`, Object.assign({}, options, { headers }));
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json || json.status !== 'success') {
+      const err = new Error((json && (json.message || json.error)) || `Request failed (${res.status})`);
+      err.status = res.status;
+      err.code = json && json.code;
+      err.details = json && json.details;
+      throw err;
+    }
+    return json.data;
+  }
+
+  async function publicApiFetch(path, options = {}) {
+    const headers = Object.assign({}, options.headers || {});
+    if (options.body && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+    const res = await fetch(`${API_BASE_URL}${path}`, Object.assign({}, options, { headers }));
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json || json.status !== 'success') {
+      const err = new Error((json && (json.message || json.error)) || `Request failed (${res.status})`);
+      err.status = res.status;
+      err.code = json && json.code;
+      err.details = json && json.details;
+      throw err;
+    }
+    return json.data;
+  }
+
+  function extractWishlistIds(data) {
+    if (!data) return [];
+    const list = Array.isArray(data) ? data : (Array.isArray(data.items) ? data.items : (Array.isArray(data.productIds) ? data.productIds : []));
+    return list.map(item => {
+      if (typeof item === 'string') return item;
+      if (item && typeof item === 'object') {
+        if (item.product && !DB.getProduct(item.product.id)) {
+          DB.data.products.push(item.product);
+        }
+        return item.productId || (item.product && item.product.id) || item.id || '';
+      }
+      return '';
+    }).filter(Boolean);
+  }
+
+  async function hydratePublicStorefront() {
+    try {
+      const [cats, prods, serverCart, serverWish, flashSales, deals, storeSettings, banners] = await Promise.all([
+        publicApiFetch(`/api/categories?store=${encodeURIComponent(STORE_SLUG)}`),
+        publicApiFetch(`/api/products?store=${encodeURIComponent(STORE_SLUG)}&limit=50`),
+        cartApiFetch('/api/cart').catch(() => null),
+        getCustomerToken() ? customerApiFetch(`/api/wishlist?store=${encodeURIComponent(STORE_SLUG)}`, {}, true).catch(() => null) : Promise.resolve(null),
+        publicApiFetch(`/api/marketing/flash-sales?store=${encodeURIComponent(STORE_SLUG)}`).catch(() => null),
+        publicApiFetch(`/api/marketing/deals?store=${encodeURIComponent(STORE_SLUG)}`).catch(() => null),
+        publicApiFetch(`/api/settings?store=${encodeURIComponent(STORE_SLUG)}`).catch(() => null),
+        publicApiFetch(`/api/marketing/banners?store=${encodeURIComponent(STORE_SLUG)}`).catch(() => null)
+      ]);
+      if (Array.isArray(cats)) DB.data.categories = cats;
+      if (Array.isArray(prods)) DB.data.products = prods;
+      if (Array.isArray(flashSales)) DB.data.flashSales = flashSales;
+      if (Array.isArray(deals)) {
+        DB.data.deals = deals;
+        DB.data.limitedDeals = deals;
+      }
+      if (Array.isArray(banners)) DB.data.banners = banners;
+      if (storeSettings && typeof storeSettings === 'object') {
+        DB.data.settings = Object.assign({}, DB.data.settings || {}, storeSettings);
+      }
+      if (serverCart) syncServerCart(serverCart);
+      if (serverWish) {
+        State.wishlist = extractWishlistIds(serverWish);
+        persistState();
+      }
+      updateHeaderCounts();
+      const hash = window.location.hash || '#/';
+      if (!hash.startsWith('#/admin')) {
+        handleRoute();
+      }
+    } catch {
+      /* keep current state if public API is unreachable */
+    }
+  }
+
   // Application State
   const State = {
     cart: JSON.parse(localStorage.getItem('dm-cart') || '[]'),
     wishlist: JSON.parse(localStorage.getItem('dm-wish') || '[]'),
     appliedCoupon: JSON.parse(localStorage.getItem('dm-coupon') || 'null'),
     user: JSON.parse(localStorage.getItem('dm-user') || JSON.stringify((window.DB && window.DB.currentUser) ? window.DB.currentUser : { id: 101, name: 'Arjun Sharma', email: 'arjun.rider@gmail.com', phone: '+91 98765 43210', role: 'customer' })),
-    adminUser: JSON.parse(localStorage.getItem('dm-admin') || JSON.stringify((window.DB && window.DB.adminUser) ? window.DB.adminUser : { id: 1, name: 'Vikram Singhania', email: 'admin@dreammoto.in', role: 'Super Admin' })),
+    adminUser: JSON.parse(localStorage.getItem(ADMIN_USER_KEY) || 'null'),
     currentRoute: '',
     selectedDetailSize: null,
     selectedDetailColor: null,
@@ -129,6 +339,7 @@
 
     // Otherwise Public Storefront mode
     switchToStoreMode();
+    trackVisitorEvent(path);
 
     const parts = path.split('/');
     const mainView = parts[0] || '';
@@ -200,6 +411,61 @@
     $('#storeRoot').style.display = 'block';
   }
 
+  function renderAdminLoginGate(container, targetPage) {
+    if (!container) return;
+    container.innerHTML = `
+      <div style="max-width:420px; margin:60px auto; background:#141414; border:1px solid #262626; border-radius:12px; padding:28px;">
+        <p class="eyebrow red-text">ADMIN AUTHENTICATION</p>
+        <h2 style="font:800 24px var(--display); margin:4px 0 8px;">SIGN IN TO <em>ADMIN</em></h2>
+        <p style="color:#888; font-size:13px; margin-bottom:18px;">Authenticate with your D-Zone ADMIN account to manage ${STORE_SLUG} categories.</p>
+        <div id="adminGateError" style="display:none; background:rgba(237,31,36,0.12); border:1px solid #ED1F24; color:#ff8b8e; padding:10px 12px; border-radius:6px; font-size:12px; margin-bottom:14px;"></div>
+        <form id="adminGateLoginForm" style="display:flex; flex-direction:column; gap:14px;">
+          <div class="form-group">
+            <label>ADMIN EMAIL *</label>
+            <input id="adminGateEmail" type="email" required placeholder="admin@dzone.local">
+          </div>
+          <div class="form-group">
+            <label>PASSWORD *</label>
+            <input id="adminGatePassword" type="password" required placeholder="••••••••">
+          </div>
+          <button class="btn btn-red" type="submit" id="adminGateSubmitBtn">SIGN IN ↗</button>
+        </form>
+      </div>
+    `;
+
+    $('#adminGateLoginForm').onsubmit = async e => {
+      e.preventDefault();
+      const btn = $('#adminGateSubmitBtn');
+      const errBox = $('#adminGateError');
+      errBox.style.display = 'none';
+      btn.disabled = true;
+      btn.textContent = 'SIGNING IN...';
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/admin/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: $('#adminGateEmail').value.trim(),
+            password: $('#adminGatePassword').value
+          })
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json || json.status !== 'success' || !json.data || !json.data.accessToken) {
+          throw new Error((json && (json.message || json.error)) || `Login failed (${res.status})`);
+        }
+        setAdminSession(json.data);
+        toast(`Signed in as ${json.data.user?.name || json.data.user?.email || 'Admin'}.`);
+        renderAdminPage(targetPage);
+      } catch (err) {
+        errBox.textContent = err.message || 'Login failed.';
+        errBox.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'SIGN IN ↗';
+      }
+    };
+  }
+
   function switchToAdminMode(path) {
     $('#storeRoot').style.display = 'none';
     $('#adminRoot').classList.add('active');
@@ -215,7 +481,11 @@
       item.classList.toggle('active', page === subPage);
     });
 
-    renderAdminPage(subPage);
+    if (!getAdminToken()) {
+      renderAdminLoginGate($('#adminContent'), subPage);
+    } else {
+      renderAdminPage(subPage);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -246,51 +516,123 @@
   function renderHomeFlashSale() {
     const container = $('#homeFlashSaleBanner');
     if (!container) return;
-    const sale = DB.getFlashSales()[0];
-    if (!sale || !sale.isActive) {
+    const sales = DB.getFlashSales().filter(s => s && s.isActive !== false);
+    const sale = sales[0];
+    const deals = (DB.data.deals || DB.getLimitedDeals() || []).filter(d => d && d.isActive !== false);
+
+    if (!sale && !deals.length) {
       container.innerHTML = '';
       return;
     }
 
-    container.innerHTML = `
+    let flashHtml = '';
+    if (sale) {
+      const endMs = sale.endTime ? new Date(sale.endTime).getTime() : Date.now() + 18 * 3600000;
+      const diffSec = Math.max(0, Math.floor((endMs - Date.now()) / 1000));
+      const hrs = String(Math.floor(diffSec / 3600)).padStart(2, '0');
+      const mins = String(Math.floor((diffSec % 3600) / 60)).padStart(2, '0');
+      const secs = String(diffSec % 60).padStart(2, '0');
+      flashHtml = `
       <div style="background:linear-gradient(135deg, #240c0f, #121212); border:1px solid #451216; padding:30px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:20px;">
         <div>
           <span style="background:var(--red); color:#fff; font-size:10px; font-weight:800; padding:4px 8px; letter-spacing:1.5px;">⚡ LIMITED TIME FLASH DROP</span>
-          <h3 style="font:800 36px var(--display); margin:10px 0 6px;">${sale.name.toUpperCase()}</h3>
+          <h3 style="font:800 36px var(--display); margin:10px 0 6px;">${(sale.name || 'FLASH SALE').toUpperCase()}</h3>
           <p style="color:#aaa; font-size:13px; margin:0;">Save up to <strong style="color:#fff;">${sale.discountPercent}% OFF</strong> on select track helmets and protective armor.</p>
         </div>
         <div style="display:flex; align-items:center; gap:20px;">
           <div style="display:flex; gap:10px; font-family:var(--display); text-align:center;">
-            <div style="background:#1e1e1e; padding:8px 12px; border:1px solid #333;"><b style="font-size:24px; color:#fff;" id="timerHours">18</b><br><small style="font-size:9px; color:#888;">HOURS</small></div>
-            <div style="background:#1e1e1e; padding:8px 12px; border:1px solid #333;"><b style="font-size:24px; color:#fff;" id="timerMins">42</b><br><small style="font-size:9px; color:#888;">MINS</small></div>
-            <div style="background:#1e1e1e; padding:8px 12px; border:1px solid #333;"><b style="font-size:24px; color:var(--red);" id="timerSecs">19</b><br><small style="font-size:9px; color:#888;">SECS</small></div>
+            <div style="background:#1e1e1e; padding:8px 12px; border:1px solid #333;"><b style="font-size:24px; color:#fff;" id="timerHours">${hrs}</b><br><small style="font-size:9px; color:#888;">HOURS</small></div>
+            <div style="background:#1e1e1e; padding:8px 12px; border:1px solid #333;"><b style="font-size:24px; color:#fff;" id="timerMins">${mins}</b><br><small style="font-size:9px; color:#888;">MINS</small></div>
+            <div style="background:#1e1e1e; padding:8px 12px; border:1px solid #333;"><b style="font-size:24px; color:var(--red);" id="timerSecs">${secs}</b><br><small style="font-size:9px; color:#888;">SECS</small></div>
           </div>
           <a href="#/shop" class="btn btn-red">GRAB DEAL ↗</a>
         </div>
       </div>
-    `;
+      `;
+    }
+
+    let dealsHtml = '';
+    if (deals.length) {
+      dealsHtml = `
+        <div style="margin-top:20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <span style="font-size:11px; font-weight:800; letter-spacing:1.5px; color:var(--red);">⚡ LIMITED-TIME PRODUCT DEALS</span>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:14px;">
+            ${deals.slice(0, 4).map(d => {
+              const p = d.product || DB.getProduct(d.productId);
+              const title = p ? p.name : 'Limited Drop';
+              const img = p && Array.isArray(p.images) && p.images[0] ? p.images[0] : (p?.image || '');
+              const pct = d.originalPrice > 0 ? Math.round(((d.originalPrice - d.dealPrice) / d.originalPrice) * 100) : 0;
+              return `
+                <a href="#/product/${d.productId}" style="background:#141414; border:1px solid #2a2a2a; padding:14px; display:flex; flex-direction:column; gap:8px; text-decoration:none; color:inherit;">
+                  ${img ? `<img src="${img}" alt="${title}" style="width:100%; height:130px; object-fit:cover;">` : ''}
+                  <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <span style="background:var(--red); color:#fff; font-size:9px; font-weight:800; padding:2px 6px;">${pct > 0 ? `${pct}% OFF` : 'HOT DEAL'}</span>
+                    <small style="color:#888; font-size:10px;">Ends ${d.endTime ? new Date(d.endTime).toLocaleDateString('en-IN') : 'Soon'}</small>
+                  </div>
+                  <b style="font-size:13px; color:#fff;">${title}</b>
+                  <div style="display:flex; align-items:baseline; gap:8px;">
+                    <b style="font-size:16px; color:#4ade80;">${money(d.dealPrice)}</b>
+                    <span style="font-size:12px; color:#777; text-decoration:line-through;">${money(d.originalPrice)}</span>
+                  </div>
+                </a>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    container.innerHTML = flashHtml + dealsHtml;
   }
 
-  function renderHomeTestimonials() {
+  async function renderHomeTestimonials() {
     const container = $('#homeTestimonials');
     if (!container) return;
-    const list = DB.data.testimonials || [];
-    container.innerHTML = list.map(t => `
+    let list = [];
+    try {
+      const data = await publicApiFetch(`/api/reviews/featured?store=${encodeURIComponent(STORE_SLUG)}&limit=6`);
+      const items = Array.isArray(data) ? data : (Array.isArray(data?.reviews) ? data.reviews : []);
+      if (items.length) {
+        list = items.map(r => ({
+          rating: Math.max(1, Math.min(5, Number(r.rating) || 5)),
+          text: r.comment || r.title || '',
+          author: r.authorName || r.user?.name || r.customer?.name || r.customerName || 'Verified Rider',
+          role: r.product?.name || 'Verified Buyer',
+          city: r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) : 'India',
+          avatar: ''
+        }));
+      }
+    } catch {
+      /* fallback to static testimonials */
+    }
+    if (!list.length) list = DB.data.testimonials || [];
+    container.innerHTML = list.map(t => {
+      const rating = t.rating || 5;
+      const initials = (t.author || 'R').slice(0, 1).toUpperCase();
+      return `
       <div style="background:#141414; border:1px solid #282828; padding:24px; display:flex; flex-direction:column; justify-content:space-between;">
         <div>
-          <div class="stars" style="margin-bottom:12px;">★★★★★</div>
+          <div class="stars" style="margin-bottom:12px;">${'★'.repeat(rating)}${'☆'.repeat(5 - rating)}</div>
           <p style="color:#ccc; font-size:13px; line-height:1.7; font-style:italic; margin:0 0 20px;">"${t.text}"</p>
         </div>
         <div style="display:flex; align-items:center; gap:12px; border-top:1px solid #222; padding-top:14px;">
-          <img src="${t.avatar}" style="width:42px; height:42px; border-radius:50%; object-fit:cover;" alt="${t.author}">
+          ${t.avatar
+            ? `<img src="${t.avatar}" style="width:42px; height:42px; border-radius:50%; object-fit:cover;" alt="${t.author}">`
+            : `<div style="width:42px; height:42px; border-radius:50%; background:#e53935; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800;">${initials}</div>`}
           <div>
             <b style="font-size:13px; display:block;">${t.author}</b>
             <span style="font-size:11px; color:#888;">${t.role} • ${t.city}</span>
           </div>
         </div>
       </div>
-    `).join('');
+    `;
+    }).join('');
   }
+
+  const getProductCatId = p => (p && (p.categoryId || (p.category && p.category.id) || p.category)) || '';
+  const getProductCatName = p => (p && ((p.category && p.category.name) || (typeof p.category === 'string' ? p.category : ''))) || 'Catalog';
 
   // 2. Shop Page Rendering
   function renderShopPage() {
@@ -310,7 +652,7 @@
       ${cats.map(c => `
         <label>
           <input type="radio" name="shopCategory" value="${c.id}" ${State.shopCategory === c.id ? 'checked' : ''}>
-          ${c.name} (${DB.getProducts().filter(p => p.category === c.id).length})
+          ${c.name} (${c.productCount ?? DB.getProducts().filter(p => getProductCatId(p) === c.id).length})
         </label>
       `).join('')}
     `;
@@ -332,11 +674,11 @@
 
     let list = DB.getProducts().filter(p => {
       // Category filter
-      if (State.shopCategory !== 'All' && p.category !== State.shopCategory) return false;
+      if (State.shopCategory !== 'All' && getProductCatId(p) !== State.shopCategory) return false;
       // Search filter
       if (State.shopSearch) {
         const q = State.shopSearch.toLowerCase();
-        const text = `${p.name} ${p.category} ${p.description} ${p.sku}`.toLowerCase();
+        const text = `${p.name} ${getProductCatName(p)} ${p.description || ''} ${p.sku || ''}`.toLowerCase();
         if (!text.includes(q)) return false;
       }
       // Price range
@@ -401,12 +743,13 @@
     const cats = DB.getCategories();
 
     grid.innerHTML = cats.map(c => {
-      const prods = DB.getProducts().filter(p => p.category === c.id);
+      const prods = DB.getProducts().filter(p => getProductCatId(p) === c.id);
+      const count = c.productCount ?? prods.length;
       return `
         <div style="background:#141414; border:1px solid #282828; overflow:hidden; display:flex; flex-direction:column; justify-content:space-between; transition:0.2s;" class="product-card">
           <div style="height:200px; position:relative; overflow:hidden;">
-            <img src="${c.image}" style="width:100%; height:100%; object-fit:cover;" alt="${c.name}">
-            <span style="position:absolute; top:12px; left:12px; background:#090909dd; border:1px solid #444; padding:4px 8px; font-size:10px; font-weight:800;">${prods.length} PRODUCTS</span>
+            <img src="${c.image || ''}" style="width:100%; height:100%; object-fit:cover;" alt="${c.name}">
+            <span style="position:absolute; top:12px; left:12px; background:#090909dd; border:1px solid #444; padding:4px 8px; font-size:10px; font-weight:800;">${count} PRODUCTS</span>
           </div>
           <div style="padding:22px;">
             <div style="font-size:28px; margin-bottom:8px;">${c.icon}</div>
@@ -423,9 +766,21 @@
   }
 
   // 4. Product Details Page Rendering
-  function renderProductDetailPage(id) {
-    const product = DB.getProduct(id) || DB.getProducts()[0];
+  async function renderProductDetailPage(id) {
+    let product = DB.getProduct(id) || DB.getProducts().find(p => p.slug === id);
+    if (!product && id) {
+      try {
+        product = await publicApiFetch(`/api/products/${encodeURIComponent(id)}?store=${encodeURIComponent(STORE_SLUG)}`);
+        if (product && !DB.getProducts().some(p => p.id === product.id)) {
+          DB.data.products.push(product);
+        }
+      } catch {
+        product = DB.getProducts()[0];
+      }
+    }
     if (!product) return;
+
+    const categoryName = (product.category && product.category.name) || product.category || 'Catalog';
 
     // Reset local selection
     State.currentDetailProduct = product;
@@ -435,7 +790,7 @@
 
     // Breadcrumbs
     $('#detailBreadcrumbs').innerHTML = `
-      <a href="#/">Home</a> <span>/</span> <a href="#/shop">Shop</a> <span>/</span> <a href="#/shop" data-select-cat="${product.category}">${product.category}</a> <span>/</span> <span style="color:#fff;">${product.name}</span>
+      <a href="#/">Home</a> <span>/</span> <a href="#/shop">Shop</a> <span>/</span> <a href="#/shop" data-select-cat="${product.categoryId || categoryName}">${categoryName}</a> <span>/</span> <span style="color:#fff;">${product.name}</span>
     `;
 
     // Gallery
@@ -452,7 +807,7 @@
     `).join('');
 
     // Meta & Title
-    $('#detailCategory').textContent = product.category.toUpperCase();
+    $('#detailCategory').textContent = String(categoryName).toUpperCase();
     $('#detailSku').textContent = `SKU: ${product.sku || 'DM-' + product.id}`;
     $('#detailName').textContent = product.name;
     $('#detailStars').textContent = '★'.repeat(Math.round(product.rating)) + '☆'.repeat(5 - Math.round(product.rating));
@@ -511,14 +866,21 @@
 
     // Related Products
     const relatedGrid = $('#detailRelatedGrid');
-    const related = DB.getProducts().filter(p => p.id !== product.id && p.category === product.category).slice(0, 4);
+    const related = DB.getProducts().filter(p => p.id !== product.id && getProductCatId(p) === getProductCatId(product)).slice(0, 4);
     relatedGrid.innerHTML = related.map(p => createProductCardHTML(p)).join('');
   }
 
-  function renderProductReviews(productId) {
-    const reviews = DB.getReviews().filter(r => r.productId === Number(productId) && r.status === 'Approved');
+  async function renderProductReviews(productId) {
     const listEl = $('#detailReviewsList');
     if (!listEl) return;
+
+    let reviews = [];
+    try {
+      const data = await publicApiFetch(`/api/products/${encodeURIComponent(productId)}/reviews`);
+      reviews = Array.isArray(data) ? data : (Array.isArray(data?.reviews) ? data.reviews : []);
+    } catch {
+      reviews = DB.getReviews().filter(r => String(r.productId) === String(productId) && r.status === 'Approved');
+    }
 
     if (!reviews.length) {
       listEl.innerHTML = `
@@ -530,20 +892,25 @@
       return;
     }
 
-    listEl.innerHTML = reviews.map(r => `
+    listEl.innerHTML = reviews.map(r => {
+      const reviewer = r.authorName || r.user?.name || r.customer?.name || r.customerName || r.author || 'Verified Rider';
+      const dateStr = r.date || (r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
+      const rating = Math.max(1, Math.min(5, Number(r.rating) || 5));
+      return `
       <div class="review-card">
         <div class="review-card-head">
           <div>
-            <span class="reviewer-name">${r.customerName}</span>
+            <span class="reviewer-name">${reviewer}</span>
             <span style="background:#064e3b33; color:#4ade80; border:1px solid #05966944; font-size:9px; font-weight:800; padding:2px 6px; margin-left:8px;">VERIFIED RIDER</span>
           </div>
-          <span class="review-date">${r.date}</span>
+          <span class="review-date">${dateStr}</span>
         </div>
-        <div class="stars" style="font-size:12px; margin-bottom:6px;">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</div>
-        <h4 class="review-title">${r.title}</h4>
-        <p class="review-desc">${r.comment}</p>
+        <div class="stars" style="font-size:12px; margin-bottom:6px;">${'★'.repeat(rating)}${'☆'.repeat(5 - rating)}</div>
+        <h4 class="review-title">${r.title || ''}</h4>
+        <p class="review-desc">${r.comment || ''}</p>
       </div>
-    `).join('');
+    `;
+    }).join('');
   }
 
   // 5. Wishlist Page Rendering
@@ -617,10 +984,12 @@
     let discount = 0;
     if (State.appliedCoupon) {
       const c = State.appliedCoupon;
-      if (c.type === 'percentage') {
+      if (typeof c.discount === 'number') {
+        discount = Math.min(c.discount, subtotal);
+      } else if (String(c.type || '').toUpperCase() === 'PERCENTAGE') {
         discount = Math.min((subtotal * c.value) / 100, c.maxDiscount || Infinity);
       } else {
-        discount = Math.min(c.value, subtotal);
+        discount = Math.min(c.value || 0, subtotal);
       }
     }
 
@@ -687,6 +1056,14 @@
       return;
     }
 
+    if (!getCustomerToken()) {
+      State.pendingCheckoutRedirect = true;
+      navigateTo('#/cart');
+      toast('Please log in or create an account to checkout.');
+      openAuthModal('login');
+      return;
+    }
+
     const { subtotal, discount, shipping, grandTotal } = calculateAndUpdateCart();
 
     const summaryItems = $('#checkoutSummaryItems');
@@ -726,23 +1103,38 @@
     }
   }
 
-  // 8. Order Confirmation Page Rendering
-  function renderOrderConfirmationPage(orderId) {
-    const order = DB.getOrder(orderId) || DB.getOrders()[0];
+  // 8. Order Confirmation Page Rendering (Real API + recent checkout)
+  async function renderOrderConfirmationPage(orderId) {
+    let order = (State.lastCheckout && Array.isArray(State.lastCheckout.orders) && State.lastCheckout.orders.find(o => o.id === orderId || o.orderNumber === orderId)) || DB.getOrder(orderId);
+    if (!order && orderId && getCustomerToken()) {
+      try {
+        order = await customerApiFetch(`/api/orders/${encodeURIComponent(orderId)}`, {}, true);
+      } catch {
+        order = null;
+      }
+    }
     if (!order) return;
 
-    if ($('#confirmOrderId')) $('#confirmOrderId').textContent = `ORDER #${order.id}`;
-    if ($('#confirmName')) $('#confirmName').textContent = order.customer.name;
-    if ($('#confirmAddress')) $('#confirmAddress').textContent = order.customer.address;
-    if ($('#confirmPhone')) $('#confirmPhone').textContent = `Phone: ${order.customer.phone}`;
+    const orderNum = order.orderNumber || order.id;
+    const customerName = order.customerName || (order.customer && order.customer.name) || '';
+    const customerPhone = order.customerPhone || (order.customer && order.customer.phone) || '';
+    const addrObj = order.shippingAddress;
+    const addrText = addrObj
+      ? `${addrObj.line1 || ''}, ${addrObj.city || ''}, ${addrObj.state || ''} - ${addrObj.postalCode || ''}`
+      : (order.customer && order.customer.address) || '';
+
+    if ($('#confirmOrderId')) $('#confirmOrderId').textContent = `ORDER #${orderNum}`;
+    if ($('#confirmName')) $('#confirmName').textContent = customerName;
+    if ($('#confirmAddress')) $('#confirmAddress').textContent = addrText;
+    if ($('#confirmPhone')) $('#confirmPhone').textContent = customerPhone ? `Phone: ${customerPhone}` : '';
     if ($('#confirmTotal')) $('#confirmTotal').textContent = money(order.total);
 
     const list = $('#confirmItemsList');
     if (list) {
       list.innerHTML = (order.items || []).map(item => `
         <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #222; font-size:12px;">
-          <span>${item.name} (${item.size}) × ${item.qty}</span>
-          <b>${money(item.price * item.qty)}</b>
+          <span>${item.name || item.productId} ${item.size ? `(${item.size})` : ''} × ${item.qty}</span>
+          <b>${money((item.price || 0) * item.qty)}</b>
         </div>
       `).join('');
     }
@@ -752,49 +1144,74 @@
     }
   }
 
-  // 9. Order Tracking Page Rendering
-  function renderTrackOrderPage(orderId) {
+  // 9. Order Tracking Page Rendering (Real API)
+  async function renderTrackOrderPage(orderId) {
     const card = $('#trackingDetailsCard');
     if (!card) return;
 
     const targetId = (orderId || '').trim();
-    const order = targetId ? DB.getOrder(targetId) : DB.getOrders()[0];
+    let order = targetId
+      ? ((State.lastCheckout && Array.isArray(State.lastCheckout.orders) && State.lastCheckout.orders.find(o => o.id === targetId || o.orderNumber === targetId)) || DB.getOrder(targetId))
+      : null;
+
+    if (!order && targetId) {
+      card.innerHTML = '<div style="padding:24px; color:#aaa;">Loading order details...</div>';
+      try {
+        order = await publicApiFetch(`/api/orders/track/${encodeURIComponent(targetId)}`);
+      } catch {
+        order = null;
+      }
+      if (!order && getCustomerToken()) {
+        try {
+          order = await customerApiFetch(`/api/orders/${encodeURIComponent(targetId)}`, {}, true);
+        } catch {
+          order = null;
+        }
+      }
+    }
 
     if (!order) {
       card.innerHTML = `
         <div class="empty-state">
           <h3>No order found matching "${targetId}"</h3>
-          <p>Please check your Order ID from your confirmation email (e.g. DM-98421).</p>
+          <p>Enter a valid Order Number (e.g., DM-48291-A1) to view live order tracking.</p>
         </div>
       `;
       return;
     }
 
+    const orderNum = order.orderNumber || order.id;
+    const statusText = (order.orderStatus || 'CONFIRMED').toUpperCase();
+    const addrObj = order.shippingAddress;
+    const addrText = addrObj
+      ? `${addrObj.line1 || ''}, ${addrObj.city || ''}, ${addrObj.state || ''} - ${addrObj.postalCode || ''}`
+      : (order.customer && order.customer.address) || '—';
+
     if ($('#trackInput')) $('#trackInput').value = order.id;
 
     const tracking = order.tracking || {
       courier: 'BlueDart Express',
-      awb: 'BLU-' + order.id.replace('DM-', ''),
-      currentStage: 3,
+      awb: 'BLU-' + String(orderNum).replace(/[^A-Z0-9]/g, ''),
+      currentStage: statusText === 'DELIVERED' ? 5 : 2,
       stages: [
-        { name: 'Order Placed', time: order.orderDate, done: true, desc: 'Order verified.' },
-        { name: 'Packed & Dispatched', time: 'Dispatched from Hub', done: true, desc: 'Package labelled.' },
-        { name: 'In Transit', time: 'In transit to local facility', done: true, desc: 'Scanned at transit hub.' },
-        { name: 'Out for Delivery', time: 'Pending', done: false, desc: 'Assigned to courier rider.' },
-        { name: 'Delivered', time: 'Pending', done: false, desc: 'Package delivery.' }
+        { name: 'Order Placed', time: order.createdAt ? new Date(order.createdAt).toLocaleString() : 'Confirmed', done: true, desc: 'Order verified.' },
+        { name: 'Confirmed & Packing', time: statusText, done: true, desc: 'Dispatched to warehouse.' },
+        { name: 'In Transit', time: 'Pending', done: statusText === 'SHIPPED' || statusText === 'DELIVERED', desc: 'In transit to local facility.' },
+        { name: 'Out for Delivery', time: 'Pending', done: statusText === 'DELIVERED', desc: 'Assigned to courier.' },
+        { name: 'Delivered', time: 'Pending', done: statusText === 'DELIVERED', desc: 'Package delivery.' }
       ]
     };
 
     card.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:start; border-bottom:1px solid #282828; padding-bottom:20px; flex-wrap:wrap; gap:14px;">
         <div>
-          <span class="status-pill status-${order.orderStatus.toLowerCase()}">${order.orderStatus.toUpperCase()}</span>
-          <h3 style="font:800 28px var(--display); margin:8px 0 4px;">ORDER #${order.id}</h3>
-          <span style="font-size:12px; color:#aaa;">Carrier: <strong>${tracking.courier}</strong> • AWB: <strong style="color:var(--red);">${tracking.awb}</strong></span>
+          <span class="status-pill status-${statusText.toLowerCase()}">${statusText}</span>
+          <h3 style="font:800 28px var(--display); margin:8px 0 4px;">ORDER #${orderNum}</h3>
+          <span style="font-size:12px; color:#aaa;">Carrier: <strong>${tracking.courier}</strong> • Payment: <strong style="color:var(--red);">${order.paymentStatus || 'PAID'}</strong></span>
         </div>
         <div style="text-align:right;">
           <b style="font-size:18px; color:#fff; display:block;">${money(order.total)}</b>
-          <span style="font-size:11px; color:#888;">Order Date: ${order.orderDate}</span>
+          <span style="font-size:11px; color:#888;">${order.createdAt ? new Date(order.createdAt).toLocaleDateString() : (order.orderDate || '')}</span>
         </div>
       </div>
 
@@ -820,83 +1237,170 @@
       </div>
 
       <div style="margin-top:35px; padding-top:20px; border-top:1px solid #242424; font-size:12px; color:#aaa; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;">
-        <div><strong>Delivery Address:</strong> ${order.customer.address}</div>
-        <div><strong>Support:</strong> Call +91 98450 12345 with AWB ${tracking.awb}</div>
+        <div><strong>Delivery Address:</strong> ${addrText}</div>
       </div>
     `;
   }
 
   // 10. Customer Account Page Rendering
-  function renderAccountPage(tab = 'orders') {
+  async function renderAccountPage(tab = 'orders') {
     const content = $('#accountTabContent');
     if (!content) return;
 
     if (tab === 'orders') {
-      const orders = DB.getOrders();
+      if (!getCustomerToken()) {
+        content.innerHTML = `
+          <h2>MY ORDERS & SHIPMENTS</h2>
+          <p style="color:#aaa; font-size:13px; margin-bottom:20px;">Sign in to view your ${STORE_SLUG} orders and live shipment status.</p>
+          <button class="btn btn-red" id="accSignInPromptBtn">SIGN IN TO VIEW ORDERS ↗</button>
+        `;
+        const btn = $('#accSignInPromptBtn');
+        if (btn) btn.onclick = () => openAuthModal();
+        return;
+      }
+
       content.innerHTML = `
         <h2>MY ORDERS & SHIPMENTS</h2>
-        <p style="color:#aaa; font-size:13px; margin-bottom:25px;">Track live shipments, download invoices, and reorder your past gear.</p>
-        <div style="display:flex; flex-direction:column; gap:16px;">
-          ${orders.map(o => `
-            <div style="background:#191919; border:1px solid #333; padding:22px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #292929; padding-bottom:14px; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
-                <div>
-                  <b style="font-size:16px; color:#fff;">ORDER #${o.id}</b>
-                  <span style="font-size:11px; color:#888; margin-left:10px;">Placed on ${o.orderDate}</span>
-                </div>
-                <div style="display:flex; align-items:center; gap:12px;">
-                  <span class="status-pill status-${o.orderStatus.toLowerCase()}">${o.orderStatus}</span>
-                  <b style="font-size:15px;">${money(o.total)}</b>
-                </div>
-              </div>
-              <div style="display:flex; flex-direction:column; gap:8px;">
-                ${o.items.map(item => `
-                  <div style="display:flex; justify-content:space-between; font-size:12px; color:#ccc;">
-                    <span>• ${item.name} (${item.size}) × ${item.qty}</span>
-                    <span>${money(item.price * item.qty)}</span>
-                  </div>
-                `).join('')}
-              </div>
-              <div style="display:flex; gap:10px; margin-top:18px; border-top:1px solid #262626; padding-top:14px;">
-                <a href="#/track/${o.id}" class="btn btn-secondary" style="padding:8px 14px; font-size:10px;">TRACK LIVE ↗</a>
-                <button class="btn btn-secondary" data-print-invoice="${o.id}" style="padding:8px 14px; font-size:10px;">TAX INVOICE</button>
-              </div>
-            </div>
-          `).join('')}
-        </div>
+        <p style="color:#aaa; font-size:13px; margin-bottom:25px;">Loading your ${STORE_SLUG} orders...</p>
       `;
+
+      try {
+        const orders = await customerApiFetch(`/api/orders/my?store=${encodeURIComponent(STORE_SLUG)}`, {}, true);
+        content.innerHTML = `
+          <h2>MY ORDERS & SHIPMENTS</h2>
+          <p style="color:#aaa; font-size:13px; margin-bottom:25px;">Track live shipments and review your ${STORE_SLUG} order history.</p>
+          ${!orders.length ? '<p style="color:#888; font-size:13px;">No orders found for this store yet.</p>' : `
+            <div style="display:flex; flex-direction:column; gap:16px;">
+              ${orders.map(o => `
+                <div style="background:#191919; border:1px solid #333; padding:22px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #292929; padding-bottom:14px; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+                    <div>
+                      <b style="font-size:16px; color:#fff;">ORDER #${o.orderNumber || o.id}</b>
+                      <span style="font-size:11px; color:#888; margin-left:10px;">${o.createdAt ? new Date(o.createdAt).toLocaleDateString() : ''}</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:12px;">
+                      <span class="status-pill status-${(o.orderStatus || 'confirmed').toLowerCase()}">${o.orderStatus || 'CONFIRMED'}</span>
+                      <b style="font-size:15px;">${money(o.total)}</b>
+                    </div>
+                  </div>
+                  <div style="display:flex; flex-direction:column; gap:8px;">
+                    ${(o.items || []).map(item => `
+                      <div style="display:flex; justify-content:space-between; font-size:12px; color:#ccc;">
+                        <span>• ${item.name || item.productId} ${item.size ? `(${item.size})` : ''} × ${item.qty}</span>
+                        <span>${money((item.price || 0) * item.qty)}</span>
+                      </div>
+                    `).join('')}
+                  </div>
+                  <div style="display:flex; gap:10px; margin-top:18px; border-top:1px solid #262626; padding-top:14px; flex-wrap:wrap;">
+                    <a href="#/track/${o.orderNumber || o.id}" class="btn btn-secondary" style="padding:8px 14px; font-size:10px;">TRACK LIVE ↗</a>
+                    ${['PENDING', 'CONFIRMED'].includes((o.orderStatus || 'CONFIRMED').toUpperCase())
+                      ? `<button class="btn btn-outline cancel-my-order-btn" data-order-id="${o.id}" style="padding:8px 14px; font-size:10px; border-color:#ef4444; color:#ff8b8e;">CANCEL ORDER</button>`
+                      : ''}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        `;
+        content.querySelectorAll('.cancel-my-order-btn').forEach(btn => {
+          btn.onclick = async () => {
+            const orderId = btn.getAttribute('data-order-id');
+            const reason = window.prompt('Reason for cancelling this order?', 'Ordered wrong size');
+            if (reason === null) return;
+            try {
+              await customerApiFetch(`/api/orders/${encodeURIComponent(orderId)}/cancel`, {
+                method: 'PATCH',
+                body: JSON.stringify({ reason: reason.trim() || 'Cancelled by customer' })
+              }, true);
+              toast('Order cancelled successfully.');
+              renderAccountPage('orders');
+            } catch (err) {
+              toast(err.message || 'Unable to cancel order.');
+            }
+          };
+        });
+      } catch (err) {
+        if (err.status === 401 || err.status === 403) {
+          clearCustomerSession();
+          renderAccountPage('orders');
+          return;
+        }
+        content.innerHTML = `<p style="color:#ff8b8e;">Failed to load orders: ${err.message}</p>`;
+      }
     } else if (tab === 'profile') {
-      const user = State.user;
+      if (getCustomerToken()) {
+        try {
+          const me = await customerApiFetch('/api/account/me', {}, true);
+          if (me) {
+            State.user = Object.assign({}, State.user, me);
+            localStorage.setItem(CUSTOMER_USER_KEY, JSON.stringify(State.user));
+          }
+        } catch {
+          /* fallback to cached user */
+        }
+      }
+      const user = State.user || {};
       content.innerHTML = `
         <h2>PERSONAL PROFILE</h2>
-        <p style="color:#aaa; font-size:13px; margin-bottom:25px;">Manage your rider profile and contact preferences.</p>
+        <p style="color:#aaa; font-size:13px; margin-bottom:25px;">Manage your profile and contact preferences.</p>
         <form id="profileForm" style="display:flex; flex-direction:column; gap:16px; max-width:540px;">
           <div class="form-group">
             <label>FULL NAME</label>
-            <input id="profName" value="${user.name}" required>
+            <input id="profName" value="${user.name || ''}" required>
           </div>
           <div class="form-group">
             <label>EMAIL ADDRESS</label>
-            <input id="profEmail" type="email" value="${user.email}" required>
+            <input id="profEmail" type="email" value="${user.email || ''}" readonly style="opacity:0.7;">
           </div>
           <div class="form-group">
             <label>MOBILE NUMBER</label>
-            <input id="profPhone" value="${user.phone}" required>
+            <input id="profPhone" value="${user.phone || ''}" required>
           </div>
           <button class="btn btn-red" type="submit" style="width:fit-content; margin-top:10px;">UPDATE PROFILE ↗</button>
         </form>
       `;
 
-      $('#profileForm').onsubmit = e => {
+      $('#profileForm').onsubmit = async e => {
         e.preventDefault();
-        State.user.name = $('#profName').value;
-        State.user.email = $('#profEmail').value;
-        State.user.phone = $('#profPhone').value;
-        persistState();
-        toast('Profile updated successfully!');
-        if ($('#accGreetName')) $('#accGreetName').textContent = State.user.name;
+        if (!getCustomerToken()) {
+          openAuthModal();
+          return;
+        }
+        try {
+          const updated = await customerApiFetch('/api/account/me', {
+            method: 'PATCH',
+            body: JSON.stringify({
+              name: $('#profName').value.trim(),
+              phone: $('#profPhone').value.trim()
+            })
+          }, true);
+          State.user = Object.assign({}, State.user, updated);
+          localStorage.setItem(CUSTOMER_USER_KEY, JSON.stringify(State.user));
+          persistState();
+          toast('Profile updated successfully!');
+          if ($('#accGreetName')) $('#accGreetName').textContent = State.user.name;
+        } catch (err) {
+          toast(err.message || 'Failed to update profile.');
+        }
       };
     } else if (tab === 'addresses') {
+      if (!getCustomerToken()) {
+        content.innerHTML = `
+          <h2>SAVED ADDRESSES</h2>
+          <p style="color:#aaa; font-size:13px; margin-bottom:20px;">Sign in to manage your saved delivery addresses.</p>
+          <button class="btn btn-red" id="addrSignInPromptBtn">SIGN IN TO CONTINUE ↗</button>
+        `;
+        const btn = $('#addrSignInPromptBtn');
+        if (btn) btn.onclick = () => openAuthModal();
+        return;
+      }
+
+      try {
+        const addrs = await customerApiFetch('/api/account/addresses', {}, true);
+        DB.data.addresses = Array.isArray(addrs) ? addrs : [];
+      } catch (err) {
+        toast(err.message || 'Failed to load addresses.');
+      }
       const addrs = DB.data.addresses || [];
       content.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -907,14 +1411,14 @@
           <button class="btn btn-red" id="addNewAddressBtn" style="padding:10px 16px; font-size:10px;">＋ ADD ADDRESS</button>
         </div>
         <div class="address-grid">
-          ${addrs.map(a => `
+          ${addrs.length === 0 ? '<p style="color:#888; font-size:13px;">No saved addresses yet.</p>' : addrs.map(a => `
             <div class="address-card ${a.isDefault ? 'default' : ''}">
               <div>
-                <span class="address-tag">${a.type.toUpperCase()}${a.isDefault ? ' (DEFAULT)' : ''}</span>
+                <span class="address-tag">${(a.type || 'Home').toUpperCase()}${a.isDefault ? ' (DEFAULT)' : ''}</span>
                 <h4 style="margin:4px 0 6px; font-size:14px;">${a.name}</h4>
                 <p style="font-size:12px; color:#aaa; line-height:1.6; margin:0;">
-                  ${a.line1}, ${a.line2}<br>
-                  ${a.city}, ${a.state} - ${a.pincode}<br>
+                  ${a.line1}${a.line2 ? `, ${a.line2}` : ''}<br>
+                  ${a.city}, ${a.state} - ${a.postalCode || a.pincode || ''}<br>
                   Phone: ${a.phone}
                 </p>
               </div>
@@ -1008,38 +1512,43 @@
       </form>
     `;
 
-    $('#addressForm').onsubmit = e => {
+    $('#addressForm').onsubmit = async e => {
       e.preventDefault();
-      const isDef = $('#addrDefault').checked;
-      if (isDef) {
-        DB.data.addresses.forEach(a => a.isDefault = false);
+      if (!getCustomerToken()) {
+        openAuthModal();
+        return;
       }
-
-      const item = {
-        id: isEdit ? addr.id : Date.now(),
-        userId: State.user.id || 101,
-        name: $('#addrName').value,
-        phone: $('#addrPhone').value,
-        line1: $('#addrLine1').value,
-        line2: $('#addrLine2').value,
-        city: $('#addrCity').value,
-        state: $('#addrState').value,
-        pincode: $('#addrPin').value,
+      const payload = {
+        name: $('#addrName').value.trim(),
+        phone: $('#addrPhone').value.trim(),
+        line1: $('#addrLine1').value.trim(),
+        line2: $('#addrLine2').value.trim(),
+        city: $('#addrCity').value.trim(),
+        state: $('#addrState').value.trim(),
+        postalCode: $('#addrPin').value.trim(),
+        country: 'India',
         type: $('#addrType').value,
-        isDefault: isDef || DB.data.addresses.length === 0
+        isDefault: $('#addrDefault').checked
       };
 
-      if (isEdit) {
-        const idx = DB.data.addresses.findIndex(a => a.id === addr.id);
-        if (idx !== -1) DB.data.addresses[idx] = item;
-      } else {
-        DB.data.addresses.push(item);
+      try {
+        if (isEdit) {
+          await customerApiFetch(`/api/account/addresses/${encodeURIComponent(addr.id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify(payload)
+          }, true);
+        } else {
+          await customerApiFetch('/api/account/addresses', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          }, true);
+        }
+        closeAllModalsAndDrawers();
+        toast(isEdit ? 'Address updated.' : 'Address saved.');
+        renderAccountPage('addresses');
+      } catch (err) {
+        toast(err.message || 'Failed to save address.');
       }
-
-      DB.save();
-      closeAllModalsAndDrawers();
-      toast('Address saved.');
-      renderAccountPage('addresses');
     };
 
     openModal('#modalAddressForm');
@@ -1064,49 +1573,41 @@
       </div>
 
       ${State.authTab === 'login' ? `
+        <div id="authFormError" style="display:none; background:rgba(237,31,36,0.12); border:1px solid #ED1F24; color:#ff8b8e; padding:10px 12px; border-radius:6px; font-size:12px; margin-bottom:12px;"></div>
         <form id="authLoginForm" style="display:flex; flex-direction:column; gap:12px;">
           <div class="form-group">
             <label>EMAIL ADDRESS *</label>
-            <input id="loginEmail" type="email" required value="arjun.rider@gmail.com">
+            <input id="loginEmail" type="email" required placeholder="rider@dzone.test">
           </div>
           <div class="form-group">
             <label>PASSWORD *</label>
-            <input id="loginPassword" type="password" required value="••••••••">
+            <input id="loginPassword" type="password" required placeholder="••••••••">
           </div>
-          <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:#aaa;">
-            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
-              <input type="checkbox" checked> Remember me
-            </label>
-            <a href="#/forgot-password" style="color:var(--red);">Forgot password?</a>
-          </div>
-          <button class="btn btn-red" type="submit" style="margin-top:6px;">LOG IN TO YOUR ACCOUNT ↗</button>
-          <button class="btn btn-secondary" type="button" id="demoOneClickLoginBtn" style="margin-top:4px;">⚡ DEMO 1-CLICK RIDER LOGIN</button>
+          <button class="btn btn-red" type="submit" id="authLoginSubmitBtn" style="margin-top:6px;">LOG IN TO YOUR ACCOUNT ↗</button>
           <div style="text-align:center; margin-top:10px; font-size:11px; color:#888;">
             Want to operate the store? <a href="#/admin" style="color:#fff; text-decoration:underline;">Admin Panel ↗</a>
           </div>
         </form>
       ` : State.authTab === 'register' ? `
+        <div id="authFormError" style="display:none; background:rgba(237,31,36,0.12); border:1px solid #ED1F24; color:#ff8b8e; padding:10px 12px; border-radius:6px; font-size:12px; margin-bottom:12px;"></div>
         <form id="authRegisterForm" style="display:flex; flex-direction:column; gap:12px;">
           <div class="form-group">
             <label>FULL NAME *</label>
-            <input id="regName" required placeholder="Arjun Sharma">
+            <input id="regName" required placeholder="Aarav Rider">
           </div>
           <div class="form-group">
             <label>EMAIL ADDRESS *</label>
-            <input id="regEmail" type="email" required placeholder="arjun.rider@gmail.com">
+            <input id="regEmail" type="email" required placeholder="rider@dzone.test">
           </div>
           <div class="form-group">
-            <label>MOBILE NUMBER *</label>
-            <input id="regPhone" required placeholder="+91 98765 43210">
+            <label>MOBILE NUMBER</label>
+            <input id="regPhone" placeholder="+91 98765 43210">
           </div>
           <div class="form-group">
             <label>CREATE PASSWORD *</label>
             <input id="regPass" type="password" required placeholder="At least 8 characters">
           </div>
-          <label style="display:flex; align-items:center; gap:8px; font-size:11px; color:#aaa; cursor:pointer;">
-            <input type="checkbox" required checked> I agree to Dream Moto Terms of Service & Privacy Policy
-          </label>
-          <button class="btn btn-red" type="submit" style="margin-top:6px;">CREATE ACCOUNT ↗</button>
+          <button class="btn btn-red" type="submit" id="authRegisterSubmitBtn" style="margin-top:6px;">CREATE ACCOUNT ↗</button>
         </form>
       ` : `
         <form id="authForgotForm" style="display:flex; flex-direction:column; gap:12px;">
@@ -1129,48 +1630,139 @@
     });
 
     if ($('#authLoginForm')) {
-      $('#authLoginForm').onsubmit = e => {
+      $('#authLoginForm').onsubmit = async e => {
         e.preventDefault();
-        State.user = DB.currentUser;
-        persistState();
-        closeAllModalsAndDrawers();
-        toast(`Welcome back, ${State.user.name}!`);
-        navigateTo('#/account');
-      };
-    }
-
-    if ($('#demoOneClickLoginBtn')) {
-      $('#demoOneClickLoginBtn').onclick = () => {
-        State.user = DB.currentUser;
-        persistState();
-        closeAllModalsAndDrawers();
-        toast(`Logged in as demo rider ${State.user.name}`);
-        navigateTo('#/account');
+        const errBox = $('#authFormError');
+        const btn = $('#authLoginSubmitBtn');
+        if (errBox) errBox.style.display = 'none';
+        if (btn) { btn.disabled = true; btn.textContent = 'SIGNING IN...'; }
+        try {
+          const data = await customerApiFetch('/api/auth/login', {
+            method: 'POST',
+            body: JSON.stringify({
+              email: $('#loginEmail').value.trim(),
+              password: $('#loginPassword').value
+            })
+          });
+          setCustomerSession(data);
+          await cartApiFetch('/api/cart/merge', {
+            method: 'POST',
+            body: JSON.stringify({
+              items: State.cart.map(c => ({
+                productId: String(c.id),
+                size: c.size,
+                color: c.color,
+                qty: Number(c.qty || 1)
+              }))
+            })
+          }, true).then(syncServerCart).catch(() => {});
+          if (State.wishlist.length) {
+            await customerApiFetch('/api/wishlist/sync', {
+              method: 'POST',
+              body: JSON.stringify({ productIds: State.wishlist.map(String) })
+            }, true).then(w => {
+              const ids = extractWishlistIds(w);
+              if (ids.length || Array.isArray(w)) State.wishlist = ids;
+              persistState();
+            }).catch(() => {});
+          } else {
+            await customerApiFetch(`/api/wishlist?store=${encodeURIComponent(STORE_SLUG)}`, {}, true)
+              .then(w => { State.wishlist = extractWishlistIds(w); persistState(); })
+              .catch(() => {});
+          }
+          closeAllModalsAndDrawers();
+          toast(`Welcome back, ${data.user?.name || data.user?.email}!`);
+          if (State.pendingCheckoutRedirect) {
+            State.pendingCheckoutRedirect = false;
+            navigateTo('#/checkout');
+          } else {
+            navigateTo('#/account');
+          }
+        } catch (err) {
+          if (errBox) {
+            errBox.textContent = err.message || 'Login failed.';
+            errBox.style.display = 'block';
+          }
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = 'LOG IN TO YOUR ACCOUNT ↗'; }
+        }
       };
     }
 
     if ($('#authRegisterForm')) {
-      $('#authRegisterForm').onsubmit = e => {
+      $('#authRegisterForm').onsubmit = async e => {
         e.preventDefault();
-        State.user = {
-          id: Date.now(),
-          name: $('#regName').value,
-          email: $('#regEmail').value,
-          phone: $('#regPhone').value,
-          role: 'customer'
-        };
-        persistState();
-        closeAllModalsAndDrawers();
-        toast(`Account created! Welcome to the Rider Club, ${State.user.name}.`);
-        navigateTo('#/account');
+        const errBox = $('#authFormError');
+        const btn = $('#authRegisterSubmitBtn');
+        if (errBox) errBox.style.display = 'none';
+        if (btn) { btn.disabled = true; btn.textContent = 'CREATING ACCOUNT...'; }
+        try {
+          const data = await customerApiFetch('/api/auth/register', {
+            method: 'POST',
+            body: JSON.stringify({
+              name: $('#regName').value.trim(),
+              email: $('#regEmail').value.trim(),
+              password: $('#regPass').value
+            })
+          });
+          setCustomerSession(data);
+          await cartApiFetch('/api/cart/merge', {
+            method: 'POST',
+            body: JSON.stringify({
+              items: State.cart.map(c => ({
+                productId: String(c.id),
+                size: c.size,
+                color: c.color,
+                qty: Number(c.qty || 1)
+              }))
+            })
+          }, true).then(syncServerCart).catch(() => {});
+          if (State.wishlist.length) {
+            await customerApiFetch('/api/wishlist/sync', {
+              method: 'POST',
+              body: JSON.stringify({ productIds: State.wishlist.map(String) })
+            }, true).then(w => {
+              const ids = extractWishlistIds(w);
+              if (ids.length || Array.isArray(w)) State.wishlist = ids;
+              persistState();
+            }).catch(() => {});
+          } else {
+            await customerApiFetch(`/api/wishlist?store=${encodeURIComponent(STORE_SLUG)}`, {}, true)
+              .then(w => { State.wishlist = extractWishlistIds(w); persistState(); })
+              .catch(() => {});
+          }
+          closeAllModalsAndDrawers();
+          toast(`Account created! Welcome, ${data.user?.name || data.user?.email}.`);
+          if (State.pendingCheckoutRedirect) {
+            State.pendingCheckoutRedirect = false;
+            navigateTo('#/checkout');
+          } else {
+            navigateTo('#/account');
+          }
+        } catch (err) {
+          if (errBox) {
+            errBox.textContent = err.message || 'Registration failed.';
+            errBox.style.display = 'block';
+          }
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = 'CREATE ACCOUNT ↗'; }
+        }
       };
     }
 
     if ($('#authForgotForm')) {
-      $('#authForgotForm').onsubmit = e => {
+      $('#authForgotForm').onsubmit = async e => {
         e.preventDefault();
-        closeAllModalsAndDrawers();
-        toast('Password reset link dispatched to your inbox.');
+        try {
+          await publicApiFetch('/api/auth/forgot-password', {
+            method: 'POST',
+            body: JSON.stringify({ email: $('#forgotEmail').value.trim() })
+          });
+          closeAllModalsAndDrawers();
+          toast('Password reset link dispatched to your inbox.');
+        } catch (err) {
+          toast(err.message || 'Failed to send reset link.');
+        }
       };
     }
   }
@@ -1216,16 +1808,41 @@
   }
 
   // A. Admin Dashboard Overview
-  function renderAdminDashboard(container) {
-    const products = DB.getProducts();
-    const orders = DB.getOrders();
-    const customers = DB.getCustomers();
-    const analytics = DB.getAnalytics().business;
+  async function renderAdminDashboard(container) {
+    container.innerHTML = '<div style="padding:30px; color:#aaa;">Loading live store overview...</div>';
+    let overview = null;
+    let products = [];
+    let orders = [];
+    let lowStockItems = [];
+    let customersTotal = 0;
 
-    const totalRev = analytics.totalRevenue;
-    const pendingOrders = orders.filter(o => o.orderStatus === 'Pending' || o.orderStatus === 'Processing').length;
-    const completedOrders = orders.filter(o => o.orderStatus === 'Delivered').length;
-    const lowStock = products.filter(p => p.stock <= 5).length;
+    try {
+      const [ovRes, dashRes, ordRes, prodRes, lowRes, custRes] = await Promise.all([
+        adminApiFetch(`/api/admin/analytics/overview?store=${encodeURIComponent(STORE_SLUG)}&days=30`).catch(() => null),
+        adminApiFetch(`/api/admin/analytics/dashboard?store=${encodeURIComponent(STORE_SLUG)}&range=${encodeURIComponent(State.activeChartRange)}&days=30`).catch(() => null),
+        adminApiFetch(`/api/admin/orders?store=${encodeURIComponent(STORE_SLUG)}&page=1&limit=20`).catch(() => null),
+        adminApiFetch(`/api/admin/products?store=${encodeURIComponent(STORE_SLUG)}&page=1&limit=50`).catch(() => null),
+        adminApiFetch(`/api/admin/inventory/low-stock?store=${encodeURIComponent(STORE_SLUG)}&threshold=5`).catch(() => null),
+        adminApiFetch(`/api/admin/customers?store=${encodeURIComponent(STORE_SLUG)}&page=1&limit=50`).catch(() => null)
+      ]);
+      overview = dashRes?.kpis || ovRes;
+      window._dzoneDashboardData = dashRes || null;
+      orders = Array.isArray(ordRes) ? ordRes : (Array.isArray(ordRes?.orders) ? ordRes.orders : []);
+      products = Array.isArray(prodRes) ? prodRes : (Array.isArray(prodRes?.products) ? prodRes.products : []);
+      lowStockItems = Array.isArray(lowRes) ? lowRes : [];
+      const custList = Array.isArray(custRes) ? custRes : (Array.isArray(custRes?.customers) ? custRes.customers : (Array.isArray(custRes?.items) ? custRes.items : []));
+      customersTotal = custRes?.total ?? custList.length;
+      if (products.length) DB.data.products = products;
+    } catch {
+      /* fallback below */
+    }
+
+    const totalRev = Number(overview?.totalRevenue ?? overview?.revenue ?? orders.reduce((sum, o) => sum + Number(o.total || 0), 0));
+    const totalOrdersCount = Number(overview?.totalOrders ?? overview?.ordersCount ?? orders.length);
+    const pendingOrders = orders.filter(o => ['PENDING', 'PROCESSING', 'CONFIRMED'].includes((o.orderStatus || '').toUpperCase())).length;
+    const completedOrders = orders.filter(o => (o.orderStatus || '').toUpperCase() === 'DELIVERED').length;
+    const lowStock = lowStockItems.length || products.filter(p => (p.stock ?? 0) <= 5).length;
+    const avgOrderVal = Number(overview?.averageOrderValue ?? (totalOrdersCount > 0 ? Math.round(totalRev / totalOrdersCount) : 0));
 
     container.innerHTML = `
       <div class="admin-page-header">
@@ -1242,24 +1859,24 @@
       <!-- Stat Cards Grid -->
       <div class="stat-cards-grid">
         <div class="stat-card accent-red">
-          <span class="stat-label">TOTAL REVENUE</span>
+          <span class="stat-label">TOTAL REVENUE (30D)</span>
           <span class="stat-value">${money(totalRev)}</span>
-          <span class="stat-subtext text-positive">↑ 18.4% vs last month</span>
+          <span class="stat-subtext">Live backend total</span>
         </div>
         <div class="stat-card accent-green">
           <span class="stat-label">TOTAL ORDERS</span>
-          <span class="stat-value">${orders.length + 138}</span>
-          <span class="stat-subtext text-positive">↑ 12.2% monthly growth</span>
+          <span class="stat-value">${totalOrdersCount}</span>
+          <span class="stat-subtext">Across ${STORE_SLUG}</span>
         </div>
         <div class="stat-card accent-blue">
           <span class="stat-label">TOTAL PRODUCTS</span>
-          <span class="stat-value">${products.length}</span>
-          <span class="stat-subtext">${products.filter(p => p.status === 'Active').length} Active in catalog</span>
+          <span class="stat-value" id="dashTotalProductsVal">${products.length}</span>
+          <span class="stat-subtext" id="dashTotalProductsSub">${products.filter(p => (p.status || '').toUpperCase() === 'ACTIVE').length} Active in catalog</span>
         </div>
         <div class="stat-card accent-amber">
           <span class="stat-label">TOTAL CUSTOMERS</span>
-          <span class="stat-value">${customers.length + 1235}</span>
-          <span class="stat-subtext text-positive">34.6% repeat rider rate</span>
+          <span class="stat-value">${customersTotal}</span>
+          <span class="stat-subtext">Registered accounts</span>
         </div>
         <div class="stat-card">
           <span class="stat-label">PENDING FULFILLMENT</span>
@@ -1268,18 +1885,18 @@
         </div>
         <div class="stat-card">
           <span class="stat-label">DELIVERED ORDERS</span>
-          <span class="stat-value" style="color:#4ade80;">${completedOrders + 128}</span>
-          <span class="stat-subtext">100% verified deliveries</span>
+          <span class="stat-value" style="color:#4ade80;">${completedOrders}</span>
+          <span class="stat-subtext">Verified deliveries</span>
         </div>
         <div class="stat-card">
           <span class="stat-label">LOW STOCK WARNINGS</span>
-          <span class="stat-value" style="color:${lowStock > 0 ? '#f87171' : '#4ade80'};">${lowStock}</span>
-          <span class="stat-subtext">${lowStock > 0 ? 'Urgent restock advised' : 'Healthy inventory levels'}</span>
+          <span class="stat-value" id="dashLowStockVal" style="color:${lowStock > 0 ? '#f87171' : '#4ade80'};">${lowStock}</span>
+          <span class="stat-subtext" id="dashLowStockSub">${lowStock > 0 ? 'Urgent restock advised' : 'Healthy inventory levels'}</span>
         </div>
         <div class="stat-card">
           <span class="stat-label">AVERAGE ORDER VALUE</span>
-          <span class="stat-value">₹5,933</span>
-          <span class="stat-subtext text-positive">↑ ₹450 from last drop</span>
+          <span class="stat-value">${money(avgOrderVal)}</span>
+          <span class="stat-subtext">Based on live orders</span>
         </div>
       </div>
 
@@ -1318,12 +1935,12 @@
                 </tr>
               </thead>
               <tbody>
-                ${orders.slice(0, 5).map(o => `
+                ${!orders.length ? '<tr><td colspan="5" style="text-align:center; color:#888; padding:20px;">No recent orders.</td></tr>' : orders.slice(0, 5).map(o => `
                   <tr>
-                    <td><strong>#${o.id}</strong><br><small style="color:#777;">${o.orderDate.split(' ')[0]}</small></td>
-                    <td>${o.customer.name}<br><small style="color:#777;">${o.customer.phone}</small></td>
-                    <td><b>${money(o.total)}</b></td>
-                    <td><span class="status-pill status-${o.orderStatus.toLowerCase()}">${o.orderStatus}</span></td>
+                    <td><strong>#${o.orderNumber || o.id}</strong><br><small style="color:#777;">${o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-IN') : ''}</small></td>
+                    <td>${o.customer?.name || o.shippingAddress?.name || 'Customer'}<br><small style="color:#777;">${o.customer?.phone || o.shippingAddress?.phone || ''}</small></td>
+                    <td><b>${money(o.total || 0)}</b></td>
+                    <td><span class="status-pill status-${(o.orderStatus || 'confirmed').toLowerCase()}">${o.orderStatus || 'CONFIRMED'}</span></td>
                     <td><button class="table-btn" data-admin-view-order="${o.id}">Inspect</button></td>
                   </tr>
                 `).join('')}
@@ -1332,24 +1949,23 @@
           </div>
         </div>
 
-        <!-- Best Sellers -->
+        <!-- Catalog Products -->
         <div>
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-            <h3 style="font:800 22px var(--display); margin:0;">BEST-SELLING GEAR</h3>
+            <h3 style="font:800 22px var(--display); margin:0;">CATALOG PRODUCTS</h3>
             <a href="#/admin/products" class="text-link">MANAGE ↗</a>
           </div>
           <div style="background:#121212; border:1px solid #242424; padding:18px; display:flex; flex-direction:column; gap:14px;">
-            ${products.slice(0, 4).map((p, idx) => `
+            ${!products.length ? '<p style="color:#888; font-size:12px;">No products in catalog.</p>' : products.slice(0, 4).map((p, idx) => `
               <div style="display:flex; align-items:center; gap:12px; border-bottom:1px solid #202020; padding-bottom:10px;">
                 <b style="font-size:16px; color:var(--red); width:20px;">0${idx + 1}</b>
-                <img src="${p.image}" style="width:40px; height:40px; object-fit:cover; border:1px solid #333;" alt="">
+                <img src="${(Array.isArray(p.images) && p.images[0]) || p.image || ''}" style="width:40px; height:40px; object-fit:cover; border:1px solid #333;" alt="">
                 <div style="flex:1;">
                   <b style="font-size:12px; display:block;">${p.name}</b>
-                  <span style="font-size:11px; color:#888;">${p.category} • ${money(p.price)}</span>
+                  <span style="font-size:11px; color:#888;">${getProductCatName(p)} • ${money(p.price)}</span>
                 </div>
                 <div style="text-align:right;">
-                  <b style="font-size:12px; color:#4ade80;">${(p.ratingCount || 10) * 3} sold</b><br>
-                  <small style="color:#777;">Stock: ${p.stock}</small>
+                  <small style="color:#777;">Stock: ${p.stock ?? 0}</small>
                 </div>
               </div>
             `).join('')}
@@ -1373,11 +1989,13 @@
     const container = $('#dashboardSvgChartContainer');
     if (!container) return;
 
-    const data = mode === 'daily'
-      ? DB.getAnalytics().business.dailySales
-      : DB.getAnalytics().business.monthlyRevenue;
+    const dash = window._dzoneDashboardData || {};
+    const raw = mode === 'daily'
+      ? (Array.isArray(dash.dailySales) ? dash.dailySales : [])
+      : (Array.isArray(dash.monthlyRevenue) ? dash.monthlyRevenue : []);
+    const data = raw.length ? raw : [{ label: 'No Data', revenue: 0 }];
 
-    const maxVal = Math.max(...data.map(d => d.revenue));
+    const maxVal = Math.max(1, ...data.map(d => Number(d.revenue || 0)));
     const width = 800;
     const height = 220;
     const padding = 40;
@@ -1406,93 +2024,39 @@
     `;
   }
 
-  // B. Admin Product Management
-  function renderAdminProducts(container) {
-    const products = DB.getProducts();
-
+  // B. Admin Product Management (Real API)
+  async function renderAdminProducts(container) {
     container.innerHTML = `
       <div class="admin-page-header">
         <div>
-          <p class="eyebrow red-text">INVENTORY & CATALOG</p>
+          <p class="eyebrow red-text">INVENTORY & CATALOG · ${STORE_SLUG.toUpperCase()}</p>
           <h1>PRODUCT <em>MANAGEMENT</em></h1>
         </div>
         <button class="btn btn-red" id="adminAddNewProductBtn">＋ ADD NEW PRODUCT</button>
       </div>
-
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; flex-wrap:wrap; gap:12px;">
-        <div style="display:flex; gap:10px; align-items:center;">
-          <input type="text" id="adminProdSearch" placeholder="Search by product name or SKU..." style="background:#151515; border:1px solid #333; color:#fff; padding:8px 14px; font-size:12px; width:260px;">
-          <select id="adminProdCatFilter" style="background:#151515; border:1px solid #333; color:#ccc; padding:8px 12px; font-size:12px;">
-            <option value="All">All Categories</option>
-            ${DB.getCategories().map(c => `<option value="${c.id}">${c.name}</option>`).join('')}
-          </select>
-        </div>
-        <span style="font-size:12px; color:#888;">Total Products: <strong>${products.length}</strong></span>
-      </div>
-
-      <div class="data-table-wrapper">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>IMAGE</th>
-              <th>NAME & SKU</th>
-              <th>CATEGORY</th>
-              <th>PRICE</th>
-              <th>STOCK</th>
-              <th>STATUS</th>
-              <th>FEATURED</th>
-              <th>ACTIONS</th>
-            </tr>
-          </thead>
-          <tbody id="adminProductsTableBody">
-            ${products.map(p => `
-              <tr>
-                <td><img src="${p.image}" style="width:48px; height:48px; object-fit:cover; border:1px solid #333;" alt=""></td>
-                <td>
-                  <b style="color:#fff;">${p.name}</b><br>
-                  <small style="color:#777;">SKU: ${p.sku}</small>
-                </td>
-                <td>${p.category}</td>
-                <td><b>${money(p.price)}</b> <small style="color:#777; text-decoration:line-through;">${money(p.old)}</small></td>
-                <td>
-                  <span style="color:${p.stock <= 5 ? '#f87171' : '#4ade80'}; font-weight:700;">${p.stock} units</span>
-                </td>
-                <td><span class="status-pill status-${p.status === 'Active' ? 'active' : 'inactive'}">${p.status}</span></td>
-                <td>${p.isFeatured ? '<span style="color:#f59e0b; font-weight:800;">★ YES</span>' : '<span style="color:#555;">No</span>'}</td>
-                <td>
-                  <div class="action-btns">
-                    <button class="table-btn" data-edit-prod="${p.id}">Edit</button>
-                    <button class="table-btn danger" data-del-prod="${p.id}">Delete</button>
-                  </div>
-                </td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      </div>
+      <div class="data-table-wrapper" style="padding:24px; color:#999;">Loading products from ${STORE_SLUG}...</div>
     `;
 
-    // Filter listeners
-    const searchEl = $('#adminProdSearch');
-    const catEl = $('#adminProdCatFilter');
-    const tbody = $('#adminProductsTableBody');
+    try {
+      const [prods, cats] = await Promise.all([
+        adminApiFetch(`/api/admin/products?store=${encodeURIComponent(STORE_SLUG)}&page=1&limit=50`),
+        adminApiFetch(`/api/admin/categories?store=${encodeURIComponent(STORE_SLUG)}`).catch(() => DB.getCategories())
+      ]);
+      DB.data.products = Array.isArray(prods) ? prods : [];
+      if (Array.isArray(cats)) DB.data.categories = cats;
 
-    const filterProds = () => {
-      const q = (searchEl.value || '').toLowerCase();
-      const cat = catEl.value;
-      const filtered = DB.getProducts().filter(p => {
-        if (cat !== 'All' && p.category !== cat) return false;
-        if (q && !(p.name + ' ' + p.sku).toLowerCase().includes(q)) return false;
-        return true;
-      });
-
-      tbody.innerHTML = filtered.map(p => `
+      const renderRows = (list) => list.map(p => `
         <tr>
-          <td><img src="${p.image}" style="width:48px; height:48px; object-fit:cover; border:1px solid #333;" alt=""></td>
-          <td><b style="color:#fff;">${p.name}</b><br><small style="color:#777;">SKU: ${p.sku}</small></td>
-          <td>${p.category}</td>
-          <td><b>${money(p.price)}</b> <small style="color:#777; text-decoration:line-through;">${money(p.old)}</small></td>
-          <td><span style="color:${p.stock <= 5 ? '#f87171' : '#4ade80'}; font-weight:700;">${p.stock} units</span></td>
+          <td><img src="${p.image || ''}" style="width:48px; height:48px; object-fit:cover; border:1px solid #333; background:#111;" alt=""></td>
+          <td>
+            <b style="color:#fff;">${p.name}</b><br>
+            <small style="color:#777;">SKU: ${p.sku}</small>
+          </td>
+          <td>${(p.category && p.category.name) || p.categoryId || '—'}</td>
+          <td><b>${money(p.price)}</b> ${p.oldPrice ? `<small style="color:#777; text-decoration:line-through;">${money(p.oldPrice)}</small>` : ''}</td>
+          <td>
+            <span style="color:${p.stock <= 5 ? '#f87171' : '#4ade80'}; font-weight:700;">${p.stock} units</span>
+          </td>
           <td><span class="status-pill status-${p.status === 'Active' ? 'active' : 'inactive'}">${p.status}</span></td>
           <td>${p.isFeatured ? '<span style="color:#f59e0b; font-weight:800;">★ YES</span>' : '<span style="color:#555;">No</span>'}</td>
           <td>
@@ -1503,135 +2067,305 @@
           </td>
         </tr>
       `).join('');
-    };
 
-    searchEl.oninput = filterProds;
-    catEl.onchange = filterProds;
+      container.innerHTML = `
+        <div class="admin-page-header">
+          <div>
+            <p class="eyebrow red-text">INVENTORY & CATALOG · ${STORE_SLUG.toUpperCase()}</p>
+            <h1>PRODUCT <em>MANAGEMENT</em></h1>
+          </div>
+          <button class="btn btn-red" id="adminAddNewProductBtn">＋ ADD NEW PRODUCT</button>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; flex-wrap:wrap; gap:12px;">
+          <div style="display:flex; gap:10px; align-items:center;">
+            <input type="text" id="adminProdSearch" placeholder="Search by product name or SKU..." style="background:#151515; border:1px solid #333; color:#fff; padding:8px 14px; font-size:12px; width:260px;">
+            <select id="adminProdCatFilter" style="background:#151515; border:1px solid #333; color:#ccc; padding:8px 12px; font-size:12px;">
+              <option value="All">All Categories</option>
+              ${DB.getCategories().map(c => `<option value="${c.id}">${c.name}</option>`).join('')}
+            </select>
+          </div>
+          <span style="font-size:12px; color:#888;">Total Products: <strong>${DB.data.products.length}</strong></span>
+        </div>
+
+        <div class="data-table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>IMAGE</th>
+                <th>NAME & SKU</th>
+                <th>CATEGORY</th>
+                <th>PRICE</th>
+                <th>STOCK</th>
+                <th>STATUS</th>
+                <th>FEATURED</th>
+                <th>ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody id="adminProductsTableBody">
+              ${DB.data.products.length ? renderRows(DB.data.products) : '<tr><td colspan="8" style="text-align:center; padding:32px; color:#888;">No products found.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      const searchEl = $('#adminProdSearch');
+      const catEl = $('#adminProdCatFilter');
+      const tbody = $('#adminProductsTableBody');
+      const filterProds = () => {
+        const q = (searchEl.value || '').toLowerCase();
+        const cat = catEl.value;
+        const filtered = DB.getProducts().filter(p => {
+          if (cat !== 'All' && p.categoryId !== cat && p.category !== cat) return false;
+          if (q && !(p.name + ' ' + p.sku).toLowerCase().includes(q)) return false;
+          return true;
+        });
+        tbody.innerHTML = filtered.length ? renderRows(filtered) : '<tr><td colspan="8" style="text-align:center; padding:24px; color:#888;">No matching products.</td></tr>';
+      };
+      searchEl.oninput = filterProds;
+      catEl.onchange = filterProds;
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        clearAdminSession();
+        renderAdminLoginGate(container, 'products');
+        return;
+      }
+      container.innerHTML = `
+        <div class="admin-page-header">
+          <div>
+            <p class="eyebrow red-text">INVENTORY & CATALOG</p>
+            <h1>PRODUCT <em>MANAGEMENT</em></h1>
+          </div>
+          <button class="btn btn-red" id="adminRetryProdBtn">RETRY</button>
+        </div>
+        <div class="data-table-wrapper" style="padding:24px; color:#ff8b8e;">Failed to load products: ${err.message}</div>
+      `;
+      const retryBtn = $('#adminRetryProdBtn');
+      if (retryBtn) retryBtn.onclick = () => renderAdminProducts(container);
+    }
   }
 
-  // C. Admin Category Management
-  function renderAdminCategories(container) {
-    const cats = DB.getCategories();
+  // C. Admin Category Management (Real API)
+  async function renderAdminCategories(container) {
     container.innerHTML = `
       <div class="admin-page-header">
         <div>
           <p class="eyebrow red-text">CATALOG ARCHITECTURE</p>
           <h1>CATEGORY <em>MANAGEMENT</em></h1>
         </div>
-        <button class="btn btn-red" id="adminAddNewCategoryBtn">＋ ADD NEW CATEGORY</button>
+        <div style="display:flex; gap:10px; align-items:center;">
+          <button class="btn btn-secondary" id="adminCatSignOutBtn">SIGN OUT</button>
+          <button class="btn btn-red" id="adminAddNewCategoryBtn">＋ ADD NEW CATEGORY</button>
+        </div>
       </div>
-
-      <div class="data-table-wrapper">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>ICON & NAME</th>
-              <th>SLUG</th>
-              <th>SUBCATEGORIES</th>
-              <th>ASSOCIATED GEAR</th>
-              <th>STATUS</th>
-              <th>ACTIONS</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${cats.map(c => `
-              <tr>
-                <td>
-                  <div style="display:flex; align-items:center; gap:12px;">
-                    <span style="font-size:24px;">${c.icon}</span>
-                    <div>
-                      <b style="color:#fff; font-size:14px;">${c.name}</b><br>
-                      <small style="color:#777;">${(c.description || '').slice(0, 45)}...</small>
-                    </div>
-                  </div>
-                </td>
-                <td><code>${c.slug}</code></td>
-                <td>${(c.subcategories || []).map(sc => `<span style="background:#202020; padding:2px 6px; font-size:10px; margin-right:4px;">${sc}</span>`).join('')}</td>
-                <td><strong>${DB.getProducts().filter(p => p.category === c.id).length} Products</strong></td>
-                <td><span class="status-pill status-active">${c.status || 'Active'}</span></td>
-                <td>
-                  <div class="action-btns">
-                    <button class="table-btn" data-edit-cat="${c.id}">Edit</button>
-                    <button class="table-btn danger" data-del-cat="${c.id}">Delete</button>
-                  </div>
-                </td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      </div>
+      <div class="data-table-wrapper" style="padding:24px; color:#999;">Loading categories from ${STORE_SLUG}...</div>
     `;
+
+    const signOutBtn = $('#adminCatSignOutBtn');
+    if (signOutBtn) {
+      signOutBtn.onclick = () => {
+        clearAdminSession();
+        toast('Signed out.');
+        renderAdminLoginGate(container, 'categories');
+      };
+    }
+
+    try {
+      const cats = await adminApiFetch(`/api/admin/categories?store=${encodeURIComponent(STORE_SLUG)}`);
+      DB.data.categories = Array.isArray(cats) ? cats : [];
+
+      container.innerHTML = `
+        <div class="admin-page-header">
+          <div>
+            <p class="eyebrow red-text">CATALOG ARCHITECTURE · ${STORE_SLUG.toUpperCase()}</p>
+            <h1>CATEGORY <em>MANAGEMENT</em></h1>
+          </div>
+          <div style="display:flex; gap:10px; align-items:center;">
+            <button class="btn btn-secondary" id="adminCatSignOutBtn">SIGN OUT</button>
+            <button class="btn btn-red" id="adminAddNewCategoryBtn">＋ ADD NEW CATEGORY</button>
+          </div>
+        </div>
+
+        <div class="data-table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ICON & NAME</th>
+                <th>SLUG</th>
+                <th>SUBCATEGORIES</th>
+                <th>PRODUCTS</th>
+                <th>ORDER</th>
+                <th>STATUS</th>
+                <th>ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${DB.data.categories.length === 0 ? `
+                <tr>
+                  <td colspan="7" style="text-align:center; padding:32px; color:#888;">
+                    No categories found for ${STORE_SLUG}. Click "ADD NEW CATEGORY" to create one.
+                  </td>
+                </tr>
+              ` : DB.data.categories.map(c => `
+                <tr>
+                  <td>
+                    <div style="display:flex; align-items:center; gap:12px;">
+                      ${c.image ? `<img src="${c.image}" alt="${c.name}" style="width:36px; height:36px; object-fit:cover; border-radius:6px; border:1px solid #2b2b2b;">` : `<span style="font-size:24px;">${c.icon || '◒'}</span>`}
+                      <div>
+                        <b style="color:#fff; font-size:14px;">${c.name}</b><br>
+                        <small style="color:#777;">${(c.description || '').slice(0, 45)}${(c.description || '').length > 45 ? '...' : ''}</small>
+                      </div>
+                    </div>
+                  </td>
+                  <td><code>${c.slug}</code></td>
+                  <td>${(c.subcategories || []).map(sc => `<span style="background:#202020; padding:2px 6px; font-size:10px; margin-right:4px;">${sc}</span>`).join('') || '<span style="color:#666;">—</span>'}</td>
+                  <td><strong>${c.productCount ?? 0} Products</strong></td>
+                  <td><code>${c.sortOrder ?? 0}</code></td>
+                  <td><span class="status-pill ${c.status === 'Inactive' ? 'status-inactive' : 'status-active'}">${c.status || 'Active'}</span></td>
+                  <td>
+                    <div class="action-btns">
+                      <button class="table-btn" data-edit-cat="${c.id}">Edit</button>
+                      <button class="table-btn" data-toggle-cat-status="${c.id}" data-next-status="${c.status === 'Active' ? 'Inactive' : 'Active'}">${c.status === 'Active' ? 'Deactivate' : 'Activate'}</button>
+                      <button class="table-btn danger" data-del-cat="${c.id}">Delete</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      const rebindSignOut = $('#adminCatSignOutBtn');
+      if (rebindSignOut) {
+        rebindSignOut.onclick = () => {
+          clearAdminSession();
+          toast('Signed out.');
+          renderAdminLoginGate(container, 'categories');
+        };
+      }
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        clearAdminSession();
+        renderAdminLoginGate(container, 'categories');
+        return;
+      }
+      container.innerHTML = `
+        <div class="admin-page-header">
+          <div>
+            <p class="eyebrow red-text">CATALOG ARCHITECTURE</p>
+            <h1>CATEGORY <em>MANAGEMENT</em></h1>
+          </div>
+          <button class="btn btn-red" id="adminRetryCatBtn">RETRY</button>
+        </div>
+        <div class="data-table-wrapper" style="padding:24px; color:#ff8b8e;">
+          Failed to load categories: ${err.message}
+        </div>
+      `;
+      const retryBtn = $('#adminRetryCatBtn');
+      if (retryBtn) retryBtn.onclick = () => renderAdminCategories(container);
+    }
   }
 
-  // D. Admin Order Management & Invoices
-  function renderAdminOrders(container) {
-    const orders = DB.getOrders();
+  // D. Admin Order Management & Invoices (Real API)
+  async function renderAdminOrders(container) {
     container.innerHTML = `
       <div class="admin-page-header">
         <div>
-          <p class="eyebrow red-text">FULFILLMENT HUB</p>
+          <p class="eyebrow red-text">FULFILLMENT HUB · ${STORE_SLUG.toUpperCase()}</p>
           <h1>ORDER <em>MANAGEMENT</em></h1>
         </div>
         <button class="btn btn-secondary" id="exportOrdersCsvBtn">EXPORT ORDERS CSV ↗</button>
       </div>
-
-      <div class="admin-tabs-bar" id="orderStatusTabs">
-        <button class="admin-tab active" data-order-filter="all">All Orders (${orders.length})</button>
-        <button class="admin-tab" data-order-filter="Pending">Pending (${orders.filter(o => o.orderStatus === 'Pending').length})</button>
-        <button class="admin-tab" data-order-filter="Confirmed">Confirmed</button>
-        <button class="admin-tab" data-order-filter="Processing">Processing</button>
-        <button class="admin-tab" data-order-filter="Shipped">Shipped</button>
-        <button class="admin-tab" data-order-filter="Delivered">Delivered</button>
-      </div>
-
-      <div class="data-table-wrapper">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>ORDER ID</th>
-              <th>DATE & TIME</th>
-              <th>CUSTOMER</th>
-              <th>TOTAL</th>
-              <th>PAYMENT</th>
-              <th>STATUS</th>
-              <th>ACTIONS</th>
-            </tr>
-          </thead>
-          <tbody id="adminOrdersTableBody">
-            ${orders.map(o => createOrderRowHTML(o)).join('')}
-          </tbody>
-        </table>
-      </div>
+      <div class="data-table-wrapper" style="padding:24px; color:#999;">Loading orders from ${STORE_SLUG}...</div>
     `;
 
-    // Filter tabs
-    $$('#orderStatusTabs .admin-tab').forEach(tab => {
-      tab.onclick = () => {
-        $$('#orderStatusTabs .admin-tab').forEach(t => t.classList.remove('active'));
-        tab.classList.add('active');
-        const status = tab.getAttribute('data-order-filter');
-        const filtered = status === 'all' ? DB.getOrders() : DB.getOrders().filter(o => o.orderStatus === status);
-        $('#adminOrdersTableBody').innerHTML = filtered.map(o => createOrderRowHTML(o)).join('');
-      };
-    });
+    try {
+      const orders = await adminApiFetch(`/api/admin/orders?store=${encodeURIComponent(STORE_SLUG)}&page=1&limit=50`);
+      DB.data.orders = Array.isArray(orders) ? orders : [];
+
+      container.innerHTML = `
+        <div class="admin-page-header">
+          <div>
+            <p class="eyebrow red-text">FULFILLMENT HUB · ${STORE_SLUG.toUpperCase()}</p>
+            <h1>ORDER <em>MANAGEMENT</em></h1>
+          </div>
+          <button class="btn btn-secondary" id="exportOrdersCsvBtn">EXPORT ORDERS CSV ↗</button>
+        </div>
+
+        <div class="admin-tabs-bar" id="orderStatusTabs">
+          <button class="admin-tab active" data-order-filter="all">All Orders (${DB.data.orders.length})</button>
+          <button class="admin-tab" data-order-filter="PENDING">Pending</button>
+          <button class="admin-tab" data-order-filter="CONFIRMED">Confirmed</button>
+          <button class="admin-tab" data-order-filter="PROCESSING">Processing</button>
+          <button class="admin-tab" data-order-filter="SHIPPED">Shipped</button>
+          <button class="admin-tab" data-order-filter="DELIVERED">Delivered</button>
+        </div>
+
+        <div class="data-table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ORDER ID</th>
+                <th>DATE & TIME</th>
+                <th>CUSTOMER</th>
+                <th>TOTAL</th>
+                <th>PAYMENT</th>
+                <th>STATUS</th>
+                <th>ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody id="adminOrdersTableBody">
+              ${DB.data.orders.length ? DB.data.orders.map(o => createOrderRowHTML(o)).join('') : '<tr><td colspan="7" style="text-align:center; padding:32px; color:#888;">No orders found.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      $$('#orderStatusTabs .admin-tab').forEach(tab => {
+        tab.onclick = () => {
+          $$('#orderStatusTabs .admin-tab').forEach(t => t.classList.remove('active'));
+          tab.classList.add('active');
+          const status = tab.getAttribute('data-order-filter');
+          const filtered = status === 'all'
+            ? DB.getOrders()
+            : DB.getOrders().filter(o => String(o.orderStatus || '').toUpperCase() === status);
+          $('#adminOrdersTableBody').innerHTML = filtered.length
+            ? filtered.map(o => createOrderRowHTML(o)).join('')
+            : '<tr><td colspan="7" style="text-align:center; padding:24px; color:#888;">No matching orders.</td></tr>';
+        };
+      });
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        clearAdminSession();
+        renderAdminLoginGate(container, 'orders');
+        return;
+      }
+      container.innerHTML = `<div class="data-table-wrapper" style="padding:24px; color:#ff8b8e;">Failed to load orders: ${err.message}</div>`;
+    }
   }
 
   function createOrderRowHTML(o) {
+    const orderNum = o.orderNumber || o.id;
+    const custName = o.customerName || (o.customer && o.customer.name) || '—';
+    const custEmail = o.customerEmail || (o.customer && o.customer.email) || '';
+    const dateText = o.createdAt ? new Date(o.createdAt).toLocaleString() : (o.orderDate || '');
+    const payStatus = o.paymentStatus || 'PAID';
+    const ordStatus = o.orderStatus || 'CONFIRMED';
     return `
       <tr>
-        <td><strong>#${o.id}</strong><br><small style="color:#777;">${(o.items || []).length} items</small></td>
-        <td>${o.orderDate}</td>
-        <td><b>${o.customer.name}</b><br><small style="color:#777;">${o.customer.email}</small></td>
+        <td><strong>#${orderNum}</strong><br><small style="color:#777;">${(o.items || []).length} items</small></td>
+        <td>${dateText}</td>
+        <td><b>${custName}</b><br><small style="color:#777;">${custEmail}</small></td>
         <td><b>${money(o.total)}</b></td>
         <td>
-          <span style="font-size:11px;">${o.paymentMethod}</span><br>
-          <small class="status-pill status-${o.paymentStatus.includes('Paid') ? 'paid' : 'pending'}" style="font-size:8px;">${o.paymentStatus}</small>
+          <span style="font-size:11px;">${o.paymentMethod || 'ONLINE'}</span><br>
+          <small class="status-pill status-${String(payStatus).toLowerCase().includes('paid') ? 'paid' : 'pending'}" style="font-size:8px;">${payStatus}</small>
         </td>
-        <td><span class="status-pill status-${o.orderStatus.toLowerCase()}">${o.orderStatus}</span></td>
+        <td><span class="status-pill status-${String(ordStatus).toLowerCase()}">${ordStatus}</span></td>
         <td>
           <div class="action-btns">
             <button class="table-btn" data-admin-view-order="${o.id}">Update / View</button>
-            <button class="table-btn" data-print-invoice="${o.id}">Invoice</button>
           </div>
         </td>
       </tr>
@@ -1639,8 +2373,14 @@
   }
 
   // E. Admin Customer Management
-  function renderAdminCustomers(container) {
-    const customers = DB.getCustomers();
+  async function renderAdminCustomers(container) {
+    let customers = [];
+    try {
+      const data = await adminApiFetch(`/api/admin/customers?store=${encodeURIComponent(STORE_SLUG)}&page=1&limit=50`);
+      customers = Array.isArray(data) ? data : (Array.isArray(data?.customers) ? data.customers : (Array.isArray(data?.items) ? data.items : []));
+    } catch {
+      customers = DB.getCustomers();
+    }
     container.innerHTML = `
       <div class="admin-page-header">
         <div>
@@ -1663,30 +2403,75 @@
             </tr>
           </thead>
           <tbody>
-            ${customers.map(c => `
+            ${!customers.length ? '<tr><td colspan="7" style="text-align:center; color:#888; padding:24px;">No customers found.</td></tr>' : customers.map(c => {
+              const ordersCount = c.ordersCount ?? c._count?.orders ?? 0;
+              const totalSpent = c.totalSpent ?? 0;
+              const tag = c.tag || c.status || 'ACTIVE';
+              const since = c.lastOrderDate || (c.createdAt ? new Date(c.createdAt).toLocaleDateString('en-IN') : '—');
+              const loc = [c.city, c.state].filter(Boolean).join(', ') || '—';
+              return `
               <tr>
-                <td><b>${c.name}</b><br><small style="color:#777;">Member since ${c.lastOrderDate}</small></td>
-                <td>${c.email}<br><small style="color:#888;">${c.phone}</small></td>
-                <td>${c.city}, ${c.state}</td>
-                <td><strong>${c.ordersCount}</strong></td>
-                <td><b>${money(c.totalSpent)}</b></td>
+                <td><b>${c.name || 'Rider'}</b><br><small style="color:#777;">Since ${since}</small></td>
+                <td>${c.email || '—'}<br><small style="color:#888;">${c.phone || '—'}</small></td>
+                <td>${loc}</td>
+                <td><strong>${ordersCount}</strong></td>
+                <td><b>${money(totalSpent)}</b></td>
                 <td>
-                  <span class="status-pill ${c.isRepeat ? 'status-active' : 'status-shipped'}">${c.tag}</span>
+                  <span class="status-pill ${(c.status === 'BLOCKED') ? 'status-cancelled' : 'status-active'}">${tag}</span>
                 </td>
                 <td>
                   <button class="table-btn" data-inspect-cust="${c.id}">View Profile</button>
                 </td>
               </tr>
-            `).join('')}
+            `;
+            }).join('')}
           </tbody>
         </table>
       </div>
     `;
   }
 
+  function trackVisitorEvent(routePath) {
+    try {
+      let visitorId = localStorage.getItem('dzone_visitor_id');
+      if (!visitorId) {
+        visitorId = 'vis_' + Math.random().toString(36).slice(2, 12);
+        localStorage.setItem('dzone_visitor_id', visitorId);
+      }
+      let sessionId = sessionStorage.getItem('dzone_session_id');
+      if (!sessionId) {
+        sessionId = 'sess_' + Math.random().toString(36).slice(2, 12);
+        sessionStorage.setItem('dzone_session_id', sessionId);
+      }
+      const ua = navigator.userAgent || '';
+      const deviceType = /Mobi|Android/i.test(ua) ? 'Mobile' : (/Tablet|iPad/i.test(ua) ? 'Tablet' : 'Desktop');
+      publicApiFetch('/api/analytics/track', {
+        method: 'POST',
+        body: JSON.stringify({
+          store: STORE_SLUG,
+          sessionId,
+          visitorId,
+          path: '/' + (routePath || ''),
+          title: document.title,
+          referrer: document.referrer || undefined,
+          deviceType
+        })
+      }).catch(() => {});
+    } catch {
+      /* ignore tracking errors */
+    }
+  }
+
   // 5. Marketing Management: Banners, Flash Sales, Coupons
-  function renderAdminBanners(container) {
-    const banners = DB.getBanners();
+  async function renderAdminBanners(container) {
+    let banners = [];
+    try {
+      const data = await adminApiFetch(`/api/admin/banners?store=${encodeURIComponent(STORE_SLUG)}`);
+      banners = Array.isArray(data) ? data : (Array.isArray(data?.banners) ? data.banners : []);
+      DB.data.banners = banners;
+    } catch {
+      banners = DB.getBanners();
+    }
     container.innerHTML = `
       <div class="admin-page-header">
         <div>
@@ -1702,22 +2487,20 @@
             <tr>
               <th>PREVIEW</th>
               <th>HEADLINE & SUBTITLE</th>
-              <th>CTA ACTION</th>
-              <th>SCHEDULE</th>
+              <th>CTA / LINK</th>
               <th>ORDER</th>
               <th>STATUS</th>
               <th>ACTIONS</th>
             </tr>
           </thead>
           <tbody>
-            ${banners.map(b => `
+            ${!banners.length ? '<tr><td colspan="6" style="text-align:center; color:#888; padding:24px;">No banners found.</td></tr>' : banners.map(b => `
               <tr>
-                <td><img src="${b.desktopImage}" style="width:100px; height:45px; object-fit:cover; border:1px solid #333;" alt=""></td>
-                <td><b>${b.title}</b><br><small style="color:#777;">${b.subtitle}</small></td>
-                <td><code>${b.ctaText}</code> ➔ ${b.ctaUrl}</td>
-                <td>${b.schedule || 'Permanent'}</td>
-                <td>${b.order}</td>
-                <td><span class="status-pill status-${b.isActive ? 'active' : 'inactive'}">${b.isActive ? 'Active' : 'Disabled'}</span></td>
+                <td><img src="${b.desktopImage || ''}" style="width:100px; height:45px; object-fit:cover; border:1px solid #333;" alt=""></td>
+                <td><b>${b.title || ''}</b><br><small style="color:#777;">${b.subtitle || ''}</small></td>
+                <td><code>${b.ctaText || 'Link'}</code> ➔ ${b.linkUrl || b.ctaUrl || '#/shop'}</td>
+                <td>${b.sortOrder ?? b.order ?? 1}</td>
+                <td><span class="status-pill status-${b.isActive !== false ? 'active' : 'inactive'}">${b.isActive !== false ? 'Active' : 'Disabled'}</span></td>
                 <td>
                   <div class="action-btns">
                     <button class="table-btn" data-edit-banner="${b.id}">Edit</button>
@@ -1732,9 +2515,20 @@
     `;
   }
 
-  function renderAdminFlashSales(container) {
-    const sales = DB.getFlashSales();
-    const deals = DB.getLimitedDeals();
+  async function renderAdminFlashSales(container) {
+    let sales = [];
+    let deals = [];
+    try {
+      const [salesRes, dealsRes] = await Promise.all([
+        adminApiFetch(`/api/admin/flash-sales?store=${encodeURIComponent(STORE_SLUG)}`),
+        adminApiFetch(`/api/admin/deals?store=${encodeURIComponent(STORE_SLUG)}`)
+      ]);
+      sales = Array.isArray(salesRes) ? salesRes : [];
+      deals = Array.isArray(dealsRes) ? dealsRes : [];
+    } catch {
+      sales = DB.getFlashSales();
+      deals = DB.getLimitedDeals();
+    }
 
     container.innerHTML = `
       <div class="admin-page-header">
@@ -1756,20 +2550,25 @@
               <th>EVENT NAME</th>
               <th>DISCOUNT</th>
               <th>START & END TIME</th>
-              <th>UNITS CLAIMED</th>
-              <th>REVENUE</th>
+              <th>PRODUCTS</th>
               <th>STATUS</th>
+              <th>ACTIONS</th>
             </tr>
           </thead>
           <tbody>
-            ${sales.map(s => `
+            ${!sales.length ? '<tr><td colspan="6" style="text-align:center; color:#888; padding:24px;">No flash sales created yet.</td></tr>' : sales.map(s => `
               <tr>
                 <td><b>${s.name}</b></td>
                 <td><b style="color:var(--red);">${s.discountPercent}% OFF</b></td>
-                <td>${s.startTime.replace('T', ' ')}<br><small style="color:#777;">to ${s.endTime.replace('T', ' ')}</small></td>
-                <td><strong>${s.itemsSold} items</strong></td>
-                <td><b>${money(s.totalSalesRevenue)}</b></td>
-                <td><span class="status-pill status-${s.isActive ? 'active' : 'inactive'}">${s.isActive ? 'LIVE' : 'Ended'}</span></td>
+                <td>${s.startTime ? new Date(s.startTime).toLocaleString('en-IN') : '—'}<br><small style="color:#777;">to ${s.endTime ? new Date(s.endTime).toLocaleString('en-IN') : '—'}</small></td>
+                <td><strong>${Array.isArray(s.productIds) ? s.productIds.length : 0} linked</strong></td>
+                <td><span class="status-pill status-${s.isActive ? 'active' : 'inactive'}">${s.isActive ? 'LIVE' : 'Paused'}</span></td>
+                <td>
+                  <div class="action-btns">
+                    <button class="table-btn" data-toggle-fs="${s.id}" data-fs-active="${s.isActive ? '1' : '0'}">${s.isActive ? 'Pause' : 'Activate'}</button>
+                    <button class="table-btn danger" data-del-fs="${s.id}">Delete</button>
+                  </div>
+                </td>
               </tr>
             `).join('')}
           </tbody>
@@ -1785,21 +2584,27 @@
               <th>DEAL PRICE</th>
               <th>REGULAR PRICE</th>
               <th>EXPIRES</th>
-              <th>CLAIMED</th>
               <th>STATUS</th>
+              <th>ACTIONS</th>
             </tr>
           </thead>
           <tbody>
-            ${deals.map(d => {
-              const p = DB.getProduct(d.productId);
+            ${!deals.length ? '<tr><td colspan="6" style="text-align:center; color:#888; padding:24px;">No limited-time product deals yet.</td></tr>' : deals.map(d => {
+              const p = d.product || DB.getProduct(d.productId);
+              const isActive = d.isActive !== false;
               return `
                 <tr>
                   <td><b>${p ? p.name : 'Product #' + d.productId}</b></td>
                   <td><b style="color:#4ade80;">${money(d.dealPrice)}</b></td>
                   <td><span style="color:#777; text-decoration:line-through;">${money(d.originalPrice)}</span></td>
-                  <td>${d.endTime.replace('T', ' ')}</td>
-                  <td>${d.stockClaimed}% of quota</td>
-                  <td><span class="status-pill status-active">${d.status}</span></td>
+                  <td>${d.endTime ? new Date(d.endTime).toLocaleString('en-IN') : '—'}</td>
+                  <td><span class="status-pill status-${isActive ? 'active' : 'inactive'}">${isActive ? 'ACTIVE' : 'Paused'}</span></td>
+                  <td>
+                    <div class="action-btns">
+                      <button class="table-btn" data-toggle-deal="${d.id}" data-deal-active="${isActive ? '1' : '0'}">${isActive ? 'Pause' : 'Activate'}</button>
+                      <button class="table-btn danger" data-del-deal="${d.id}">Delete</button>
+                    </div>
+                  </td>
                 </tr>
               `;
             }).join('')}
@@ -1810,57 +2615,155 @@
 
     $('#createFlashSaleBtn').onclick = () => openFlashSaleModal();
     $('#createDealBtn').onclick = () => openDealModal();
+
+    container.querySelectorAll('[data-toggle-fs]').forEach(btn => {
+      btn.onclick = async () => {
+        const id = btn.getAttribute('data-toggle-fs');
+        const currentlyActive = btn.getAttribute('data-fs-active') === '1';
+        try {
+          await adminApiFetch(`/api/admin/flash-sales/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ isActive: !currentlyActive })
+          });
+          toast(`Flash sale ${currentlyActive ? 'paused' : 'activated'}.`);
+          renderAdminFlashSales(container);
+        } catch (err) {
+          toast(err.message || 'Failed to update flash sale.');
+        }
+      };
+    });
+
+    container.querySelectorAll('[data-del-fs]').forEach(btn => {
+      btn.onclick = async () => {
+        const id = btn.getAttribute('data-del-fs');
+        try {
+          await adminApiFetch(`/api/admin/flash-sales/${encodeURIComponent(id)}`, { method: 'DELETE' });
+          toast('Flash sale deleted.');
+          renderAdminFlashSales(container);
+        } catch (err) {
+          toast(err.message || 'Failed to delete flash sale.');
+        }
+      };
+    });
+
+    container.querySelectorAll('[data-toggle-deal]').forEach(btn => {
+      btn.onclick = async () => {
+        const id = btn.getAttribute('data-toggle-deal');
+        const currentlyActive = btn.getAttribute('data-deal-active') === '1';
+        try {
+          await adminApiFetch(`/api/admin/deals/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ isActive: !currentlyActive })
+          });
+          toast(`Deal ${currentlyActive ? 'paused' : 'activated'}.`);
+          renderAdminFlashSales(container);
+        } catch (err) {
+          toast(err.message || 'Failed to update deal.');
+        }
+      };
+    });
+
+    container.querySelectorAll('[data-del-deal]').forEach(btn => {
+      btn.onclick = async () => {
+        const id = btn.getAttribute('data-del-deal');
+        try {
+          await adminApiFetch(`/api/admin/deals/${encodeURIComponent(id)}`, { method: 'DELETE' });
+          toast('Deal deleted.');
+          renderAdminFlashSales(container);
+        } catch (err) {
+          toast(err.message || 'Failed to delete deal.');
+        }
+      };
+    });
   }
 
-  function renderAdminCoupons(container) {
-    const coupons = DB.getCoupons();
+  async function renderAdminCoupons(container) {
     container.innerHTML = `
       <div class="admin-page-header">
         <div>
-          <p class="eyebrow red-text">DISCOUNT CAMPAIGNS</p>
+          <p class="eyebrow red-text">DISCOUNT CAMPAIGNS · ${STORE_SLUG.toUpperCase()}</p>
           <h1>COUPON <em>MANAGEMENT</em></h1>
         </div>
         <button class="btn btn-red" id="adminAddNewCouponBtn">＋ CREATE COUPON</button>
       </div>
-
-      <div class="data-table-wrapper">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>COUPON CODE</th>
-              <th>DISCOUNT</th>
-              <th>MIN ORDER</th>
-              <th>USAGE STATS</th>
-              <th>EXPIRY DATE</th>
-              <th>STATUS</th>
-              <th>ACTIONS</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${coupons.map(c => `
-              <tr>
-                <td><strong style="color:var(--red); font-size:14px; letter-spacing:1px;">${c.code}</strong></td>
-                <td><b>${c.type === 'percentage' ? c.value + '%' : money(c.value)} OFF</b></td>
-                <td>${money(c.minOrder)}</td>
-                <td>${c.usedCount} / ${c.usageLimit} redemptions</td>
-                <td>${c.expiryDate}</td>
-                <td><span class="status-pill status-${c.isActive ? 'active' : 'inactive'}">${c.isActive ? 'Active' : 'Disabled'}</span></td>
-                <td>
-                  <div class="action-btns">
-                    <button class="table-btn danger" data-del-coupon="${c.id}">Delete</button>
-                  </div>
-                </td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      </div>
+      <div class="data-table-wrapper" style="padding:24px; color:#999;">Loading coupons...</div>
     `;
+    try {
+      const coupons = await adminApiFetch(`/api/admin/coupons?store=${encodeURIComponent(STORE_SLUG)}`);
+      DB.data.coupons = Array.isArray(coupons) ? coupons : [];
+      container.innerHTML = `
+        <div class="admin-page-header">
+          <div>
+            <p class="eyebrow red-text">DISCOUNT CAMPAIGNS · ${STORE_SLUG.toUpperCase()}</p>
+            <h1>COUPON <em>MANAGEMENT</em></h1>
+          </div>
+          <button class="btn btn-red" id="adminAddNewCouponBtn">＋ CREATE COUPON</button>
+        </div>
+
+        <div class="data-table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>COUPON CODE</th>
+                <th>DISCOUNT</th>
+                <th>MIN ORDER</th>
+                <th>EXPIRY DATE</th>
+                <th>STATUS</th>
+                <th>ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${DB.data.coupons.length ? DB.data.coupons.map(c => `
+                <tr>
+                  <td><strong style="color:var(--red); font-size:14px; letter-spacing:1px;">${c.code}</strong></td>
+                  <td><b>${String(c.type || '').toUpperCase() === 'PERCENTAGE' ? c.value + '%' : money(c.value)} OFF</b></td>
+                  <td>${money(c.minOrder || 0)}</td>
+                  <td>${c.expiryDate ? new Date(c.expiryDate).toLocaleDateString() : '—'}</td>
+                  <td><span class="status-pill status-${c.isActive !== false ? 'active' : 'inactive'}">${c.isActive !== false ? 'Active' : 'Disabled'}</span></td>
+                  <td>
+                    <div class="action-btns">
+                      <button class="table-btn danger" data-del-coupon="${c.id}">Delete</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('') : '<tr><td colspan="6" style="text-align:center; padding:32px; color:#888;">No coupons found.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      `;
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        clearAdminSession();
+        renderAdminLoginGate(container, 'coupons');
+        return;
+      }
+      container.innerHTML = `<div class="data-table-wrapper" style="padding:24px; color:#ff8b8e;">Failed to load coupons: ${err.message}</div>`;
+    }
   }
 
   // 6. Business Analytics (Sales & Growth)
-  function renderAdminAnalyticsBusiness(container) {
-    const data = DB.getAnalytics().business;
+  async function renderAdminAnalyticsBusiness(container) {
+    container.innerHTML = '<div style="padding:30px; color:#aaa;">Loading live analytics overview...</div>';
+    let overview = null;
+    let dashData = null;
+    let orders = [];
+    try {
+      const [ov, dash, ord] = await Promise.all([
+        adminApiFetch(`/api/admin/analytics/overview?store=${encodeURIComponent(STORE_SLUG)}&days=30`).catch(() => null),
+        adminApiFetch(`/api/admin/analytics/dashboard?store=${encodeURIComponent(STORE_SLUG)}&range=daily&days=30`).catch(() => null),
+        adminApiFetch(`/api/admin/orders?store=${encodeURIComponent(STORE_SLUG)}&page=1&limit=50`).catch(() => null)
+      ]);
+      overview = dash?.kpis || ov;
+      dashData = dash;
+      orders = Array.isArray(ord) ? ord : (Array.isArray(ord?.orders) ? ord.orders : []);
+    } catch {
+      /* handled below */
+    }
+
+    const totalRevenue = Number(overview?.totalRevenue ?? overview?.revenue ?? orders.reduce((s, o) => s + Number(o.total || 0), 0));
+    const totalOrders = Number(overview?.totalOrders ?? overview?.ordersCount ?? orders.length);
+    const aov = Number(overview?.averageOrderValue ?? (totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0));
+    const byStatus = overview?.ordersByStatus || {};
 
     container.innerHTML = `
       <div class="admin-page-header">
@@ -1868,60 +2771,91 @@
           <p class="eyebrow red-text">FINANCIAL INTELLIGENCE</p>
           <h1>BUSINESS & SALES <em>ANALYTICS</em></h1>
         </div>
-        <button class="btn btn-secondary" id="exportBusinessReportBtn">EXPORT FINANCIAL REPORT (CSV) ↗</button>
-      </div>
-
-      <div class="demo-data-notice">
-        <span>⚠</span>
-        <span><strong>Live Demonstration Data:</strong> Financial analytics reflect simulated store metrics. Real metrics update automatically when connected to your live backend database.</span>
+        <button class="btn btn-secondary" id="exportBusinessReportBtn">EXPORT ORDERS REPORT (CSV) ↗</button>
       </div>
 
       <div class="stat-cards-grid">
         <div class="stat-card accent-red">
-          <span class="stat-label">GROSS REVENUE</span>
-          <span class="stat-value">${money(data.totalRevenue)}</span>
-          <span class="stat-subtext text-positive">↑ 22.4% YoY</span>
+          <span class="stat-label">GROSS REVENUE (30D)</span>
+          <span class="stat-value">${money(totalRevenue)}</span>
+          <span class="stat-subtext">From /api/admin/analytics/overview</span>
         </div>
         <div class="stat-card accent-green">
           <span class="stat-label">AVERAGE ORDER VALUE</span>
-          <span class="stat-value">${money(data.averageOrderValue)}</span>
-          <span class="stat-subtext text-positive">Highest in Helmets</span>
+          <span class="stat-value">${money(aov)}</span>
+          <span class="stat-subtext">Computed from live orders</span>
         </div>
         <div class="stat-card accent-blue">
-          <span class="stat-label">GROSS MARGIN</span>
-          <span class="stat-value">${data.grossProfitMargin}%</span>
-          <span class="stat-subtext">Net margin after fulfillment</span>
+          <span class="stat-label">TOTAL ORDERS (30D)</span>
+          <span class="stat-value">${totalOrders}</span>
+          <span class="stat-subtext">Active store volume</span>
         </div>
         <div class="stat-card accent-amber">
-          <span class="stat-label">TOTAL VOLUME</span>
-          <span class="stat-value">${data.totalSalesCount} units</span>
-          <span class="stat-subtext">Across 5 primary categories</span>
+          <span class="stat-label">LOW STOCK ITEMS</span>
+          <span class="stat-value">${overview?.lowStockCount ?? '—'}</span>
+          <span class="stat-subtext">Inventory alerts</span>
         </div>
       </div>
 
-      <!-- Category Revenue Breakdown -->
       <div class="chart-box" style="margin-top:20px;">
-        <h3 style="font:800 22px var(--display); margin:0 0 16px;">CATEGORY-WISE REVENUE BREAKDOWN</h3>
-        <div style="display:flex; flex-direction:column; gap:14px;">
-          ${data.categoryBreakdown.map(cat => `
+        <h3 style="font:800 22px var(--display); margin:0 0 16px;">CATEGORY REVENUE BREAKDOWN</h3>
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          ${Array.isArray(dashData?.categoryBreakdown) && dashData.categoryBreakdown.length ? dashData.categoryBreakdown.map(cat => `
             <div>
-              <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:6px;">
-                <span><strong>${cat.name}</strong> (${money(cat.revenue)})</span>
-                <span style="font-weight:700;">${cat.percent}%</span>
+              <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:5px;">
+                <span><b>${cat.name}</b> (${money(cat.revenue || 0)})</span>
+                <b>${cat.percent}%</b>
               </div>
-              <div style="height:10px; background:#222; border-radius:3px; overflow:hidden;">
-                <div style="height:100%; width:${cat.percent}%; background:${cat.color};"></div>
+              <div style="height:8px; background:#222; overflow:hidden;">
+                <div style="height:100%; width:${cat.percent}%; background:var(--red);"></div>
               </div>
             </div>
-          `).join('')}
+          `).join('') : '<p style="color:#888; font-size:12px;">No category breakdown available for this period.</p>'}
+        </div>
+      </div>
+
+      <div class="chart-box" style="margin-top:20px;">
+        <h3 style="font:800 22px var(--display); margin:0 0 16px;">ORDERS BY STATUS</h3>
+        <div style="display:flex; gap:12px; flex-wrap:wrap;">
+          ${Object.keys(byStatus).length ? Object.entries(byStatus).map(([st, cnt]) => `
+            <div style="background:#191919; border:1px solid #333; padding:14px 18px; min-width:140px;">
+              <small style="color:#888; font-size:10px; display:block;">${st}</small>
+              <b style="font-size:22px; color:#fff;">${cnt}</b>
+            </div>
+          `).join('') : '<p style="color:#888; font-size:12px;">No status breakdown available for this period.</p>'}
         </div>
       </div>
     `;
+    const expBtn = $('#exportBusinessReportBtn');
+    if (expBtn) expBtn.onclick = () => exportOrdersToCSV();
   }
 
   // 7. Website Visitor Analytics
-  function renderAdminAnalyticsVisitors(container) {
-    const v = DB.getAnalytics().visitors;
+  async function renderAdminAnalyticsVisitors(container) {
+    container.innerHTML = '<div style="padding:30px; color:#aaa;">Loading live visitor analytics...</div>';
+    let v = null;
+    try {
+      v = await adminApiFetch(`/api/admin/analytics/visitors?store=${encodeURIComponent(STORE_SLUG)}&days=30`);
+    } catch {
+      v = null;
+    }
+
+    if (!v) {
+      container.innerHTML = `
+        <div class="admin-page-header">
+          <div>
+            <p class="eyebrow red-text">TRAFFIC & BEHAVIOR</p>
+            <h1>WEBSITE VISITOR <em>ANALYTICS</em></h1>
+          </div>
+        </div>
+        <div class="demo-data-notice"><span>ℹ</span><span>Unable to load visitor analytics from backend.</span></div>
+      `;
+      return;
+    }
+
+    const devices = Array.isArray(v.devices) ? v.devices : [];
+    const sources = Array.isArray(v.trafficSources) ? v.trafficSources : [];
+    const topPages = Array.isArray(v.topPages) ? v.topPages : [];
 
     container.innerHTML = `
       <div class="admin-page-header">
@@ -1931,92 +2865,80 @@
         </div>
       </div>
 
-      <div class="demo-data-notice">
-        <span>ℹ</span>
-        <span><strong>Integration Architecture:</strong> Ready for real visitor tracking via Google Analytics 4 (GA4), Cloudflare Web Analytics, or Plausible. Tracking script hooks into <code>settings.general</code>.</span>
-      </div>
-
       <div class="stat-cards-grid">
         <div class="stat-card accent-red">
-          <span class="stat-label">TOTAL VISITORS</span>
-          <span class="stat-value">${v.totalVisitors.toLocaleString()}</span>
-          <span class="stat-subtext">${v.uniqueVisitors.toLocaleString()} unique</span>
+          <span class="stat-label">TOTAL VISITORS (30D)</span>
+          <span class="stat-value">${Number(v.totalVisitors || 0).toLocaleString()}</span>
+          <span class="stat-subtext">${Number(v.uniqueVisitors || 0).toLocaleString()} unique</span>
         </div>
         <div class="stat-card accent-green">
           <span class="stat-label">PAGE VIEWS</span>
-          <span class="stat-value">${v.pageViews.toLocaleString()}</span>
-          <span class="stat-subtext">${(v.pageViews / v.sessions).toFixed(1)} views / session</span>
+          <span class="stat-value">${Number(v.pageViews || 0).toLocaleString()}</span>
+          <span class="stat-subtext">${v.sessions ? `${v.sessions} sessions` : 'Live backend count'}</span>
         </div>
         <div class="stat-card accent-blue">
           <span class="stat-label">AVG SESSION DURATION</span>
-          <span class="stat-value">${v.avgSessionDuration}</span>
+          <span class="stat-value">${v.avgSessionDuration || '—'}</span>
           <span class="stat-subtext">Engaged browsing time</span>
         </div>
         <div class="stat-card accent-amber">
           <span class="stat-label">BOUNCE RATE</span>
-          <span class="stat-value">${v.bounceRate}</span>
-          <span class="stat-subtext text-positive">Well below 45% benchmark</span>
+          <span class="stat-value">${v.bounceRate || '—'}</span>
+          <span class="stat-subtext">Session bounce rate</span>
         </div>
       </div>
 
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:25px; margin-top:20px;">
-        <!-- Devices Breakdown -->
         <div class="chart-box">
           <h3 style="font:800 20px var(--display); margin:0 0 16px;">DEVICE DISTRIBUTION</h3>
           <div style="display:flex; flex-direction:column; gap:14px;">
-            ${v.devices.map(d => `
+            ${devices.length ? devices.map(d => `
               <div>
                 <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:5px;">
-                  <span>${d.type}</span>
+                  <span>${d.type || d.name}</span>
                   <b>${d.percent}%</b>
                 </div>
                 <div style="height:8px; background:#222; overflow:hidden;">
-                  <div style="height:100%; width:${d.percent}%; background:${d.color};"></div>
+                  <div style="height:100%; width:${d.percent}%; background:#3b82f6;"></div>
                 </div>
               </div>
-            `).join('')}
+            `).join('') : '<p style="color:#888; font-size:12px;">No device data recorded yet.</p>'}
           </div>
         </div>
 
-        <!-- Traffic Sources -->
         <div class="chart-box">
-          <h3 style="font:800 20px var(--display); margin:0 0 16px;">TRAFFIC ACQUISITION SOURCES</h3>
+          <h3 style="font:800 20px var(--display); margin:0 0 16px;">TRAFFIC SOURCES</h3>
           <div style="display:flex; flex-direction:column; gap:14px;">
-            ${v.trafficSources.map(s => `
+            ${sources.length ? sources.map(s => `
               <div>
                 <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:5px;">
-                  <span>${s.source}</span>
+                  <span>${s.source || s.name}</span>
                   <b>${s.percent}%</b>
                 </div>
                 <div style="height:8px; background:#222; overflow:hidden;">
-                  <div style="height:100%; width:${s.percent}%; background:${s.color};"></div>
+                  <div style="height:100%; width:${s.percent}%; background:var(--red);"></div>
                 </div>
               </div>
-            `).join('')}
+            `).join('') : '<p style="color:#888; font-size:12px;">No traffic source data recorded yet.</p>'}
           </div>
         </div>
       </div>
 
-      <!-- Top Pages Table -->
       <div style="margin-top:25px;">
         <h3 style="font:800 20px var(--display); margin:0 0 12px;">MOST VISITED PAGES</h3>
         <div class="data-table-wrapper">
           <table class="data-table">
             <thead>
-              <tr>
-                <th>PAGE PATH</th>
-                <th>PAGE TITLE</th>
-                <th>TOTAL VIEWS</th>
-              </tr>
+              <tr><th>PAGE PATH</th><th>PAGE TITLE</th><th>TOTAL VIEWS</th></tr>
             </thead>
             <tbody>
-              ${v.topPages.map(tp => `
+              ${topPages.length ? topPages.map(tp => `
                 <tr>
                   <td><code>${tp.path}</code></td>
-                  <td>${tp.title}</td>
-                  <td><strong>${tp.views.toLocaleString()}</strong></td>
+                  <td>${tp.title || '—'}</td>
+                  <td><strong>${Number(tp.views || 0).toLocaleString()}</strong></td>
                 </tr>
-              `).join('')}
+              `).join('') : '<tr><td colspan="3" style="text-align:center; color:#888; padding:20px;">No page views recorded yet.</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -2025,8 +2947,20 @@
   }
 
   // 8. Customer Analytics & CLV
-  function renderAdminAnalyticsCustomers(container) {
-    const c = DB.getAnalytics().customerAnalytics;
+  async function renderAdminAnalyticsCustomers(container) {
+    container.innerHTML = '<div style="padding:30px; color:#aaa;">Loading live customer metrics...</div>';
+    let customers = [];
+    try {
+      const data = await adminApiFetch(`/api/admin/customers?store=${encodeURIComponent(STORE_SLUG)}&page=1&limit=50`);
+      customers = Array.isArray(data) ? data : (Array.isArray(data?.customers) ? data.customers : (Array.isArray(data?.items) ? data.items : []));
+    } catch {
+      customers = [];
+    }
+
+    const totalSpend = customers.reduce((s, c) => s + Number(c.totalSpent || 0), 0);
+    const repeatCount = customers.filter(c => Number(c.ordersCount ?? c._count?.orders ?? 0) > 1).length;
+    const repeatRate = customers.length > 0 ? `${Math.round((repeatCount / customers.length) * 100)}%` : '0%';
+    const avgSpend = customers.length > 0 ? Math.round(totalSpend / customers.length) : 0;
 
     container.innerHTML = `
       <div class="admin-page-header">
@@ -2038,57 +2972,40 @@
 
       <div class="stat-cards-grid">
         <div class="stat-card accent-red">
-          <span class="stat-label">CUSTOMER LIFETIME VALUE</span>
-          <span class="stat-value">₹${c.clv.toLocaleString('en-IN')}</span>
-          <span class="stat-subtext text-positive">↑ ₹1,200 from last cohort</span>
+          <span class="stat-label">TOTAL CUSTOMERS</span>
+          <span class="stat-value">${customers.length}</span>
+          <span class="stat-subtext">From /api/admin/customers</span>
         </div>
         <div class="stat-card accent-green">
           <span class="stat-label">REPEAT PURCHASE RATE</span>
-          <span class="stat-value">${c.repeatPurchaseRate}</span>
-          <span class="stat-subtext">860 returning riders</span>
+          <span class="stat-value">${repeatRate}</span>
+          <span class="stat-subtext">${repeatCount} returning buyers</span>
         </div>
         <div class="stat-card accent-blue">
-          <span class="stat-label">NEW RIDERS (THIS MONTH)</span>
-          <span class="stat-value">${c.newCustomersCount}</span>
-          <span class="stat-subtext text-positive">+24% onboarding pace</span>
+          <span class="stat-label">CUMULATIVE SPEND</span>
+          <span class="stat-value">${money(totalSpend)}</span>
+          <span class="stat-subtext">Across listed customers</span>
         </div>
         <div class="stat-card accent-amber">
           <span class="stat-label">AVG CUSTOMER SPEND</span>
-          <span class="stat-value">₹${c.averageCustomerSpend.toLocaleString('en-IN')}</span>
-          <span class="stat-subtext">Across active buyers</span>
+          <span class="stat-value">${money(avgSpend)}</span>
+          <span class="stat-subtext">Lifetime average</span>
         </div>
-      </div>
-
-      <h3 style="font:800 22px var(--display); margin:30px 0 14px;">CUSTOMER SEGMENTATION COHORTS</h3>
-      <div class="data-table-wrapper">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>SEGMENT COHORT</th>
-              <th>CUSTOMER COUNT</th>
-              <th>% OF USER BASE</th>
-              <th>AVERAGE SPEND</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${c.segmentation.map(s => `
-              <tr>
-                <td><b>${s.segment}</b></td>
-                <td><strong>${s.count} riders</strong></td>
-                <td>${s.percent}</td>
-                <td><b style="color:#4ade80;">${s.avgSpend}</b></td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
       </div>
     `;
   }
 
   // 9. Reviews & Testimonials Moderation
-  function renderAdminReviews(container) {
-    const reviews = DB.getReviews();
+  async function renderAdminReviews(container) {
+    let reviews = [];
+    try {
+      const data = await adminApiFetch(`/api/admin/reviews?store=${encodeURIComponent(STORE_SLUG)}`);
+      reviews = Array.isArray(data) ? data : (Array.isArray(data?.reviews) ? data.reviews : []);
+    } catch {
+      reviews = DB.getReviews();
+    }
 
+    const normStatus = s => (s || 'PENDING').toUpperCase();
     container.innerHTML = `
       <div class="admin-page-header">
         <div>
@@ -2099,9 +3016,9 @@
 
       <div class="admin-tabs-bar" id="reviewFilterTabs">
         <button class="admin-tab active" data-rev-filter="all">All Reviews (${reviews.length})</button>
-        <button class="admin-tab" data-rev-filter="Pending">Pending Moderation (${reviews.filter(r => r.status === 'Pending').length})</button>
-        <button class="admin-tab" data-rev-filter="Approved">Approved (${reviews.filter(r => r.status === 'Approved').length})</button>
-        <button class="admin-tab" data-rev-filter="Rejected">Rejected</button>
+        <button class="admin-tab" data-rev-filter="PENDING">Pending Moderation (${reviews.filter(r => normStatus(r.status) === 'PENDING').length})</button>
+        <button class="admin-tab" data-rev-filter="APPROVED">Approved (${reviews.filter(r => normStatus(r.status) === 'APPROVED').length})</button>
+        <button class="admin-tab" data-rev-filter="REJECTED">Rejected</button>
       </div>
 
       <div class="data-table-wrapper">
@@ -2129,28 +3046,33 @@
         $$('#reviewFilterTabs .admin-tab').forEach(t => t.classList.remove('active'));
         tab.classList.add('active');
         const filter = tab.getAttribute('data-rev-filter');
-        const filtered = filter === 'all' ? DB.getReviews() : DB.getReviews().filter(r => r.status === filter);
+        const filtered = filter === 'all' ? reviews : reviews.filter(r => normStatus(r.status) === filter);
         $('#adminReviewsTableBody').innerHTML = filtered.map(r => createReviewRowHTML(r)).join('');
       };
     });
   }
 
   function createReviewRowHTML(r) {
+    const status = (r.status || 'PENDING').toUpperCase();
+    const prodName = r.product?.name || r.productName || r.productId || 'Product';
+    const custName = r.customer?.name || r.customerName || 'Guest';
+    const dateStr = r.date || (r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-IN') : '');
+    const rating = Math.max(1, Math.min(5, Number(r.rating) || 5));
     return `
       <tr>
-        <td><b>${r.productName}</b></td>
-        <td>${r.customerName}</td>
-        <td><span class="stars" style="font-size:11px;">${'★'.repeat(r.rating)}</span></td>
+        <td><b>${prodName}</b></td>
+        <td>${custName}</td>
+        <td><span class="stars" style="font-size:11px;">${'★'.repeat(rating)}</span></td>
         <td>
-          <b>${r.title}</b><br>
-          <small style="color:#aaa;">"${r.comment}"</small>
+          <b>${r.title || ''}</b><br>
+          <small style="color:#aaa;">"${r.comment || ''}"</small>
         </td>
-        <td>${r.date}</td>
-        <td><span class="status-pill status-${r.status.toLowerCase()}">${r.status}</span></td>
+        <td>${dateStr}</td>
+        <td><span class="status-pill status-${status.toLowerCase()}">${status}</span></td>
         <td>
           <div class="action-btns">
-            ${r.status !== 'Approved' ? `<button class="table-btn" data-approve-rev="${r.id}">Approve</button>` : ''}
-            ${r.status !== 'Rejected' ? `<button class="table-btn danger" data-reject-rev="${r.id}">Reject</button>` : ''}
+            ${status !== 'APPROVED' ? `<button class="table-btn" data-approve-rev="${r.id}">Approve</button>` : ''}
+            ${status !== 'REJECTED' ? `<button class="table-btn danger" data-reject-rev="${r.id}">Reject</button>` : ''}
             <button class="table-btn danger" data-del-rev="${r.id}">Delete</button>
           </div>
         </td>
@@ -2159,11 +3081,27 @@
   }
 
   // 10. Roles, RBAC & Security
-  function renderAdminSecurity(container) {
-    const roles = DB.data.adminRoles;
-    const users = DB.data.adminUsersList;
-    const logs = DB.getAuditLogs();
-    const logins = DB.getLoginHistory();
+  async function renderAdminSecurity(container) {
+    container.innerHTML = '<div style="padding:30px; color:#aaa;">Loading live RBAC roles & operators...</div>';
+    let roles = [];
+    let users = [];
+    let auditLogs = [];
+    let loginHistory = [];
+    let loadErr = '';
+    try {
+      const [rolesRes, usersRes, auditRes, loginRes] = await Promise.all([
+        adminApiFetch('/api/admin/roles'),
+        adminApiFetch('/api/admin/users'),
+        adminApiFetch('/api/admin/audit-logs?page=1&limit=20').catch(() => null),
+        adminApiFetch('/api/admin/login-history?page=1&limit=20').catch(() => null)
+      ]);
+      roles = Array.isArray(rolesRes) ? rolesRes : (Array.isArray(rolesRes?.roles) ? rolesRes.roles : []);
+      users = Array.isArray(usersRes) ? usersRes : (Array.isArray(usersRes?.users) ? usersRes.users : []);
+      auditLogs = Array.isArray(auditRes) ? auditRes : (Array.isArray(auditRes?.items) ? auditRes.items : []);
+      loginHistory = Array.isArray(loginRes) ? loginRes : (Array.isArray(loginRes?.items) ? loginRes.items : []);
+    } catch (err) {
+      loadErr = err.message || 'Super Admin permission required to view RBAC roles and users.';
+    }
 
     container.innerHTML = `
       <div class="admin-page-header">
@@ -2174,10 +3112,7 @@
         <button class="btn btn-red" id="addOperatorBtn">＋ ADD OPERATOR</button>
       </div>
 
-      <div class="demo-data-notice" style="border-color:#1e3a8a; background:#0c1322; color:#93c5fd;">
-        <span>🛡</span>
-        <span><strong>Backend Security Architecture:</strong> Production APIs enforce JWT token bearer validation, password hashing via argon2/bcrypt, role-based middleware filters on all CRUD endpoints, and automated rate-limiting.</span>
-      </div>
+      ${loadErr ? `<div class="demo-data-notice"><span>⚠</span><span>${loadErr}</span></div>` : ''}
 
       <!-- Roles Summary -->
       <h3 style="font:800 22px var(--display); margin:20px 0 12px;">ADMIN ROLES & PERMISSIONS</h3>
@@ -2187,15 +3122,15 @@
             <tr>
               <th>ROLE NAME</th>
               <th>ACTIVE USERS</th>
-              <th>ACCESS LEVEL & DESCRIPTION</th>
+              <th>PERMISSIONS & DESCRIPTION</th>
             </tr>
           </thead>
           <tbody>
-            ${roles.map(r => `
+            ${!roles.length ? '<tr><td colspan="3" style="text-align:center; color:#888; padding:20px;">No roles loaded.</td></tr>' : roles.map(r => `
               <tr>
                 <td><strong style="color:#fff;">${r.name}</strong></td>
-                <td><strong>${r.usersCount} Assigned</strong></td>
-                <td>${r.description}</td>
+                <td><strong>${r._count?.users ?? r.usersCount ?? 0} Assigned</strong></td>
+                <td>${r.description || ''}${Array.isArray(r.permissions) ? `<br><small style="color:#888;">${r.permissions.join(', ')}</small>` : ''}</td>
               </tr>
             `).join('')}
           </tbody>
@@ -2212,44 +3147,61 @@
               <th>EMAIL</th>
               <th>ROLE</th>
               <th>STATUS</th>
-              <th>LAST LOGIN</th>
+              <th>ACTIONS</th>
             </tr>
           </thead>
           <tbody>
-            ${users.map(u => `
+            ${!users.length ? '<tr><td colspan="5" style="text-align:center; color:#888; padding:20px;">No admin users loaded.</td></tr>' : users.map(u => {
+              const roleLabel = typeof u.role === 'string' ? u.role : (u.role?.name || 'Admin');
+              const st = (u.status || 'ACTIVE').toUpperCase();
+              return `
               <tr>
                 <td><b>${u.name}</b></td>
                 <td><code>${u.email}</code></td>
-                <td><span style="color:var(--red); font-weight:700;">${u.role}</span></td>
-                <td><span class="status-pill status-${u.status === 'Active' ? 'active' : 'inactive'}">${u.status}</span></td>
-                <td>${u.lastLogin}</td>
+                <td><span style="color:var(--red); font-weight:700;">${roleLabel}</span></td>
+                <td><span class="status-pill status-${st === 'ACTIVE' ? 'active' : 'inactive'}">${st}</span></td>
+                <td><button class="table-btn danger" data-del-admin-user="${u.id}">Delete</button></td>
+              </tr>
+            `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+
+      <h3 style="font:800 22px var(--display); margin:30px 0 12px;">LIVE AUDIT LOGS</h3>
+      <div class="data-table-wrapper">
+        <table class="data-table">
+          <thead>
+            <tr><th>TIMESTAMP</th><th>OPERATOR</th><th>ACTION</th><th>RESOURCE</th><th>IP ADDRESS</th></tr>
+          </thead>
+          <tbody>
+            ${!auditLogs.length ? '<tr><td colspan="5" style="text-align:center; color:#888; padding:20px;">No audit log entries.</td></tr>' : auditLogs.map(l => `
+              <tr>
+                <td>${l.createdAt ? new Date(l.createdAt).toLocaleString('en-IN') : '—'}</td>
+                <td><b>${l.adminUser?.name || l.adminUser?.email || 'Admin'}</b></td>
+                <td><code>${l.action}</code></td>
+                <td>${l.resource || '—'} ${l.resourceId ? `(${l.resourceId})` : ''}</td>
+                <td><code>${l.ipAddress || '—'}</code></td>
               </tr>
             `).join('')}
           </tbody>
         </table>
       </div>
 
-      <!-- Audit Logs Table -->
-      <h3 style="font:800 22px var(--display); margin:30px 0 12px;">LIVE AUDIT LOG & ACTIVITY TRAIL</h3>
+      <h3 style="font:800 22px var(--display); margin:30px 0 12px;">ADMIN LOGIN HISTORY</h3>
       <div class="data-table-wrapper">
         <table class="data-table">
           <thead>
-            <tr>
-              <th>TIMESTAMP</th>
-              <th>OPERATOR</th>
-              <th>ROLE</th>
-              <th>ACTION CARRIED OUT</th>
-              <th>IP ADDRESS</th>
-            </tr>
+            <tr><th>TIMESTAMP</th><th>EMAIL</th><th>ROLE</th><th>STATUS</th><th>IP ADDRESS</th></tr>
           </thead>
           <tbody>
-            ${logs.slice(0, 8).map(l => `
+            ${!loginHistory.length ? '<tr><td colspan="5" style="text-align:center; color:#888; padding:20px;">No login history entries.</td></tr>' : loginHistory.map(lh => `
               <tr>
-                <td>${l.timestamp}</td>
-                <td><b>${l.user}</b></td>
-                <td><span style="font-size:10px; color:#aaa;">${l.role}</span></td>
-                <td>${l.action}</td>
-                <td><code>${l.ip}</code></td>
+                <td>${lh.createdAt ? new Date(lh.createdAt).toLocaleString('en-IN') : '—'}</td>
+                <td><code>${lh.email}</code></td>
+                <td>${lh.role || '—'}</td>
+                <td><span class="status-pill status-${lh.status === 'SUCCESS' ? 'active' : 'cancelled'}">${lh.status}</span></td>
+                <td><code>${lh.ipAddress || '—'}</code></td>
               </tr>
             `).join('')}
           </tbody>
@@ -2257,11 +3209,31 @@
       </div>
     `;
 
-    $('#addOperatorBtn').onclick = () => openAdminUserModal();
+    $('#addOperatorBtn').onclick = () => openAdminUserModal(roles);
+    container.querySelectorAll('[data-del-admin-user]').forEach(btn => {
+      btn.onclick = async () => {
+        const uid = btn.getAttribute('data-del-admin-user');
+        try {
+          await adminApiFetch(`/api/admin/users/${encodeURIComponent(uid)}`, { method: 'DELETE' });
+          toast('Admin user removed.');
+          renderAdminSecurity(container);
+        } catch (err) {
+          toast(err.message || 'Failed to delete admin user.');
+        }
+      };
+    });
   }
 
   // 11. Website & Store Settings
-  function renderAdminSettings(container) {
+  async function renderAdminSettings(container) {
+    try {
+      const liveSettings = await adminApiFetch(`/api/admin/settings?store=${encodeURIComponent(STORE_SLUG)}`);
+      if (liveSettings && typeof liveSettings === 'object') {
+        DB.data.settings = Object.assign({}, DB.data.settings || {}, liveSettings);
+      }
+    } catch {
+      /* fallback to cached settings */
+    }
     const s = DB.getSettings();
 
     container.innerHTML = `
@@ -2350,26 +3322,30 @@
       </div>
     `;
 
-    $('#saveAllSettingsBtn').onclick = () => {
+    $('#saveAllSettingsBtn').onclick = async () => {
       const updated = {
         storeName: $('#setStoreName').value,
         tagline: $('#setTagline').value,
-        supportEmail: $('#setSupportEmail').value,
-        supportPhone: $('#setSupportPhone').value,
         gstin: $('#setGstin').value,
-        address: $('#setAddress').value,
         freeShippingThreshold: Number($('#setFreeShip').value),
         standardShippingFee: Number($('#setStdShip').value),
-        expressShippingFee: Number($('#setExpShip').value),
         taxPercentage: Number($('#setTax').value),
         gateways: {
           razorpay: $('#setGwRazorpay').checked,
           cod: $('#setGwCod').checked,
-          stripe: $('#setGwStripe').checked
+          upi: $('#setGwStripe') ? $('#setGwStripe').checked : true
         }
       };
-      DB.saveSettings(updated);
-      toast('Store settings updated and saved successfully!');
+      try {
+        const saved = await adminApiFetch(`/api/admin/settings/${encodeURIComponent(STORE_SLUG)}`, {
+          method: 'PUT',
+          body: JSON.stringify(updated)
+        });
+        DB.data.settings = Object.assign({}, DB.data.settings || {}, saved || updated);
+        toast('Store settings saved to backend!');
+      } catch (err) {
+        toast(err.message || 'Failed to save settings.');
+      }
     };
   }
 
@@ -2388,12 +3364,12 @@
           </button>
         </div>
         <div class="product-info">
-          <span class="product-category">${p.category}</span>
+          <span class="product-category">${getProductCatName(p)}</span>
           <h3 data-view-product="${p.id}" style="cursor:pointer;">${p.name}</h3>
           <div class="price-row">
             <span class="price">${money(p.price)}</span>
-            <span class="old-price">${money(p.old)}</span>
-            <span class="discount">${p.discount}% OFF</span>
+            ${(p.oldPrice ?? p.old) ? `<span class="old-price">${money(p.oldPrice ?? p.old)}</span>` : ''}
+            ${(p.discount ?? 0) > 0 ? `<span class="discount">${p.discount}% OFF</span>` : ''}
           </div>
           <button class="add-btn" data-quick-add="${p.id}">＋ &nbsp; ADD TO CART</button>
         </div>
@@ -2428,7 +3404,7 @@
       const wishEl = e.target.closest('[data-wish-toggle]');
       if (wishEl) {
         e.stopPropagation();
-        const id = Number(wishEl.getAttribute('data-wish-toggle'));
+        const id = wishEl.getAttribute('data-wish-toggle');
         toggleWishlist(id);
         return;
       }
@@ -2437,15 +3413,18 @@
       const quickAddEl = e.target.closest('[data-quick-add]');
       if (quickAddEl) {
         e.stopPropagation();
-        const id = Number(quickAddEl.getAttribute('data-quick-add'));
-        addToCart(id);
+        const id = quickAddEl.getAttribute('data-quick-add');
+        const prod = DB.getProduct(id);
+        const defSize = (prod && prod.sizes && prod.sizes[0]) || 'Standard';
+        const defColor = (prod && prod.colors && prod.colors[0]) || 'Default';
+        addToCart(id, defSize, defColor, 1);
         return;
       }
 
       // Cart qty delta inside cart line
       const deltaEl = e.target.closest('[data-cart-delta]');
       if (deltaEl) {
-        const id = Number(deltaEl.getAttribute('data-cart-id'));
+        const id = deltaEl.getAttribute('data-cart-id');
         const size = deltaEl.getAttribute('data-cart-size');
         const delta = Number(deltaEl.getAttribute('data-cart-delta'));
         updateCartLineQty(id, size, delta);
@@ -2455,7 +3434,7 @@
       // Cart line remove
       const removeEl = e.target.closest('[data-cart-remove]');
       if (removeEl) {
-        const id = Number(removeEl.getAttribute('data-cart-remove'));
+        const id = removeEl.getAttribute('data-cart-remove');
         const size = removeEl.getAttribute('data-cart-size');
         removeCartLine(id, size);
         return;
@@ -2533,7 +3512,7 @@
       // Admin edit product
       const editProdBtn = e.target.closest('[data-edit-prod]');
       if (editProdBtn) {
-        const prodId = Number(editProdBtn.getAttribute('data-edit-prod'));
+        const prodId = editProdBtn.getAttribute('data-edit-prod');
         openProductFormModal(prodId);
         return;
       }
@@ -2541,11 +3520,20 @@
       // Admin delete product
       const delProdBtn = e.target.closest('[data-del-prod]');
       if (delProdBtn) {
-        const prodId = Number(delProdBtn.getAttribute('data-del-prod'));
-        confirmAction('Delete Product?', 'This product will be permanently removed from your catalog.', () => {
-          DB.deleteProduct(prodId);
-          toast('Product deleted.');
-          renderAdminProducts($('#adminContent'));
+        const prodId = delProdBtn.getAttribute('data-del-prod');
+        confirmAction('Delete Product?', 'This product will be permanently removed from your catalog.', async () => {
+          try {
+            await adminApiFetch(`/api/admin/products/${encodeURIComponent(prodId)}`, { method: 'DELETE' });
+            toast('Product deleted.');
+            renderAdminProducts($('#adminContent'));
+          } catch (err) {
+            if (err.status === 401 || err.status === 403) {
+              clearAdminSession();
+              renderAdminLoginGate($('#adminContent'), 'products');
+            } else {
+              toast(err.message || 'Failed to delete product.');
+            }
+          }
         });
         return;
       }
@@ -2558,14 +3546,49 @@
         return;
       }
 
+      // Admin toggle category status
+      const toggleCatBtn = e.target.closest('[data-toggle-cat-status]');
+      if (toggleCatBtn) {
+        const catId = toggleCatBtn.getAttribute('data-toggle-cat-status');
+        const nextStatus = toggleCatBtn.getAttribute('data-next-status');
+        adminApiFetch(`/api/admin/categories/${encodeURIComponent(catId)}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: nextStatus })
+        })
+          .then(() => {
+            toast(`Category marked ${nextStatus}.`);
+            renderAdminCategories($('#adminContent'));
+          })
+          .catch(err => {
+            if (err.status === 401 || err.status === 403) {
+              clearAdminSession();
+              renderAdminLoginGate($('#adminContent'), 'categories');
+            } else {
+              toast(err.message || 'Failed to update status.');
+            }
+          });
+        return;
+      }
+
       // Admin delete category
       const delCatBtn = e.target.closest('[data-del-cat]');
       if (delCatBtn) {
         const catId = delCatBtn.getAttribute('data-del-cat');
-        confirmAction('Delete Category?', 'Deleting this category does not delete its products.', () => {
-          DB.deleteCategory(catId);
-          toast('Category deleted.');
-          renderAdminCategories($('#adminContent'));
+        confirmAction('Delete Category?', 'Deleting this category does not delete its products.', async () => {
+          try {
+            await adminApiFetch(`/api/admin/categories/${encodeURIComponent(catId)}`, {
+              method: 'DELETE'
+            });
+            toast('Category deleted.');
+            renderAdminCategories($('#adminContent'));
+          } catch (err) {
+            if (err.status === 401 || err.status === 403) {
+              clearAdminSession();
+              renderAdminLoginGate($('#adminContent'), 'categories');
+            } else {
+              toast(err.message || 'Failed to delete category.');
+            }
+          }
         });
         return;
       }
@@ -2573,7 +3596,7 @@
       // Admin edit banner
       const editBannerBtn = e.target.closest('[data-edit-banner]');
       if (editBannerBtn) {
-        const bId = Number(editBannerBtn.getAttribute('data-edit-banner'));
+        const bId = editBannerBtn.getAttribute('data-edit-banner');
         openBannerFormModal(bId);
         return;
       }
@@ -2581,12 +3604,15 @@
       // Admin delete banner
       const delBannerBtn = e.target.closest('[data-del-banner]');
       if (delBannerBtn) {
-        const bId = Number(delBannerBtn.getAttribute('data-del-banner'));
-        confirmAction('Delete Banner?', 'This promotional banner will be removed.', () => {
-          DB.data.banners = DB.data.banners.filter(b => b.id !== bId);
-          DB.save();
-          toast('Banner deleted.');
-          renderAdminBanners($('#adminContent'));
+        const bId = delBannerBtn.getAttribute('data-del-banner');
+        confirmAction('Delete Banner?', 'This promotional banner will be removed.', async () => {
+          try {
+            await adminApiFetch(`/api/admin/banners/${encodeURIComponent(bId)}`, { method: 'DELETE' });
+            toast('Banner deleted.');
+            renderAdminBanners($('#adminContent'));
+          } catch (err) {
+            toast(err.message || 'Failed to delete banner.');
+          }
         });
         return;
       }
@@ -2594,37 +3620,48 @@
       // Admin review approval
       const appRevBtn = e.target.closest('[data-approve-rev]');
       if (appRevBtn) {
-        const id = Number(appRevBtn.getAttribute('data-approve-rev'));
-        DB.updateReviewStatus(id, 'Approved');
-        toast('Review approved and live on public site.');
-        renderAdminReviews($('#adminContent'));
+        const id = appRevBtn.getAttribute('data-approve-rev');
+        adminApiFetch(`/api/admin/reviews/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'APPROVED' })
+        }).then(() => {
+          toast('Review approved and live on public site.');
+          renderAdminReviews($('#adminContent'));
+        }).catch(err => toast(err.message || 'Failed to approve review.'));
         return;
       }
 
       // Admin review reject
       const rejRevBtn = e.target.closest('[data-reject-rev]');
       if (rejRevBtn) {
-        const id = Number(rejRevBtn.getAttribute('data-reject-rev'));
-        DB.updateReviewStatus(id, 'Rejected');
-        toast('Review rejected.');
-        renderAdminReviews($('#adminContent'));
+        const id = rejRevBtn.getAttribute('data-reject-rev');
+        adminApiFetch(`/api/admin/reviews/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'REJECTED' })
+        }).then(() => {
+          toast('Review rejected.');
+          renderAdminReviews($('#adminContent'));
+        }).catch(err => toast(err.message || 'Failed to reject review.'));
         return;
       }
 
       // Admin review delete
       const delRevBtn = e.target.closest('[data-del-rev]');
       if (delRevBtn) {
-        const id = Number(delRevBtn.getAttribute('data-del-rev'));
-        DB.deleteReview(id);
-        toast('Review removed.');
-        renderAdminReviews($('#adminContent'));
+        const id = delRevBtn.getAttribute('data-del-rev');
+        adminApiFetch(`/api/admin/reviews/${encodeURIComponent(id)}`, {
+          method: 'DELETE'
+        }).then(() => {
+          toast('Review removed.');
+          renderAdminReviews($('#adminContent'));
+        }).catch(err => toast(err.message || 'Failed to delete review.'));
         return;
       }
 
       // Admin customer inspect
       const inspectCust = e.target.closest('[data-inspect-cust]');
       if (inspectCust) {
-        const id = Number(inspectCust.getAttribute('data-inspect-cust'));
+        const id = inspectCust.getAttribute('data-inspect-cust');
         openCustomerDetailsModal(id);
         return;
       }
@@ -2632,26 +3669,33 @@
       // Set default address
       const defAddrBtn = e.target.closest('[data-default-addr]');
       if (defAddrBtn) {
-        const id = Number(defAddrBtn.getAttribute('data-default-addr'));
-        DB.data.addresses.forEach(a => a.isDefault = (a.id === id));
-        DB.save();
-        toast('Default address updated.');
-        renderAccountPage('addresses');
+        const id = defAddrBtn.getAttribute('data-default-addr');
+        customerApiFetch(`/api/account/addresses/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ isDefault: true })
+        }, true)
+          .then(() => {
+            toast('Default address updated.');
+            renderAccountPage('addresses');
+          })
+          .catch(err => toast(err.message || 'Failed to update address.'));
         return;
       }
 
       // Delete address
       const delAddrBtn = e.target.closest('[data-del-addr]');
       if (delAddrBtn) {
-        const id = Number(delAddrBtn.getAttribute('data-del-addr'));
-        confirmAction('Delete Address?', 'This saved address will be removed.', () => {
-          DB.data.addresses = DB.data.addresses.filter(a => a.id !== id);
-          if (DB.data.addresses.length && !DB.data.addresses.some(a => a.isDefault)) {
-            DB.data.addresses[0].isDefault = true;
+        const id = delAddrBtn.getAttribute('data-del-addr');
+        confirmAction('Delete Address?', 'This saved address will be removed.', async () => {
+          try {
+            await customerApiFetch(`/api/account/addresses/${encodeURIComponent(id)}`, {
+              method: 'DELETE'
+            }, true);
+            toast('Address removed.');
+            renderAccountPage('addresses');
+          } catch (err) {
+            toast(err.message || 'Failed to delete address.');
           }
-          DB.save();
-          toast('Address removed.');
-          renderAccountPage('addresses');
         });
         return;
       }
@@ -2772,22 +3816,31 @@
     // Product Detail Add To Cart
     $('#detailAddToCartBtn').onclick = () => {
       const pathParts = State.currentRoute.split('/');
-      const id = Number(pathParts[1]) || 1;
+      const id = (State.currentDetailProduct && State.currentDetailProduct.id) || pathParts[1];
+      if (!id) return;
       addToCart(id, State.selectedDetailSize, State.selectedDetailColor, State.detailQty);
     };
 
     // Product Detail Buy Now
-    $('#detailBuyNowBtn').onclick = () => {
+    $('#detailBuyNowBtn').onclick = async () => {
       const pathParts = State.currentRoute.split('/');
-      const id = Number(pathParts[1]) || 1;
-      addToCart(id, State.selectedDetailSize, State.selectedDetailColor, State.detailQty, false);
+      const id = (State.currentDetailProduct && State.currentDetailProduct.id) || pathParts[1];
+      if (!id) return;
+      await addToCart(id, State.selectedDetailSize, State.selectedDetailColor, State.detailQty, false);
+      if (!getCustomerToken()) {
+        State.pendingCheckoutRedirect = true;
+        toast('Please log in or create an account to checkout.');
+        openAuthModal('login');
+        return;
+      }
       navigateTo('#/checkout');
     };
 
     // Product Detail Wishlist button
     $('#detailWishBtn').onclick = () => {
       const pathParts = State.currentRoute.split('/');
-      const id = Number(pathParts[1]) || 1;
+      const id = (State.currentDetailProduct && State.currentDetailProduct.id) || pathParts[1];
+      if (!id) return;
       toggleWishlist(id);
       const isSaved = State.wishlist.includes(id);
       $('#detailWishBtn').textContent = isSaved ? '♥' : '♡';
@@ -2815,29 +3868,32 @@
     });
 
     // Review submit
-    $('#writeReviewForm').onsubmit = e => {
+    $('#writeReviewForm').onsubmit = async e => {
       e.preventDefault();
       const pathParts = State.currentRoute.split('/');
-      const id = Number(pathParts[1]) || 1;
-      const p = DB.getProduct(id);
-
-      const rev = {
-        productId: id,
-        productName: p ? p.name : 'Gear',
-        customerName: $('#revName').value,
-        title: $('#revTitle').value,
-        comment: $('#revComment').value,
-        rating: State.newReviewRating || 5
+      const id = pathParts[1] || '';
+      const payload = {
+        rating: State.newReviewRating || 5,
+        title: $('#revTitle').value.trim(),
+        comment: $('#revComment').value.trim(),
+        customerName: $('#revName').value.trim()
       };
-
-      DB.saveReview(rev);
-      toast('Thank you! Your review has been submitted for moderation.');
-      $('#writeReviewForm').reset();
-      $('#writeReviewCard').style.display = 'none';
+      try {
+        await customerApiFetch(`/api/products/${encodeURIComponent(id)}/reviews`, {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        }, false);
+        toast('Thank you! Your review has been submitted for moderation.');
+        $('#writeReviewForm').reset();
+        $('#writeReviewCard').style.display = 'none';
+        renderProductReviews(id);
+      } catch (err) {
+        toast(err.message || 'Unable to submit review.');
+      }
     };
 
-    // Coupon code apply on Cart page
-    $('#applyCartCouponBtn').onclick = () => {
+    // Coupon code apply on Cart page (Real API)
+    $('#applyCartCouponBtn').onclick = async () => {
       const input = $('#cartCouponInput');
       const msg = $('#couponMessage');
       const code = (input.value || '').trim().toUpperCase();
@@ -2848,96 +3904,100 @@
         return;
       }
 
-      const coupon = DB.getCoupons().find(c => c.code === code && c.isActive);
-      if (!coupon) {
-        msg.textContent = 'Invalid or expired promo code.';
-        msg.style.color = '#ef4444';
-        return;
-      }
-
       const subtotal = State.cart.reduce((sum, line) => {
         const p = DB.getProduct(line.id);
-        return sum + (p ? p.price * line.qty : 0);
+        const price = line.unitPrice ?? (p ? p.price : 0);
+        return sum + price * line.qty;
       }, 0);
 
-      if (subtotal < coupon.minOrder) {
-        msg.textContent = `Coupon valid only on orders above ₹${coupon.minOrder}.`;
+      try {
+        const result = await publicApiFetch('/api/coupons/validate', {
+          method: 'POST',
+          body: JSON.stringify({ code, store: STORE_SLUG, subtotal })
+        });
+        State.appliedCoupon = result;
+        persistState();
+        msg.textContent = `Coupon ${result.code} applied! (-${money(result.discount)})`;
+        msg.style.color = '#4ade80';
+        calculateAndUpdateCart();
+      } catch (err) {
+        msg.textContent = err.message || 'Invalid or expired promo code.';
         msg.style.color = '#ef4444';
-        return;
       }
-
-      State.appliedCoupon = coupon;
-      persistState();
-      msg.textContent = `Coupon ${coupon.code} applied successfully!`;
-      msg.style.color = '#4ade80';
-      calculateAndUpdateCart();
     };
 
     // Checkout Form Submit
-    $('#fullCheckoutForm').onsubmit = e => {
+    $('#fullCheckoutForm').onsubmit = async e => {
       e.preventDefault();
       if (!State.cart.length) {
         toast('Your cart is empty.');
         return;
       }
 
-      const { subtotal, discount, shipping, grandTotal } = calculateAndUpdateCart();
-      const orderId = 'DM-' + Math.floor(10000 + Math.random() * 90000);
-
-      const newOrder = {
-        id: orderId,
-        orderDate: new Date().toISOString().replace('T', ' ').slice(0, 16),
-        customer: {
-          id: State.user.id || 101,
-          name: $('#chkName').value,
-          email: $('#chkEmail').value,
-          phone: $('#chkPhone').value,
-          address: `${$('#chkAddress').value}, ${$('#chkCity').value}, ${$('#chkState').value} - ${$('#chkPincode').value}`
-        },
-        items: State.cart.map(line => {
-          const p = DB.getProduct(line.id);
-          return {
-            id: line.id,
-            name: p.name,
-            size: line.size,
-            color: line.color,
-            price: p.price,
-            qty: line.qty,
-            image: p.image
-          };
-        }),
-        subtotal,
-        discount,
-        couponCode: State.appliedCoupon ? State.appliedCoupon.code : '',
-        shipping,
-        total: grandTotal,
-        paymentMethod: 'UPI / Direct Gateway',
-        paymentStatus: 'Paid',
-        orderStatus: 'Confirmed',
-        tracking: {
-          courier: 'BlueDart Air Express',
-          awb: 'BLU-' + orderId.replace('DM-', ''),
-          currentStage: 2,
-          stages: [
-            { name: 'Order Placed', time: 'Just now', done: true, desc: 'Payment verified.' },
-            { name: 'Confirmed & Packing', time: 'In progress', done: true, desc: 'Dispatched to warehouse.' },
-            { name: 'In Transit', time: 'Expected tomorrow', done: false, desc: 'Pending hub receipt.' },
-            { name: 'Out for Delivery', time: '3-5 Business Days', done: false, desc: 'Pending courier dispatch.' },
-            { name: 'Delivered', time: 'Expected 3-5 days', done: false, desc: 'Pending receipt.' }
-          ]
+      try {
+        const stockCheck = await publicApiFetch('/api/products/check-stock', {
+          method: 'POST',
+          body: JSON.stringify(
+            State.cart.map(line => ({
+              productId: String(line.id),
+              size: line.size,
+              color: line.color,
+              qty: Number(line.qty || 1)
+            }))
+          )
+        });
+        if (stockCheck && stockCheck.allAvailable === false) {
+          const failed = (stockCheck.items || []).find(it => !it.available);
+          toast(
+            failed
+              ? `${failed.reason || 'Insufficient stock'} (Available: ${failed.availableStock})`
+              : 'Some items in your cart are out of stock.'
+          );
+          return;
         }
-      };
+      } catch (err) {
+        if (err && err.code === 'BAD_REQUEST') {
+          toast(err.message || 'Invalid cart items.');
+          return;
+        }
+      }
 
-      // Create in mock DB
-      DB.createOrder(newOrder);
+      try {
+        const orderRes = await customerApiFetch('/api/orders', {
+          method: 'POST',
+          body: JSON.stringify({
+            customerName: $('#chkName').value.trim(),
+            customerEmail: $('#chkEmail').value.trim(),
+            customerPhone: $('#chkPhone').value.trim(),
+            shippingAddress: {
+              line1: $('#chkAddress').value.trim(),
+              city: $('#chkCity').value.trim(),
+              state: $('#chkState').value.trim(),
+              postalCode: $('#chkPincode').value.trim(),
+              country: 'India'
+            },
+            paymentMethod: 'ONLINE',
+            items: State.cart.map(line => ({
+              productId: String(line.id),
+              size: line.size,
+              color: line.color,
+              qty: Number(line.qty || 1)
+            }))
+          })
+        });
 
-      // Clear cart
-      State.cart = [];
-      State.appliedCoupon = null;
-      persistState();
+        State.lastCheckout = orderRes;
+        State.cart = [];
+        State.appliedCoupon = null;
+        persistState();
+        cartApiFetch('/api/cart', { method: 'DELETE' }).catch(() => {});
 
-      toast(`Order #${orderId} verified and placed!`);
-      navigateTo(`#/order-confirmation/${orderId}`);
+        const primaryOrder = (orderRes.orders && orderRes.orders[0]) || { id: orderRes.checkoutId, orderNumber: orderRes.checkoutId };
+        toast(`Order #${primaryOrder.orderNumber || primaryOrder.id} placed!`);
+        navigateTo(`#/order-confirmation/${primaryOrder.id}`);
+      } catch (err) {
+        toast(err.message || 'Failed to place order.');
+      }
     };
 
     // Tracking search form
@@ -2955,10 +4015,25 @@
     };
 
     // Contact form
-    $('#contactForm').onsubmit = e => {
+    $('#contactForm').onsubmit = async e => {
       e.preventDefault();
-      toast('Your message has reached our rider support team. Expect a reply within 24 hours.');
-      $('#contactForm').reset();
+      const form = $('#contactForm');
+      const inputs = form.querySelectorAll('input');
+      const textarea = form.querySelector('textarea');
+      const name = inputs[0]?.value.trim() || '';
+      const email = inputs[1]?.value.trim() || '';
+      const subject = inputs[2]?.value.trim() || 'General Inquiry';
+      const message = textarea?.value.trim() || '';
+      try {
+        await publicApiFetch('/api/contact', {
+          method: 'POST',
+          body: JSON.stringify({ store: STORE_SLUG, name, email, subject, message })
+        });
+        toast('Your message has reached our rider support team. Expect a reply within 24 hours.');
+        form.reset();
+      } catch (err) {
+        toast(err.message || 'Unable to send message right now.');
+      }
     };
 
     // Admin Add Product button trigger
@@ -3018,57 +4093,77 @@
     });
   }
 
-  function renderAdminNotifications() {
+  async function renderAdminNotifications() {
     const drop = $('#adminNoticeDropdown');
-    const orders = DB.getOrders();
-    const lowStock = DB.getProducts().filter(p => p.stock <= 5);
-    const pendingRev = DB.getReviews().filter(r => r.status === 'Pending');
+    if (!drop) return;
+    drop.innerHTML = `<div style="padding:14px 16px; color:#888; font-size:11px;">Loading notifications...</div>`;
+
+    let notifs = [];
+    try {
+      const res = await adminApiFetch(`/api/admin/notifications?store=${encodeURIComponent(STORE_SLUG)}`);
+      notifs = Array.isArray(res) ? res : (Array.isArray(res?.items) ? res.items : []);
+    } catch {
+      notifs = [];
+    }
 
     drop.innerHTML = `
       <div style="padding:12px 16px; border-bottom:1px solid #282828; display:flex; justify-content:space-between; align-items:center;">
         <b style="font-size:12px; font-weight:800; letter-spacing:1px;">NOTIFICATIONS</b>
-        <small style="color:var(--red); font-weight:700;">Live Feed</small>
+        <button type="button" id="markAllAdminNotifsBtn" style="background:none; border:none; color:var(--red); font-size:11px; font-weight:700; cursor:pointer;">Mark all read</button>
       </div>
-      <div class="notice-item" onclick="window.location.hash='#/admin/orders'">
-        <div class="notice-dot green"></div>
-        <div>
-          <b>New Order #${orders[0] ? orders[0].id : 'DM-98421'}</b><br>
-          <small style="color:#888;">${orders[0] ? orders[0].customer.name : 'Customer'} ordered ${money(orders[0] ? orders[0].total : 9498)}</small>
-        </div>
-      </div>
-      ${lowStock.length ? `
-        <div class="notice-item" onclick="window.location.hash='#/admin/products'">
-          <div class="notice-dot amber"></div>
+      ${notifs.length ? notifs.map(n => `
+        <div class="notice-item" data-notif-id="${n.id}" data-notif-link="${n.link || '#/admin'}" style="opacity:${n.isRead ? '0.6' : '1'};">
+          <div class="notice-dot ${n.isRead ? 'blue' : 'green'}"></div>
           <div>
-            <b>Low Stock Alert (${lowStock.length} items)</b><br>
-            <small style="color:#888;">${lowStock[0].name} has only ${lowStock[0].stock} units left.</small>
+            <b>${n.title || 'Alert'}</b><br>
+            <small style="color:#888;">${n.message || ''}</small>
           </div>
         </div>
-      ` : ''}
-      ${pendingRev.length ? `
-        <div class="notice-item" onclick="window.location.hash='#/admin/reviews'">
-          <div class="notice-dot blue"></div>
-          <div>
-            <b>${pendingRev.length} Review Waiting for Moderation</b><br>
-            <small style="color:#888;">By ${pendingRev[0].customerName} for ${pendingRev[0].productName}</small>
-          </div>
-        </div>
-      ` : ''}
-      <div class="notice-item">
-        <div class="notice-dot green"></div>
-        <div>
-          <b>Carrier Dispatch Synchronized</b><br>
-          <small style="color:#888;">BlueDart & Delhivery AWB webhooks operational</small>
-        </div>
-      </div>
+      `).join('') : '<div style="padding:16px; color:#888; font-size:11px; text-align:center;">All caught up — no pending alerts.</div>'}
     `;
+
+    const markAllBtn = $('#markAllAdminNotifsBtn');
+    if (markAllBtn) {
+      markAllBtn.onclick = async ev => {
+        ev.stopPropagation();
+        await adminApiFetch('/api/admin/notifications/read-all', {
+          method: 'POST',
+          body: JSON.stringify({ store: STORE_SLUG })
+        }).catch(() => {});
+        renderAdminNotifications();
+      };
+    }
+    drop.querySelectorAll('[data-notif-id]').forEach(el => {
+      el.onclick = async () => {
+        const nid = el.getAttribute('data-notif-id');
+        const link = el.getAttribute('data-notif-link') || '#/admin';
+        await adminApiFetch(`/api/admin/notifications/${encodeURIComponent(nid)}/read`, { method: 'PATCH' }).catch(() => {});
+        window.location.hash = link;
+        drop.classList.remove('show');
+      };
+    });
   }
 
-  function renderAdminSearchResults(q) {
+  async function renderAdminSearchResults(q) {
     const resContainer = $('#adminSearchResults');
-    const prods = DB.getProducts().filter(p => (p.name + ' ' + p.sku).toLowerCase().includes(q)).slice(0, 3);
-    const orders = DB.getOrders().filter(o => (o.id + ' ' + o.customer.name + ' ' + o.customer.phone).toLowerCase().includes(q)).slice(0, 3);
-    const custs = DB.getCustomers().filter(c => (c.name + ' ' + c.email + ' ' + c.city).toLowerCase().includes(q)).slice(0, 3);
+    if (!resContainer) return;
+    const query = (q || '').trim();
+    if (!query) {
+      resContainer.classList.remove('show');
+      return;
+    }
+
+    let data = { products: [], orders: [], customers: [] };
+    try {
+      const res = await adminApiFetch(`/api/admin/search?q=${encodeURIComponent(query)}&store=${encodeURIComponent(STORE_SLUG)}&limit=5`);
+      if (res && typeof res === 'object') data = res;
+    } catch {
+      /* empty */
+    }
+
+    const prods = Array.isArray(data.products) ? data.products : [];
+    const orders = Array.isArray(data.orders) ? data.orders : [];
+    const custs = Array.isArray(data.customers) ? data.customers : [];
 
     if (!prods.length && !orders.length && !custs.length) {
       resContainer.innerHTML = `<div style="padding:15px; color:#888; font-size:11px; text-align:center;">No matching records found</div>`;
@@ -3082,8 +4177,8 @@
       prods.forEach(p => {
         html += `
           <div class="search-result-item" onclick="window.location.hash='#/admin/products'; document.getElementById('adminSearchResults').classList.remove('show');">
-            <span><strong>${p.name}</strong> <small style="color:#777;">(${p.sku})</small></span>
-            <b>${money(p.price)}</b>
+            <span><strong>${p.name}</strong> <small style="color:#777;">(${p.sku || '—'})</small></span>
+            <b>${money(p.price || 0)}</b>
           </div>
         `;
       });
@@ -3092,10 +4187,11 @@
     if (orders.length) {
       html += `<div class="search-result-group-title">Orders (${orders.length})</div>`;
       orders.forEach(o => {
+        const status = (o.orderStatus || 'CONFIRMED').toUpperCase();
         html += `
           <div class="search-result-item" onclick="window.location.hash='#/admin/orders'; document.getElementById('adminSearchResults').classList.remove('show');">
-            <span><strong>#${o.id}</strong> — ${o.customer.name}</span>
-            <span class="status-pill status-${o.orderStatus.toLowerCase()}" style="font-size:8px;">${o.orderStatus}</span>
+            <span><strong>#${o.orderNumber || o.id}</strong> — ${o.customer?.name || 'Order'}</span>
+            <span class="status-pill status-${status.toLowerCase()}" style="font-size:8px;">${status}</span>
           </div>
         `;
       });
@@ -3106,8 +4202,8 @@
       custs.forEach(c => {
         html += `
           <div class="search-result-item" onclick="window.location.hash='#/admin/customers'; document.getElementById('adminSearchResults').classList.remove('show');">
-            <span><strong>${c.name}</strong> <small style="color:#777;">${c.city}</small></span>
-            <span style="color:#4ade80; font-size:10px;">${money(c.totalSpent)}</span>
+            <span><strong>${c.name || 'Customer'}</strong> <small style="color:#777;">${c.email || ''}</small></span>
+            <span style="color:#4ade80; font-size:10px;">${money(c.totalSpent || 0)}</span>
           </div>
         `;
       });
@@ -3119,16 +4215,17 @@
 
   // Flash Sale Modal
   function openFlashSaleModal() {
+    const prods = DB.getProducts();
     $('#flashSaleFormModalContent').innerHTML = `
       <h2 style="font:800 28px var(--display); margin:0 0 16px;">CREATE <em>FLASH SALE</em></h2>
       <form id="flashSaleForm" style="display:flex; flex-direction:column; gap:12px;">
         <div class="form-group">
           <label>EVENT NAME *</label>
-          <input id="fsName" required value="Midnight Speed Rush">
+          <input id="fsName" required value="Weekend Lightning Sale">
         </div>
         <div class="form-group">
           <label>DISCOUNT PERCENTAGE (%) *</label>
-          <input id="fsDiscount" type="number" required value="30">
+          <input id="fsDiscount" type="number" min="1" max="95" required value="25">
         </div>
         <div class="form-grid-2">
           <div class="form-group">
@@ -3138,6 +4235,17 @@
           <div class="form-group">
             <label>END DATE & TIME</label>
             <input id="fsEnd" type="datetime-local" value="${new Date(Date.now() + 86400000 * 3).toISOString().slice(0, 16)}">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>SELECT PRODUCTS (OPTIONAL)</label>
+          <div style="max-height:130px; overflow-y:auto; border:1px solid #333; padding:8px; background:#141414; display:flex; flex-direction:column; gap:6px;">
+            ${prods.map(p => `
+              <label style="display:flex; align-items:center; gap:8px; font-size:12px; cursor:pointer;">
+                <input type="checkbox" class="fs-prod-check" value="${p.id}">
+                <span>${p.name} (${money(p.price)})</span>
+              </label>
+            `).join('')}
           </div>
         </div>
         <label style="display:flex; align-items:center; gap:8px; margin-top:6px; cursor:pointer; font-size:12px;">
@@ -3150,23 +4258,29 @@
       </form>
     `;
 
-    $('#flashSaleForm').onsubmit = e => {
+    $('#flashSaleForm').onsubmit = async e => {
       e.preventDefault();
-      const fs = {
-        id: Date.now(),
-        name: $('#fsName').value,
+      const productIds = Array.from(document.querySelectorAll('.fs-prod-check:checked')).map(el => el.value);
+      const payload = {
+        store: STORE_SLUG,
+        name: $('#fsName').value.trim(),
         discountPercent: Number($('#fsDiscount').value),
-        startTime: $('#fsStart').value,
-        endTime: $('#fsEnd').value,
-        isActive: $('#fsActive').checked,
-        itemsSold: 0,
-        totalSalesRevenue: 0
+        productIds,
+        startTime: new Date($('#fsStart').value).toISOString(),
+        endTime: new Date($('#fsEnd').value).toISOString(),
+        isActive: $('#fsActive').checked
       };
-      DB.data.flashSales.unshift(fs);
-      DB.save();
-      closeAllModalsAndDrawers();
-      toast(`Flash sale "${fs.name}" launched!`);
-      renderAdminFlashSales($('#adminContent'));
+      try {
+        await adminApiFetch('/api/admin/flash-sales', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        closeAllModalsAndDrawers();
+        toast(`Flash sale "${payload.name}" launched!`);
+        renderAdminFlashSales($('#adminContent'));
+      } catch (err) {
+        toast(err.message || 'Failed to create flash sale.');
+      }
     };
 
     openModal('#modalFlashSaleForm');
@@ -3175,18 +4289,25 @@
   // Deal Modal
   function openDealModal() {
     const prods = DB.getProducts();
+    const firstProd = prods[0];
     $('#dealFormModalContent').innerHTML = `
       <h2 style="font:800 28px var(--display); margin:0 0 16px;">ADD <em>LIMITED DEAL</em></h2>
       <form id="dealForm" style="display:flex; flex-direction:column; gap:12px;">
         <div class="form-group">
           <label>CHOOSE PRODUCT *</label>
           <select id="dealProdId">
-            ${prods.map(p => `<option value="${p.id}">${p.name} (Current: ${money(p.price)})</option>`).join('')}
+            ${prods.map(p => `<option value="${p.id}" data-price="${p.price}">${p.name} (Current: ${money(p.price)})</option>`).join('')}
           </select>
         </div>
-        <div class="form-group">
-          <label>SPECIAL DEAL PRICE (₹) *</label>
-          <input id="dealPrice" type="number" required value="4999">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label>SPECIAL DEAL PRICE (₹) *</label>
+            <input id="dealPrice" type="number" min="1" required value="${firstProd ? Math.round(firstProd.price * 0.8) : 1199}">
+          </div>
+          <div class="form-group">
+            <label>ORIGINAL PRICE (₹) *</label>
+            <input id="dealOrigPrice" type="number" min="1" required value="${firstProd ? firstProd.price : 1500}">
+          </div>
         </div>
         <div class="form-group">
           <label>END DATE & TIME</label>
@@ -3199,53 +4320,72 @@
       </form>
     `;
 
-    $('#dealForm').onsubmit = e => {
+    $('#dealProdId').onchange = () => {
+      const opt = $('#dealProdId').selectedOptions[0];
+      const orig = Number(opt?.getAttribute('data-price') || 0);
+      if (orig > 0) {
+        $('#dealOrigPrice').value = orig;
+        $('#dealPrice').value = Math.round(orig * 0.8);
+      }
+    };
+
+    $('#dealForm').onsubmit = async e => {
       e.preventDefault();
-      const pId = Number($('#dealProdId').value);
-      const prod = DB.getProduct(pId);
-      const deal = {
-        id: Date.now(),
+      const pId = $('#dealProdId').value;
+      const payload = {
+        store: STORE_SLUG,
         productId: pId,
         dealPrice: Number($('#dealPrice').value),
-        originalPrice: prod ? prod.price : 6999,
-        endTime: $('#dealEnd').value,
-        status: 'Active',
-        stockClaimed: 0
+        originalPrice: Number($('#dealOrigPrice').value),
+        endTime: new Date($('#dealEnd').value).toISOString()
       };
-      DB.data.limitedDeals.unshift(deal);
-      DB.save();
-      closeAllModalsAndDrawers();
-      toast('Limited-time deal created.');
-      renderAdminFlashSales($('#adminContent'));
+      try {
+        await adminApiFetch('/api/admin/deals', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        closeAllModalsAndDrawers();
+        toast('Limited-time deal created.');
+        renderAdminFlashSales($('#adminContent'));
+      } catch (err) {
+        toast(err.message || 'Failed to create limited deal.');
+      }
     };
 
     openModal('#modalDealForm');
   }
 
   // Admin Operator Modal
-  function openAdminUserModal() {
+  async function openAdminUserModal(rolesList) {
+    let roles = Array.isArray(rolesList) ? rolesList : [];
+    if (!roles.length) {
+      try {
+        const r = await adminApiFetch('/api/admin/roles');
+        roles = Array.isArray(r) ? r : (Array.isArray(r?.roles) ? r.roles : []);
+      } catch {
+        roles = [];
+      }
+    }
     $('#adminUserFormModalContent').innerHTML = `
       <h2 style="font:800 28px var(--display); margin:0 0 16px;">ADD <em>AUTHORIZED OPERATOR</em></h2>
       <form id="adminUserForm" style="display:flex; flex-direction:column; gap:12px;">
         <div class="form-group">
           <label>OPERATOR FULL NAME *</label>
-          <input id="opName" required placeholder="e.g. Ramesh Kumar">
+          <input id="opName" required placeholder="e.g. Riya Support">
         </div>
         <div class="form-group">
           <label>OFFICIAL EMAIL ADDRESS *</label>
-          <input id="opEmail" type="email" required placeholder="ramesh@dreammoto.in">
+          <input id="opEmail" type="email" required placeholder="riya@dzone.local">
         </div>
         <div class="form-group">
-          <label>ASSIGNED ROLE</label>
-          <select id="opRole">
-            <option value="Store Manager">Store Manager (Catalog & Fulfillment)</option>
-            <option value="Support Agent">Support Agent (Orders & Reviews)</option>
-            <option value="Super Admin">Super Admin (Unrestricted Access)</option>
+          <label>ASSIGNED ROLE *</label>
+          <select id="opRole" required>
+            ${roles.length ? roles.map(r => `<option value="${r.id}">${r.name}${r.description ? ` (${r.description})` : ''}</option>`).join('') : '<option value="">No roles available</option>'}
           </select>
         </div>
         <div class="form-group">
-          <label>TEMPORARY PASSWORD *</label>
-          <input id="opPass" type="password" required value="MotoSecure#2026">
+          <label>PASSWORD *</label>
+          <input id="opPass" type="password" required placeholder="Password123!">
         </div>
         <div style="display:flex; gap:10px; margin-top:14px;">
           <button class="btn btn-red" type="submit">AUTHORIZE OPERATOR ↗</button>
@@ -3254,22 +4394,25 @@
       </form>
     `;
 
-    $('#adminUserForm').onsubmit = e => {
+    $('#adminUserForm').onsubmit = async e => {
       e.preventDefault();
-      const op = {
-        id: Date.now(),
-        name: $('#opName').value,
-        email: $('#opEmail').value,
-        role: $('#opRole').value,
-        status: 'Active',
-        lastLogin: 'Never'
+      const payload = {
+        name: $('#opName').value.trim(),
+        email: $('#opEmail').value.trim(),
+        password: $('#opPass').value,
+        roleId: $('#opRole').value
       };
-      DB.data.adminUsersList.push(op);
-      DB.logAudit(`Authorized new operator: ${op.name} (${op.role})`);
-      DB.save();
-      closeAllModalsAndDrawers();
-      toast(`Operator ${op.name} authorized with ${op.role} permissions.`);
-      renderAdminSecurity($('#adminContent'));
+      try {
+        await adminApiFetch('/api/admin/users', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        closeAllModalsAndDrawers();
+        toast(`Operator ${payload.name} authorized.`);
+        renderAdminSecurity($('#adminContent'));
+      } catch (err) {
+        toast(err.message || 'Failed to create admin user.');
+      }
     };
 
     openModal('#modalAdminUserForm');
@@ -3278,49 +4421,85 @@
   // =========================================================================
   // ACTIONS: CART & WISHLIST
   // =========================================================================
-  function addToCart(productId, size = 'M', color = 'Standard', qty = 1, showToast = true) {
+  async function addToCart(productId, size = 'M', color = 'Standard', qty = 1, showToast = true) {
     const product = DB.getProduct(productId);
-    if (!product) return;
-
-    const existingIndex = State.cart.findIndex(item => item.id === productId && item.size === size);
-    if (existingIndex !== -1) {
-      State.cart[existingIndex].qty += qty;
-    } else {
-      State.cart.push({ id: productId, size, color, qty });
+    try {
+      const updated = await cartApiFetch('/api/cart/items', {
+        method: 'POST',
+        body: JSON.stringify({
+          productId: String(productId),
+          size,
+          color,
+          qty: Number(qty || 1)
+        })
+      });
+      syncServerCart(updated);
+      if (showToast) toast(`${product ? product.name : 'Item'} added to cart`);
+    } catch (err) {
+      toast(err.message || 'Failed to add to cart');
     }
-
-    persistState();
-    if (showToast) toast(`${product.name} added to cart`);
   }
 
-  function updateCartLineQty(id, size, delta) {
-    const idx = State.cart.findIndex(i => i.id === id && i.size === size);
-    if (idx !== -1) {
-      State.cart[idx].qty += delta;
-      if (State.cart[idx].qty <= 0) {
-        State.cart.splice(idx, 1);
+  async function updateCartLineQty(id, size, delta) {
+    const line = State.cart.find(i => String(i.id) === String(id) && i.size === size);
+    if (!line || !line.itemId) return;
+    try {
+      const updated = await cartApiFetch(`/api/cart/items/${encodeURIComponent(line.itemId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ qty: Number(line.qty || 1) + delta })
+      });
+      syncServerCart(updated);
+    } catch (err) {
+      toast(err.message || 'Failed to update cart');
+    }
+  }
+
+  async function removeCartLine(id, size) {
+    const line = State.cart.find(i => String(i.id) === String(id) && i.size === size);
+    if (!line || !line.itemId) return;
+    try {
+      const updated = await cartApiFetch(`/api/cart/items/${encodeURIComponent(line.itemId)}`, {
+        method: 'DELETE'
+      });
+      syncServerCart(updated);
+      toast('Item removed from cart');
+    } catch (err) {
+      toast(err.message || 'Failed to remove item');
+    }
+  }
+
+  async function toggleWishlist(productId) {
+    const prodId = String(productId);
+    const p = DB.getProduct(prodId);
+    if (getCustomerToken()) {
+      try {
+        const res = await customerApiFetch('/api/wishlist/toggle', {
+          method: 'POST',
+          body: JSON.stringify({ productId: prodId })
+        }, true);
+        const serverIds = extractWishlistIds(res);
+        if (serverIds.length || Array.isArray(res)) {
+          State.wishlist = serverIds;
+          toast(serverIds.includes(prodId) ? `${p ? p.name : 'Item'} saved to wishlist` : `${p ? p.name : 'Item'} removed from wishlist`);
+        } else {
+          const exists = State.wishlist.includes(prodId);
+          State.wishlist = exists ? State.wishlist.filter(id => id !== prodId) : [...State.wishlist, prodId];
+          toast(exists ? `${p ? p.name : 'Item'} removed from wishlist` : `${p ? p.name : 'Item'} saved to wishlist`);
+        }
+        persistState();
+        if (State.currentRoute === 'wishlist') renderWishlistPage();
+      } catch (err) {
+        toast(err.message || 'Failed to update wishlist');
       }
-      persistState();
-      renderCartPage();
+      return;
     }
-  }
 
-  function removeCartLine(id, size) {
-    State.cart = State.cart.filter(i => !(i.id === id && i.size === size));
-    persistState();
-    renderCartPage();
-    toast('Item removed from cart');
-  }
-
-  function toggleWishlist(productId) {
-    const p = DB.getProduct(productId);
     if (!p) return;
-
-    if (State.wishlist.includes(productId)) {
-      State.wishlist = State.wishlist.filter(id => id !== productId);
+    if (State.wishlist.includes(prodId)) {
+      State.wishlist = State.wishlist.filter(id => id !== prodId);
       toast(`${p.name} removed from wishlist`);
     } else {
-      State.wishlist.push(productId);
+      State.wishlist.push(prodId);
       toast(`${p.name} saved to wishlist`);
     }
     persistState();
@@ -3347,7 +4526,7 @@
   // ADMIN MODALS & ACTIONS
   // =========================================================================
 
-  function bindImageUploadControl(inputId, fileInputId, previewId, maxDim = 900) {
+  function bindImageUploadControl(inputId, fileInputId, previewId) {
     const urlInput = $(inputId);
     const fileInput = $(fileInputId);
     const previewImg = $(previewId);
@@ -3358,35 +4537,35 @@
       if (val) previewImg.src = val;
     });
 
-    fileInput.addEventListener('change', e => {
+    fileInput.addEventListener('change', async e => {
       const file = e.target.files?.[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = ev => {
-        const img = new Image();
-        img.onload = () => {
-          let { width, height } = img;
-          if (width > maxDim || height > maxDim) {
-            if (width >= height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
-          urlInput.value = dataUrl;
-          previewImg.src = dataUrl;
-          toast('Image uploaded from computer.');
-        };
-        img.src = ev.target.result;
-      };
-      reader.readAsDataURL(file);
+      const token = getAdminToken();
+      if (!token) {
+        toast('Please sign in to upload media.');
+        return;
+      }
+      const fd = new FormData();
+      fd.append('file', file);
+      try {
+        toast('Uploading image...');
+        const res = await fetch(`${API_BASE_URL}/api/admin/upload`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` },
+          body: fd
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json || json.status !== 'success' || !json.data?.url) {
+          throw new Error((json && (json.message || json.error)) || `Upload failed (${res.status})`);
+        }
+        urlInput.value = json.data.url;
+        previewImg.src = json.data.url;
+        toast('Image uploaded.');
+      } catch (err) {
+        toast(err.message || 'Image upload failed.');
+      } finally {
+        e.target.value = '';
+      }
     });
   }
 
@@ -3418,68 +4597,99 @@
     }
   }
 
-  // Product Add / Edit Modal
-  function openProductFormModal(productId = null) {
+  function generateUniqueSku(catLabel) {
+    const storePrefix = STORE_SLUG === 'dream-decore' ? 'DD' : 'DM';
+    const catPrefix = ((catLabel || 'PRD').replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 3) || 'PRD').padEnd(3, 'X');
+    const used = new Set();
+    (DB.getProducts() || []).forEach(p => {
+      if (p.sku) used.add(String(p.sku).toUpperCase());
+      (p.variants || []).forEach(v => { if (v.sku) used.add(String(v.sku).toUpperCase()); });
+    });
+    for (let i = 0; i < 50; i++) {
+      const candidate = `${storePrefix}-${catPrefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+      if (!used.has(candidate)) return candidate;
+    }
+    return `${storePrefix}-${catPrefix}-${Date.now().toString().slice(-5)}`;
+  }
+
+  // Product Add / Edit Modal (Real API)
+  async function openProductFormModal(productId = null) {
     const isEdit = !!productId;
-    const prod = isEdit ? DB.getProduct(productId) : {
-      name: '',
-      category: 'Helmets',
-      sku: 'DM-NEW-' + Math.floor(100 + Math.random() * 900),
-      price: 5999,
-      old: 7999,
-      discount: 25,
-      stock: 15,
-      status: 'Active',
-      isFeatured: false,
-      tag: 'NEW DROP',
-      description: '',
-      image: 'https://images.unsplash.com/photo-1591637333184-19aa84b3e01f?auto=format&fit=crop&w=900&q=85',
-      sizes: ['S', 'M', 'L', 'XL'],
-      colors: ['Matte Black', 'Racing Red']
-    };
+    const firstCat = DB.getCategories()[0];
+    let prod = isEdit
+      ? DB.getProducts().find(p => String(p.id) === String(productId))
+      : {
+          name: '',
+          categoryId: (firstCat && firstCat.id) || '',
+          sku: generateUniqueSku((firstCat && (firstCat.slug || firstCat.name)) || 'PRD'),
+          price: 299,
+          oldPrice: 349,
+          stock: 15,
+          status: 'Active',
+          isFeatured: false,
+          tag: 'NEW DROP',
+          description: '',
+          image: '',
+          sizes: ['S', 'M', 'L', 'XL'],
+          colors: ['Matte Black']
+        };
+
+    if (isEdit) {
+      try {
+        prod = await adminApiFetch(`/api/admin/products/${encodeURIComponent(productId)}`);
+      } catch (err) {
+        if (!prod) {
+          toast(err.message || 'Failed to load product.');
+          return;
+        }
+      }
+    }
+
+    const cats = DB.getCategories();
 
     $('#productFormModalContent').innerHTML = `
       <h2 style="font:800 32px var(--display); margin:0 0 20px;">${isEdit ? 'EDIT' : 'ADD NEW'} <em>PRODUCT</em></h2>
+      <div id="pFormError" style="display:none; background:rgba(237,31,36,0.12); border:1px solid #ED1F24; color:#ff8b8e; padding:10px 12px; border-radius:6px; font-size:12px; margin-bottom:12px;"></div>
       <form id="adminProductForm" style="display:flex; flex-direction:column; gap:16px;">
         <div class="form-grid-2">
           <div class="form-group">
             <label>PRODUCT NAME *</label>
-            <input id="pFormName" required value="${prod.name}">
+            <input id="pFormName" required value="${prod.name || ''}">
           </div>
           <div class="form-group">
             <label>CATEGORY *</label>
             <select id="pFormCat" required>
-              ${DB.getCategories().map(c => `<option value="${c.id}" ${c.id === prod.category ? 'selected' : ''}>${c.name}</option>`).join('')}
+              ${cats.map(c => `<option value="${c.id}" ${c.id === prod.categoryId ? 'selected' : ''}>${c.name}</option>`).join('')}
             </select>
           </div>
         </div>
 
         <div class="form-grid-2">
           <div class="form-group">
-            <label>PRICE (₹) *</label>
-            <input id="pFormPrice" type="number" required value="${prod.price}">
+            <label>PRICE *</label>
+            <input id="pFormPrice" type="number" step="0.01" required value="${prod.price ?? ''}">
           </div>
           <div class="form-group">
-            <label>ORIGINAL PRICE (₹)</label>
-            <input id="pFormOld" type="number" value="${prod.old}">
+            <label>OLD PRICE</label>
+            <input id="pFormOld" type="number" step="0.01" value="${prod.oldPrice ?? ''}">
           </div>
         </div>
 
         <div class="form-grid-2">
           <div class="form-group">
             <label>STOCK QUANTITY *</label>
-            <input id="pFormStock" type="number" required value="${prod.stock}">
+            <input id="pFormStock" type="number" required value="${prod.stock ?? 0}">
           </div>
           <div class="form-group">
-            <label>SKU IDENTIFIER</label>
-            <input id="pFormSku" value="${prod.sku}">
+            <label>SKU IDENTIFIER *</label>
+            <input id="pFormSku" required value="${prod.sku || ''}">
           </div>
         </div>
 
         <div class="form-grid-2">
           <div class="form-group">
-            <label>SIZES / DIMENSIONS (COMMA-SEPARATED)</label>
-            <input id="pFormSizes" placeholder="e.g. S, M, L, XL or 123cm" value="${(prod.sizes || []).join(', ')}">
+            <label>SIZES (COMMA-SEPARATED)</label>
+            <input id="pFormSizes" placeholder="e.g. S, M, L, XL" value="${(prod.sizes || []).join(', ')}">
           </div>
           <div class="form-group">
             <label>COLORS (COMMA-SEPARATED)</label>
@@ -3489,18 +4699,17 @@
 
         <div class="form-group" style="background:rgba(255,255,255,0.03); border:1px solid #2b2b2b; border-radius:6px; padding:12px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <label style="margin:0;">VARIANT INVENTORY (SIZE + COLOR + QUANTITY)</label>
+            <label style="margin:0;">VARIANT INVENTORY (SIZE + COLOR + SKU + QTY)</label>
             <button type="button" id="addVariantRowBtn" class="btn btn-secondary" style="padding:6px 12px; font-size:10px;">+ ADD VARIANT</button>
           </div>
           <div id="pFormVariantsList" style="display:flex; flex-direction:column; gap:8px;"></div>
-          <small style="color:#888; font-size:11px; margin-top:6px; display:block;">Example: Row 1 → Size: S, Color: Black, Qty: 15 | Row 2 → Size: M, Color: White, Qty: 13</small>
         </div>
 
         <div class="form-group">
-          <label>PRODUCT IMAGE (URL OR UPLOAD FROM COMPUTER) *</label>
+          <label>PRODUCT IMAGE (URL OR UPLOAD) *</label>
           <div style="display:flex; gap:10px; align-items:center;">
-            <img id="pFormImgPreview" src="${prod.image}" alt="Preview" style="width:54px; height:54px; object-fit:cover; border-radius:6px; border:1px solid #333; flex-shrink:0; background:#111;">
-            <input id="pFormImg" required placeholder="Paste image URL or upload from computer..." value="${prod.image}" style="flex:1;">
+            <img id="pFormImgPreview" src="${prod.image || ''}" alt="Preview" style="width:54px; height:54px; object-fit:cover; border-radius:6px; border:1px solid #333; flex-shrink:0; background:#111;">
+            <input id="pFormImg" placeholder="https://..." value="${prod.image || ''}" style="flex:1;">
             <label for="pFormImgFile" class="btn btn-secondary" style="padding:10px 14px; font-size:10px; white-space:nowrap; cursor:pointer; margin:0;">UPLOAD IMAGE</label>
             <input type="file" id="pFormImgFile" accept="image/*" style="display:none;">
           </div>
@@ -3515,20 +4724,21 @@
           <div class="form-group">
             <label>STATUS</label>
             <select id="pFormStatus">
-              <option value="Active" ${prod.status === 'Active' ? 'selected' : ''}>Active (Visible on public store)</option>
-              <option value="Draft" ${prod.status === 'Draft' ? 'selected' : ''}>Draft (Hidden)</option>
+              <option value="Active" ${prod.status === 'Active' ? 'selected' : ''}>Active</option>
+              <option value="Draft" ${prod.status === 'Draft' ? 'selected' : ''}>Draft</option>
+              <option value="Archived" ${prod.status === 'Archived' ? 'selected' : ''}>Archived</option>
             </select>
           </div>
           <div class="form-group">
             <label>FEATURE ON HOMEPAGE?</label>
             <label style="display:flex; align-items:center; gap:8px; margin-top:8px; cursor:pointer;">
-              <input type="checkbox" id="pFormFeatured" ${prod.isFeatured ? 'checked' : ''}> Feature in Rider Essentials
+              <input type="checkbox" id="pFormFeatured" ${prod.isFeatured ? 'checked' : ''}> Feature Product
             </label>
           </div>
         </div>
 
         <div style="display:flex; gap:10px; margin-top:15px;">
-          <button class="btn btn-red" type="submit">${isEdit ? 'SAVE PRODUCT CHANGES' : 'CREATE PRODUCT'} ↗</button>
+          <button class="btn btn-red" type="submit" id="pFormSubmitBtn">${isEdit ? 'SAVE PRODUCT CHANGES' : 'CREATE PRODUCT'} ↗</button>
           <button class="btn btn-secondary" type="button" data-close>CANCEL</button>
         </div>
       </form>
@@ -3541,13 +4751,14 @@
       const total = rows.reduce((sum, r) => sum + Math.max(0, Number($('.v-stock', r).value || 0)), 0);
       $('#pFormStock').value = total;
     };
-    const addVariantRow = (v = { size: '', color: '', stock: 0 }) => {
+    const addVariantRow = (v = { size: '', color: '', sku: '', stock: 0 }) => {
       const row = document.createElement('div');
       row.className = 'variant-row';
-      row.style.cssText = 'display:grid; grid-template-columns:1fr 1fr 90px 36px; gap:8px; align-items:center;';
+      row.style.cssText = 'display:grid; grid-template-columns:1fr 1fr 1fr 80px 36px; gap:8px; align-items:center;';
       row.innerHTML = `
-        <input type="text" class="v-size" placeholder="Size (e.g. S, XL, 123cm)" value="${v.size || ''}">
-        <input type="text" class="v-color" placeholder="Color (e.g. Black)" value="${v.color || ''}">
+        <input type="text" class="v-size" placeholder="Size" value="${v.size || ''}">
+        <input type="text" class="v-color" placeholder="Color" value="${v.color || ''}">
+        <input type="text" class="v-sku" placeholder="Variant SKU" value="${v.sku || ''}">
         <input type="number" class="v-stock" min="0" placeholder="Qty" value="${Number(v.stock ?? 0)}">
         <button type="button" class="btn btn-secondary v-remove" style="padding:8px 0; font-size:12px;" title="Remove variant">✕</button>
       `;
@@ -3561,97 +4772,164 @@
     if (Array.isArray(prod.variants) && prod.variants.length) {
       prod.variants.forEach(addVariantRow);
     }
-    $('#addVariantRowBtn').addEventListener('click', () => addVariantRow({ size: '', color: '', stock: 0 }));
-    bindImageUploadControl('#pFormImg', '#pFormImgFile', '#pFormImgPreview', 900);
+    $('#addVariantRowBtn').addEventListener('click', () => {
+      const base = ($('#pFormSku').value || 'PRD').trim().toUpperCase();
+      const existing = $$('.variant-row .v-sku', variantsListEl).map(el => el.value.trim().toUpperCase());
+      let idx = existing.length + 1;
+      while (existing.includes(`${base}-V${idx}`)) idx++;
+      addVariantRow({ size: '', color: '', sku: `${base}-V${idx}`, stock: 0 });
+    });
+    bindImageUploadControl('#pFormImg', '#pFormImgFile', '#pFormImgPreview');
 
-    $('#adminProductForm').onsubmit = e => {
+    $('#adminProductForm').onsubmit = async e => {
       e.preventDefault();
+      const errBox = $('#pFormError');
+      const submitBtn = $('#pFormSubmitBtn');
+      errBox.style.display = 'none';
+      submitBtn.disabled = true;
+      submitBtn.textContent = isEdit ? 'SAVING...' : 'CREATING...';
+
       const variantRows = $$('.variant-row', variantsListEl)
         .map(r => ({
           size: $('.v-size', r).value.trim(),
           color: $('.v-color', r).value.trim(),
+          sku: $('.v-sku', r).value.trim(),
           stock: Math.max(0, Number($('.v-stock', r).value || 0))
         }))
-        .filter(v => v.size || v.color);
+        .filter(v => v.size || v.color || v.sku);
 
       const parsedSizes = $('#pFormSizes').value.split(',').map(s => s.trim()).filter(Boolean);
       const parsedColors = $('#pFormColors').value.split(',').map(c => c.trim()).filter(Boolean);
-      const mergedSizes = variantRows.length
-        ? [...new Set([...variantRows.map(v => v.size).filter(Boolean), ...parsedSizes])]
-        : parsedSizes;
-      const mergedColors = variantRows.length
-        ? [...new Set([...variantRows.map(v => v.color).filter(Boolean), ...parsedColors])]
-        : parsedColors;
-      const totalStock = variantRows.length
-        ? variantRows.reduce((sum, v) => sum + v.stock, 0)
-        : Number($('#pFormStock').value);
+      const nameVal = $('#pFormName').value.trim();
+      const slugVal = prod.slug || nameVal.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-');
 
-      const updated = {
-        id: isEdit ? prod.id : undefined,
-        name: $('#pFormName').value,
-        category: $('#pFormCat').value,
+      const payload = {
+        store: STORE_SLUG,
+        categoryId: $('#pFormCat').value,
+        name: nameVal,
+        slug: slugVal,
+        sku: $('#pFormSku').value.trim(),
         price: Number($('#pFormPrice').value),
-        old: Number($('#pFormOld').value) || Number($('#pFormPrice').value) * 1.25,
-        discount: Math.round((1 - Number($('#pFormPrice').value) / (Number($('#pFormOld').value) || Number($('#pFormPrice').value))) * 100),
-        stock: totalStock,
-        sku: $('#pFormSku').value,
-        image: $('#pFormImg').value,
-        description: $('#pFormDesc').value,
+        oldPrice: $('#pFormOld').value ? Number($('#pFormOld').value) : undefined,
         status: $('#pFormStatus').value,
         isFeatured: $('#pFormFeatured').checked,
-        variants: variantRows,
-        sizes: mergedSizes.length ? mergedSizes : ['Standard'],
-        colors: mergedColors.length ? mergedColors : ['Default'],
-        rating: prod.rating || 4.8,
-        ratingCount: prod.ratingCount || 10
+        image: $('#pFormImg').value.trim() || undefined,
+        description: $('#pFormDesc').value.trim() || undefined,
+        sizes: variantRows.length ? [...new Set([...variantRows.map(v => v.size).filter(Boolean), ...parsedSizes])] : parsedSizes,
+        colors: variantRows.length ? [...new Set([...variantRows.map(v => v.color).filter(Boolean), ...parsedColors])] : parsedColors,
+        ...(variantRows.length ? { variants: variantRows } : { stock: Math.max(0, Number($('#pFormStock').value) || 0) })
       };
 
-      DB.saveProduct(updated);
-      closeAllModalsAndDrawers();
-      toast(isEdit ? 'Product updated.' : 'Product created.');
-      renderAdminProducts($('#adminContent'));
+      try {
+        if (isEdit) {
+          await adminApiFetch(`/api/admin/products/${encodeURIComponent(prod.id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify(payload)
+          });
+        } else {
+          await adminApiFetch('/api/admin/products', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+        }
+        closeAllModalsAndDrawers();
+        toast(isEdit ? 'Product updated.' : 'Product created.');
+        renderAdminProducts($('#adminContent'));
+      } catch (err) {
+        if (err.status === 401 || err.status === 403) {
+          closeAllModalsAndDrawers();
+          clearAdminSession();
+          renderAdminLoginGate($('#adminContent'), 'products');
+          return;
+        }
+        errBox.textContent = err.message || 'Failed to save product.';
+        errBox.style.display = 'block';
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = isEdit ? 'SAVE PRODUCT CHANGES ↗' : 'CREATE PRODUCT ↗';
+      }
     };
 
     openModal('#modalProductForm');
   }
 
-  // Category Add / Edit Modal
-  function openCategoryFormModal(catId = null) {
+  // Category Add / Edit Modal (Real API)
+  async function openCategoryFormModal(catId = null) {
     const isEdit = !!catId;
-    const cat = isEdit ? DB.getCategories().find(c => c.id === catId) : {
-      name: '',
-      icon: '🛡',
-      image: 'https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=600&q=80',
-      description: '',
-      subcategories: ['Standard']
-    };
+    let cat = isEdit
+      ? DB.getCategories().find(c => c.id === catId)
+      : {
+          name: '',
+          slug: '',
+          icon: '◒',
+          image: '',
+          description: '',
+          subcategories: [],
+          status: 'Active',
+          sortOrder: 1
+        };
+
+    if (isEdit) {
+      try {
+        cat = await adminApiFetch(`/api/admin/categories/${encodeURIComponent(catId)}`);
+      } catch (err) {
+        if (!cat) {
+          toast(err.message || 'Failed to load category.');
+          return;
+        }
+      }
+    }
 
     $('#categoryFormModalContent').innerHTML = `
       <h2 style="font:800 28px var(--display); margin:0 0 16px;">${isEdit ? 'EDIT' : 'ADD'} <em>CATEGORY</em></h2>
+      <div id="catFormError" style="display:none; background:rgba(237,31,36,0.12); border:1px solid #ED1F24; color:#ff8b8e; padding:10px 12px; border-radius:6px; font-size:12px; margin-bottom:12px;"></div>
       <form id="adminCatForm" style="display:flex; flex-direction:column; gap:14px;">
         <div class="form-group">
           <label>CATEGORY NAME *</label>
-          <input id="catName" required value="${cat.name}" placeholder="e.g. Armor & Protectors">
+          <input id="catName" required value="${cat.name || ''}" placeholder="e.g. Helmets">
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+          <div class="form-group">
+            <label>SLUG *</label>
+            <input id="catSlug" required value="${cat.slug || ''}" placeholder="e.g. helmets">
+          </div>
+          <div class="form-group">
+            <label>ICON SYMBOL</label>
+            <input id="catIcon" value="${cat.icon || ''}" placeholder="e.g. ◒">
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+          <div class="form-group">
+            <label>STATUS</label>
+            <select id="catStatus">
+              <option value="Active" ${cat.status !== 'Inactive' ? 'selected' : ''}>Active</option>
+              <option value="Inactive" ${cat.status === 'Inactive' ? 'selected' : ''}>Inactive</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>SORT ORDER</label>
+            <input id="catSortOrder" type="number" min="0" value="${cat.sortOrder ?? 1}">
+          </div>
         </div>
         <div class="form-group">
-          <label>ICON SYMBOL</label>
-          <input id="catIcon" value="${cat.icon}" placeholder="e.g. 🛡 or ◒">
-        </div>
-        <div class="form-group">
-          <label>BANNER IMAGE (URL OR UPLOAD FROM COMPUTER)</label>
+          <label>IMAGE URL</label>
           <div style="display:flex; gap:10px; align-items:center;">
-            <img id="catImgPreview" src="${cat.image}" alt="Preview" style="width:48px; height:48px; object-fit:cover; border-radius:6px; border:1px solid #333; flex-shrink:0; background:#111;">
-            <input id="catImg" placeholder="Paste image URL or upload from computer..." value="${cat.image}" style="flex:1;">
+            <img id="catImgPreview" src="${cat.image || ''}" alt="Preview" style="width:48px; height:48px; object-fit:cover; border-radius:6px; border:1px solid #333; flex-shrink:0; background:#111;">
+            <input id="catImg" placeholder="https://cdn.example.com/helmets.jpg" value="${cat.image || ''}" style="flex:1;">
             <label for="catImgFile" class="btn btn-secondary" style="padding:10px 14px; font-size:10px; white-space:nowrap; cursor:pointer; margin:0;">UPLOAD IMAGE</label>
             <input type="file" id="catImgFile" accept="image/*" style="display:none;">
           </div>
         </div>
         <div class="form-group">
+          <label>SUBCATEGORIES (COMMA SEPARATED)</label>
+          <input id="catSubcategories" value="${(cat.subcategories || []).join(', ')}" placeholder="Full Face, Modular">
+        </div>
+        <div class="form-group">
           <label>DESCRIPTION</label>
-          <textarea id="catDesc" rows="2" placeholder="Brief overview of gear in this category...">${cat.description || ''}</textarea>
+          <textarea id="catDesc" rows="2" placeholder="Full face and modular riding helmets">${cat.description || ''}</textarea>
         </div>
         <div style="display:flex; gap:10px; margin-top:10px;">
-          <button class="btn btn-red" type="submit">${isEdit ? 'SAVE CHANGES' : 'CREATE CATEGORY'} ↗</button>
+          <button class="btn btn-red" type="submit" id="catSubmitBtn">${isEdit ? 'SAVE CHANGES' : 'CREATE CATEGORY'} ↗</button>
           <button class="btn btn-secondary" type="button" data-close>CANCEL</button>
         </div>
       </form>
@@ -3659,22 +4937,69 @@
 
     bindImageUploadControl('#catImg', '#catImgFile', '#catImgPreview', 700);
 
-    $('#adminCatForm').onsubmit = e => {
+    if (!isEdit) {
+      let slugManual = false;
+      $('#catSlug').addEventListener('input', () => { slugManual = true; });
+      $('#catName').addEventListener('input', () => {
+        if (!slugManual) {
+          $('#catSlug').value = $('#catName').value
+            .toLowerCase()
+            .trim()
+            .replace(/[^a-z0-9\s-]/g, '')
+            .replace(/\s+/g, '-')
+            .replace(/-+/g, '-');
+        }
+      });
+    }
+
+    $('#adminCatForm').onsubmit = async e => {
       e.preventDefault();
-      const updated = {
-        id: isEdit ? cat.id : $('#catName').value.replace(/\s+/g, ''),
-        name: $('#catName').value,
-        icon: $('#catIcon').value,
-        image: $('#catImg').value,
-        description: $('#catDesc').value,
-        slug: $('#catName').value.toLowerCase().replace(/\s+/g, '-'),
-        subcategories: cat.subcategories || ['General Spec'],
-        status: 'Active'
+      const errBox = $('#catFormError');
+      const submitBtn = $('#catSubmitBtn');
+      errBox.style.display = 'none';
+      submitBtn.disabled = true;
+      submitBtn.textContent = isEdit ? 'SAVING...' : 'CREATING...';
+
+      const payload = {
+        store: STORE_SLUG,
+        name: $('#catName').value.trim(),
+        slug: $('#catSlug').value.trim().toLowerCase(),
+        icon: $('#catIcon').value.trim(),
+        image: $('#catImg').value.trim(),
+        description: $('#catDesc').value.trim(),
+        subcategories: $('#catSubcategories').value.split(',').map(s => s.trim()).filter(Boolean),
+        status: $('#catStatus').value,
+        sortOrder: Math.max(0, Number($('#catSortOrder').value) || 0)
       };
-      DB.saveCategory(updated);
-      closeAllModalsAndDrawers();
-      toast(isEdit ? 'Category updated.' : 'Category added.');
-      renderAdminCategories($('#adminContent'));
+
+      try {
+        if (isEdit) {
+          await adminApiFetch(`/api/admin/categories/${encodeURIComponent(cat.id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify(payload)
+          });
+        } else {
+          await adminApiFetch('/api/admin/categories', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+        }
+        closeAllModalsAndDrawers();
+        toast(isEdit ? 'Category updated.' : 'Category added.');
+        renderAdminCategories($('#adminContent'));
+      } catch (err) {
+        if (err.status === 401 || err.status === 403) {
+          closeAllModalsAndDrawers();
+          clearAdminSession();
+          renderAdminLoginGate($('#adminContent'), 'categories');
+          return;
+        }
+        errBox.textContent = err.message || 'Failed to save category.';
+        errBox.style.display = 'block';
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = isEdit ? 'SAVE CHANGES ↗' : 'CREATE CATEGORY ↗';
+      }
     };
 
     openModal('#modalCategoryForm');
@@ -3723,22 +5048,28 @@
       </form>
     `;
 
-    $('#adminCouponForm').onsubmit = e => {
+    $('#adminCouponForm').onsubmit = async e => {
       e.preventDefault();
       const cp = {
-        code: $('#cpCode').value.toUpperCase(),
-        type: $('#cpType').value,
+        code: $('#cpCode').value.trim().toUpperCase(),
+        store: STORE_SLUG,
+        type: $('#cpType').value === 'percentage' ? 'PERCENTAGE' : 'FIXED',
         value: Number($('#cpVal').value),
-        minOrder: Number($('#cpMin').value),
-        maxDiscount: Number($('#cpMax').value),
-        expiryDate: $('#cpExp').value,
-        usageLimit: 250,
-        isActive: true
+        minOrder: Number($('#cpMin').value) || 0,
+        maxDiscount: Number($('#cpMax').value) || undefined,
+        expiryDate: $('#cpExp').value ? new Date($('#cpExp').value + 'T23:59:59.000Z').toISOString() : undefined
       };
-      DB.saveCoupon(cp);
-      closeAllModalsAndDrawers();
-      toast(`Coupon ${cp.code} created.`);
-      renderAdminCoupons($('#adminContent'));
+      try {
+        await adminApiFetch('/api/admin/coupons', {
+          method: 'POST',
+          body: JSON.stringify(cp)
+        });
+        closeAllModalsAndDrawers();
+        toast(`Coupon ${cp.code} created.`);
+        renderAdminCoupons($('#adminContent'));
+      } catch (err) {
+        toast(err.message || 'Failed to create coupon.');
+      }
     };
 
     openModal('#modalCouponForm');
@@ -3747,45 +5078,46 @@
   // Banner Add / Edit Modal
   function openBannerFormModal(bId = null) {
     const isEdit = !!bId;
-    const b = isEdit ? DB.getBanners().find(x => x.id === bId) : {
+    const b = isEdit ? DB.getBanners().find(x => String(x.id) === String(bId)) : {
       title: '',
       subtitle: '',
       desktopImage: 'https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=2000&q=90',
       mobileImage: 'https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=800&q=90',
       ctaText: 'EXPLORE NOW ↗',
       ctaUrl: '#/shop',
-      order: 3,
+      sortOrder: 1,
       isActive: true
     };
+    if (!b) return;
 
     $('#bannerFormModalContent').innerHTML = `
       <h2 style="font:800 28px var(--display); margin:0 0 16px;">${isEdit ? 'EDIT' : 'NEW PROMO'} <em>BANNER</em></h2>
       <form id="adminBannerForm" style="display:flex; flex-direction:column; gap:14px;">
         <div class="form-group">
           <label>BANNER HEADLINE *</label>
-          <input id="bnTitle" required value="${b.title}" placeholder="e.g. MONSOON EXPEDITION GEAR">
+          <input id="bnTitle" required value="${b.title || ''}" placeholder="e.g. MONSOON EXPEDITION GEAR">
         </div>
         <div class="form-group">
           <label>SUBTITLE</label>
-          <input id="bnSub" value="${b.subtitle}" placeholder="e.g. 100% Waterproof touring jackets & boots">
+          <input id="bnSub" value="${b.subtitle || ''}" placeholder="e.g. 100% Waterproof touring jackets & boots">
         </div>
         <div class="form-group">
           <label>DESKTOP IMAGE (URL OR UPLOAD FROM COMPUTER) *</label>
           <div style="display:flex; gap:10px; align-items:center;">
-            <img id="bnImgPreview" src="${b.desktopImage}" alt="Preview" style="width:64px; height:44px; object-fit:cover; border-radius:6px; border:1px solid #333; flex-shrink:0; background:#111;">
-            <input id="bnImg" required placeholder="Paste image URL or upload from computer..." value="${b.desktopImage}" style="flex:1;">
+            <img id="bnImgPreview" src="${b.desktopImage || ''}" alt="Preview" style="width:64px; height:44px; object-fit:cover; border-radius:6px; border:1px solid #333; flex-shrink:0; background:#111;">
+            <input id="bnImg" required placeholder="Paste image URL or upload from computer..." value="${b.desktopImage || ''}" style="flex:1;">
             <label for="bnImgFile" class="btn btn-secondary" style="padding:10px 14px; font-size:10px; white-space:nowrap; cursor:pointer; margin:0;">UPLOAD IMAGE</label>
             <input type="file" id="bnImgFile" accept="image/*" style="display:none;">
           </div>
         </div>
         <div class="form-grid-2">
           <div class="form-group">
-            <label>BUTTON TEXT</label>
-            <input id="bnCta" value="${b.ctaText}">
+            <label>SORT ORDER</label>
+            <input id="bnOrder" type="number" value="${b.sortOrder ?? b.order ?? 1}">
           </div>
           <div class="form-group">
             <label>DESTINATION URL</label>
-            <input id="bnUrl" value="${b.ctaUrl}">
+            <input id="bnUrl" value="${b.linkUrl || b.ctaUrl || '#/shop'}">
           </div>
         </div>
         <div style="display:flex; gap:10px; margin-top:10px;">
@@ -3797,47 +5129,75 @@
 
     bindImageUploadControl('#bnImg', '#bnImgFile', '#bnImgPreview', 1400);
 
-    $('#adminBannerForm').onsubmit = e => {
+    $('#adminBannerForm').onsubmit = async e => {
       e.preventDefault();
-      const updated = {
-        id: isEdit ? b.id : Date.now(),
-        title: $('#bnTitle').value,
-        subtitle: $('#bnSub').value,
-        desktopImage: $('#bnImg').value,
-        mobileImage: $('#bnImg').value,
-        ctaText: $('#bnCta').value,
-        ctaUrl: $('#bnUrl').value,
-        order: b.order || 1,
+      const payload = {
+        store: STORE_SLUG,
+        title: $('#bnTitle').value.trim(),
+        subtitle: $('#bnSub').value.trim(),
+        desktopImage: $('#bnImg').value.trim(),
+        mobileImage: $('#bnImg').value.trim(),
+        linkUrl: $('#bnUrl').value.trim() || undefined,
+        sortOrder: Number($('#bnOrder').value) || 1,
         isActive: true
       };
 
-      if (isEdit) {
-        const idx = DB.data.banners.findIndex(x => x.id === b.id);
-        if (idx !== -1) DB.data.banners[idx] = updated;
-      } else {
-        DB.data.banners.push(updated);
+      try {
+        if (isEdit) {
+          await adminApiFetch(`/api/admin/banners/${encodeURIComponent(b.id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify(payload)
+          });
+        } else {
+          await adminApiFetch('/api/admin/banners', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+        }
+        closeAllModalsAndDrawers();
+        toast(isEdit ? 'Banner updated.' : 'Banner added.');
+        renderAdminBanners($('#adminContent'));
+      } catch (err) {
+        toast(err.message || 'Failed to save banner.');
       }
-
-      DB.save();
-      closeAllModalsAndDrawers();
-      toast(isEdit ? 'Banner updated.' : 'Banner added to rotation.');
-      renderAdminBanners($('#adminContent'));
     };
 
     openModal('#modalBannerForm');
   }
 
   // Admin Order Inspection & Status Updater Modal
-  function openAdminOrderModal(orderId) {
-    const order = DB.getOrder(orderId);
-    if (!order) return;
+  async function openAdminOrderModal(orderId) {
+    let order = null;
+    try {
+      order = await adminApiFetch(`/api/admin/orders/${encodeURIComponent(orderId)}`);
+    } catch {
+      order = DB.getOrder(orderId);
+    }
+    if (!order) {
+      toast('Order details could not be loaded.');
+      return;
+    }
+
+    const orderNum = order.orderNumber || order.id;
+    const status = (order.orderStatus || 'CONFIRMED').toUpperCase();
+    const payStatus = (order.paymentStatus || 'PENDING').toUpperCase();
+    const addr = order.shippingAddress;
+    const addrText = typeof addr === 'string'
+      ? addr
+      : (addr ? [addr.line1, addr.line2, addr.city, addr.state, addr.postalCode].filter(Boolean).join(', ') : (order.customer?.address || '—'));
+    const custName = order.customer?.name || addr?.name || 'Customer';
+    const custEmail = order.customer?.email || '—';
+    const custPhone = order.customer?.phone || addr?.phone || '—';
+    const courier = order.courier || order.tracking?.courier || '';
+    const awb = order.awb || order.tracking?.awb || '';
+    const currentStage = Number(order.currentStage || 1);
 
     $('#orderDetailsModalContent').innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:start; border-bottom:1px solid #282828; padding-bottom:16px; margin-bottom:20px;">
         <div>
-          <span class="status-pill status-${order.orderStatus.toLowerCase()}">${order.orderStatus.toUpperCase()}</span>
-          <h2 style="font:800 32px var(--display); margin:6px 0 0;">ORDER #${order.id}</h2>
-          <small style="color:#888;">Placed on ${order.orderDate}</small>
+          <span class="status-pill status-${status.toLowerCase()}">${status}</span>
+          <h2 style="font:800 32px var(--display); margin:6px 0 0;">ORDER #${orderNum}</h2>
+          <small style="color:#888;">Placed on ${order.createdAt ? new Date(order.createdAt).toLocaleString('en-IN') : (order.orderDate || '—')}</small>
         </div>
         <button class="btn btn-secondary" data-print-invoice="${order.id}">PRINT TAX INVOICE 🖨</button>
       </div>
@@ -3845,18 +5205,18 @@
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; font-size:12px; margin-bottom:25px;">
         <div style="background:#191919; border:1px solid #333; padding:18px;">
           <h4 style="font:800 16px var(--display); margin:0 0 10px;">CUSTOMER & SHIPPING</h4>
-          <b>${order.customer.name}</b><br>
-          <span>Email: ${order.customer.email}</span><br>
-          <span>Phone: ${order.customer.phone}</span><br>
-          <p style="color:#aaa; margin:8px 0 0;">${order.customer.address}</p>
+          <b>${custName}</b><br>
+          <span>Email: ${custEmail}</span><br>
+          <span>Phone: ${custPhone}</span><br>
+          <p style="color:#aaa; margin:8px 0 0;">${addrText}</p>
         </div>
 
         <div style="background:#191919; border:1px solid #333; padding:18px;">
           <h4 style="font:800 16px var(--display); margin:0 0 10px;">PAYMENT & LOGISTICS</h4>
-          <span>Payment Mode: <strong>${order.paymentMethod}</strong></span><br>
-          <span>Payment Status: <strong class="status-pill status-${order.paymentStatus.includes('Paid') ? 'paid' : 'pending'}">${order.paymentStatus}</strong></span><br>
-          <span>Carrier: <strong>${order.tracking ? order.tracking.courier : 'BlueDart'}</strong></span><br>
-          <span>AWB: <strong>${order.tracking ? order.tracking.awb : '-'}</strong></span>
+          <span>Payment Mode: <strong>${order.paymentMethod || '—'}</strong></span><br>
+          <span>Payment Status: <strong class="status-pill status-${payStatus === 'PAID' ? 'paid' : 'pending'}">${payStatus}</strong></span><br>
+          <span>Carrier: <strong>${courier || 'Not assigned'}</strong></span><br>
+          <span>AWB: <strong>${awb || '—'}</strong></span>
         </div>
       </div>
 
@@ -3869,58 +5229,102 @@
           <tbody>
             ${(order.items || []).map(i => `
               <tr>
-                <td><b>${i.name}</b></td>
-                <td>${i.size}</td>
-                <td>${money(i.price)}</td>
+                <td><b>${i.name || i.product?.name || i.productId}</b></td>
+                <td>${i.size || '—'}</td>
+                <td>${money(i.price || i.unitPrice || 0)}</td>
                 <td>${i.qty}</td>
-                <td><b>${money(i.price * i.qty)}</b></td>
+                <td><b>${money((i.price || i.unitPrice || 0) * i.qty)}</b></td>
               </tr>
             `).join('')}
           </tbody>
         </table>
       </div>
 
-      <div style="background:#141414; border:1px solid var(--line); padding:20px; display:flex; justify-content:space-between; align-items:center;">
+      <div style="background:#141414; border:1px solid var(--line); padding:20px; display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; align-items:end;">
         <div>
-          <label style="font-size:11px; font-weight:800; display:block; margin-bottom:6px;">UPDATE FULFILLMENT STATUS</label>
-          <select id="updateStatusSelect" style="background:#222; border:1px solid #444; color:#fff; padding:8px 14px; font-weight:700;">
-            <option value="Pending" ${order.orderStatus === 'Pending' ? 'selected' : ''}>Pending Verification</option>
-            <option value="Confirmed" ${order.orderStatus === 'Confirmed' ? 'selected' : ''}>Confirmed & Packing</option>
-            <option value="Processing" ${order.orderStatus === 'Processing' ? 'selected' : ''}>Processing</option>
-            <option value="Shipped" ${order.orderStatus === 'Shipped' ? 'selected' : ''}>Shipped / In Transit</option>
-            <option value="Delivered" ${order.orderStatus === 'Delivered' ? 'selected' : ''}>Delivered</option>
-            <option value="Cancelled" ${order.orderStatus === 'Cancelled' ? 'selected' : ''}>Cancelled</option>
+          <label style="font-size:11px; font-weight:800; display:block; margin-bottom:6px;">ORDER STATUS</label>
+          <select id="updateStatusSelect" style="width:100%; background:#222; border:1px solid #444; color:#fff; padding:8px 12px; font-weight:700;">
+            <option value="PENDING" ${status === 'PENDING' ? 'selected' : ''}>PENDING</option>
+            <option value="CONFIRMED" ${status === 'CONFIRMED' ? 'selected' : ''}>CONFIRMED</option>
+            <option value="PROCESSING" ${status === 'PROCESSING' ? 'selected' : ''}>PROCESSING</option>
+            <option value="SHIPPED" ${status === 'SHIPPED' ? 'selected' : ''}>SHIPPED</option>
+            <option value="DELIVERED" ${status === 'DELIVERED' ? 'selected' : ''}>DELIVERED</option>
+            <option value="CANCELLED" ${status === 'CANCELLED' ? 'selected' : ''}>CANCELLED</option>
           </select>
+        </div>
+        <div>
+          <label style="font-size:11px; font-weight:800; display:block; margin-bottom:6px;">PAYMENT STATUS</label>
+          <select id="updatePayStatusSelect" style="width:100%; background:#222; border:1px solid #444; color:#fff; padding:8px 12px; font-weight:700;">
+            <option value="PENDING" ${payStatus === 'PENDING' ? 'selected' : ''}>PENDING</option>
+            <option value="PAID" ${payStatus === 'PAID' ? 'selected' : ''}>PAID</option>
+            <option value="FAILED" ${payStatus === 'FAILED' ? 'selected' : ''}>FAILED</option>
+            <option value="REFUNDED" ${payStatus === 'REFUNDED' ? 'selected' : ''}>REFUNDED</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:11px; font-weight:800; display:block; margin-bottom:6px;">COURIER</label>
+          <input id="updateOrderCourier" value="${courier}" placeholder="BlueDart Express" style="width:100%; background:#222; border:1px solid #444; color:#fff; padding:8px 12px;">
+        </div>
+        <div>
+          <label style="font-size:11px; font-weight:800; display:block; margin-bottom:6px;">AWB NUMBER</label>
+          <input id="updateOrderAwb" value="${awb}" placeholder="BLU-88421094" style="width:100%; background:#222; border:1px solid #444; color:#fff; padding:8px 12px;">
+        </div>
+        <div>
+          <label style="font-size:11px; font-weight:800; display:block; margin-bottom:6px;">STAGE (1-4)</label>
+          <input id="updateOrderStage" type="number" min="1" max="4" value="${currentStage}" style="width:100%; background:#222; border:1px solid #444; color:#fff; padding:8px 12px;">
         </div>
         <button class="btn btn-red" id="saveOrderStatusBtn">SAVE STATUS ↗</button>
       </div>
     `;
 
-    $('#saveOrderStatusBtn').onclick = () => {
-      const newStatus = $('#updateStatusSelect').value;
-      DB.updateOrderStatus(order.id, newStatus);
-      closeAllModalsAndDrawers();
-      toast(`Order #${order.id} status updated to ${newStatus}.`);
-      if (State.activeAdminPage === 'orders') renderAdminOrders($('#adminContent'));
+    $('#saveOrderStatusBtn').onclick = async () => {
+      const payload = {
+        orderStatus: $('#updateStatusSelect').value,
+        paymentStatus: $('#updatePayStatusSelect').value,
+        courier: $('#updateOrderCourier').value.trim() || undefined,
+        awb: $('#updateOrderAwb').value.trim() || undefined,
+        currentStage: Number($('#updateOrderStage').value) || undefined
+      };
+      try {
+        await adminApiFetch(`/api/admin/orders/${encodeURIComponent(order.id)}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload)
+        });
+        closeAllModalsAndDrawers();
+        toast(`Order #${orderNum} updated to ${payload.orderStatus}.`);
+        if (State.activeAdminPage === 'orders') renderAdminOrders($('#adminContent'));
+      } catch (err) {
+        toast(err.message || 'Failed to update order status.');
+      }
     };
 
     openModal('#modalOrderDetails');
   }
 
   // Customer Details Modal
-  function openCustomerDetailsModal(customerId) {
-    const c = DB.getCustomers().find(cust => cust.id === customerId);
+  async function openCustomerDetailsModal(customerId) {
+    let c = null;
+    try {
+      c = await adminApiFetch(`/api/admin/customers/${encodeURIComponent(customerId)}`);
+    } catch {
+      c = DB.getCustomers().find(cust => String(cust.id) === String(customerId));
+    }
     if (!c) return;
+
+    const ordersCount = c.ordersCount ?? c._count?.orders ?? (Array.isArray(c.orders) ? c.orders.length : 0);
+    const totalSpent = c.totalSpent ?? 0;
+    const avgBasket = ordersCount > 0 ? Math.round(totalSpent / ordersCount) : 0;
+    const orders = Array.isArray(c.orders) ? c.orders : DB.getOrders().filter(o => o.customer?.name === c.name || o.customer?.id === c.id);
 
     $('#customerDetailsModalContent').innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:start; border-bottom:1px solid #282828; padding-bottom:16px; margin-bottom:20px;">
         <div>
-          <span class="status-pill status-active">${c.tag}</span>
-          <h2 style="font:800 32px var(--display); margin:6px 0 0;">${c.name.toUpperCase()}</h2>
-          <small style="color:#888;">${c.city}, ${c.state} • ${c.phone}</small>
+          <span class="status-pill status-active">${c.tag || c.status || 'ACTIVE'}</span>
+          <h2 style="font:800 32px var(--display); margin:6px 0 0;">${(c.name || 'Rider').toUpperCase()}</h2>
+          <small style="color:#888;">${c.email || ''} • ${c.phone || ''}</small>
         </div>
         <div style="text-align:right;">
-          <b style="font-size:24px; color:#fff; display:block;">${money(c.totalSpent)}</b>
+          <b style="font-size:24px; color:#fff; display:block;">${money(totalSpent)}</b>
           <small style="color:#888;">Lifetime Spend</small>
         </div>
       </div>
@@ -3928,17 +5332,36 @@
       <div class="stat-cards-grid" style="grid-template-columns:repeat(3, 1fr); margin-bottom:20px;">
         <div class="stat-card">
           <span class="stat-label">TOTAL ORDERS</span>
-          <span class="stat-value">${c.ordersCount}</span>
+          <span class="stat-value">${ordersCount}</span>
         </div>
         <div class="stat-card">
           <span class="stat-label">AVERAGE BASKET</span>
-          <span class="stat-value">${money(Math.round(c.totalSpent / c.ordersCount))}</span>
+          <span class="stat-value">${money(avgBasket)}</span>
         </div>
         <div class="stat-card">
-          <span class="stat-label">REPEAT RIDER</span>
-          <span class="stat-value" style="color:#22c55e;">${c.isRepeat ? 'YES' : 'FIRST ORDER'}</span>
+          <span class="stat-label">STATUS</span>
+          <span class="stat-value" style="color:#22c55e;">${c.status || 'ACTIVE'}</span>
         </div>
       </div>
+
+      <form id="custAdminUpdateForm" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:20px; background:#141414; border:1px solid #282828; padding:14px;">
+        <div class="form-group">
+          <label>STATUS</label>
+          <select id="custEditStatus">
+            <option value="ACTIVE" ${c.status === 'ACTIVE' ? 'selected' : ''}>ACTIVE</option>
+            <option value="BLOCKED" ${c.status === 'BLOCKED' ? 'selected' : ''}>BLOCKED</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>TAG</label>
+          <input id="custEditTag" value="${c.tag || ''}" placeholder="VIP Rider">
+        </div>
+        <div class="form-group" style="grid-column:span 2;">
+          <label>ADMIN NOTES</label>
+          <input id="custEditNotes" value="${c.notes || ''}" placeholder="Internal CRM notes...">
+        </div>
+        <button class="btn btn-red" type="submit" style="grid-column:span 2; width:fit-content;">SAVE CUSTOMER CRM ↗</button>
+      </form>
 
       <h4 style="font:800 18px var(--display); margin:0 0 10px;">ORDER HISTORY</h4>
       <div class="data-table-wrapper">
@@ -3947,25 +5370,51 @@
             <tr><th>ORDER ID</th><th>DATE</th><th>TOTAL</th><th>STATUS</th></tr>
           </thead>
           <tbody>
-            ${DB.getOrders().filter(o => o.customer.name === c.name || o.customer.id === c.id).map(o => `
+            ${orders.map(o => `
               <tr>
-                <td><strong>#${o.id}</strong></td>
-                <td>${o.orderDate}</td>
+                <td><strong>#${o.orderNumber || o.id}</strong></td>
+                <td>${o.orderDate || (o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-IN') : '—')}</td>
                 <td><b>${money(o.total)}</b></td>
-                <td><span class="status-pill status-${o.orderStatus.toLowerCase()}">${o.orderStatus}</span></td>
+                <td><span class="status-pill status-${(o.orderStatus || 'confirmed').toLowerCase()}">${o.orderStatus || 'CONFIRMED'}</span></td>
               </tr>
             `).join('') || '<tr><td colspan="4" style="text-align:center; color:#888;">No recent archived orders</td></tr>'}
           </tbody>
         </table>
       </div>
     `;
+    const crmForm = $('#custAdminUpdateForm');
+    if (crmForm) {
+      crmForm.onsubmit = async ev => {
+        ev.preventDefault();
+        try {
+          await adminApiFetch(`/api/admin/customers/${encodeURIComponent(c.id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              status: $('#custEditStatus').value,
+              tag: $('#custEditTag').value.trim(),
+              notes: $('#custEditNotes').value.trim()
+            })
+          });
+          toast('Customer CRM updated.');
+          closeAllModalsAndDrawers();
+          renderAdminCustomers($('#adminContent'));
+        } catch (err) {
+          toast(err.message || 'Failed to update customer.');
+        }
+      };
+    }
 
     openModal('#modalCustomerDetails');
   }
 
   // Tax Invoice Generation & Modal
-  function openInvoiceModal(orderId) {
-    const order = DB.getOrder(orderId);
+  async function openInvoiceModal(orderId) {
+    let order = null;
+    try {
+      order = await adminApiFetch(`/api/admin/orders/${encodeURIComponent(orderId)}`);
+    } catch {
+      order = DB.getOrder(orderId);
+    }
     if (!order) return;
     const settings = DB.getSettings();
 
@@ -4066,7 +5515,30 @@
   }
 
   // Export CSV
-  function exportOrdersToCSV() {
+  async function exportOrdersToCSV() {
+    const token = getAdminToken();
+    if (token) {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/admin/orders/export?store=${encodeURIComponent(STORE_SLUG)}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (res.ok) {
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.setAttribute('href', url);
+          link.setAttribute('download', `dream_moto_orders_${new Date().toISOString().split('T')[0]}.csv`);
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+          toast('Orders CSV downloaded.');
+          return;
+        }
+      } catch {
+        /* fallback to local orders */
+      }
+    }
     const orders = DB.getOrders();
     let csv = 'Order ID,Date,Customer Name,Customer Email,Customer Phone,Total Amount,Payment Mode,Payment Status,Order Status\n';
     orders.forEach(o => {
@@ -4089,6 +5561,7 @@
     updateHeaderCounts();
     setupEventListeners();
     handleRoute();
+    hydratePublicStorefront();
 
     // Start flash sale timer tick
     setInterval(() => {

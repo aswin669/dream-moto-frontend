@@ -20,6 +20,7 @@ import {
   UserCheck,
   Wallet,
   X,
+  Zap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -36,6 +37,7 @@ const TOP_NAV: NavItem[] = [
   { label: "Orders", href: "/admin/orders", icon: ShoppingCart },
   { label: "Customers", href: "/admin/customers", icon: Users },
   { label: "Inventory", href: "/admin/inventory", icon: Boxes },
+  { label: "Flash Sales & Deals", href: "/admin/flash-sales", icon: Zap },
 ];
 
 const INFLUENCER_NAV: NavItem[] = [

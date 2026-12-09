@@ -1,16 +1,57 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, ChevronDown, ChevronRight, Menu, Search } from "lucide-react";
 import { DateRangeFilter } from "@/components/admin/DateRangeFilter";
 import { useAffiliateStore } from "@/context/AffiliateStoreContext";
+import { getAdminToken } from "@/lib/adminAuth";
+import {
+  globalAdminSearch,
+  listAdminNotifications,
+  markAdminNotificationRead,
+  markAllAdminNotificationsRead,
+  type AdminNotification,
+  type AdminSearchResponse,
+} from "@/lib/analyticsAndContactApi";
 
 const ROUTE_TITLES: Record<string, { title: string; crumbs: Array<{ label: string; href?: string }> }> = {
   "/admin": {
     title: "Dashboard",
     crumbs: [{ label: "Admin" }, { label: "Dashboard" }],
+  },
+  "/admin/categories": {
+    title: "Categories",
+    crumbs: [{ label: "Admin", href: "/admin" }, { label: "Categories" }],
+  },
+  "/admin/products": {
+    title: "Products",
+    crumbs: [{ label: "Admin", href: "/admin" }, { label: "Products" }],
+  },
+  "/admin/inventory": {
+    title: "Inventory & Low Stock",
+    crumbs: [{ label: "Admin", href: "/admin" }, { label: "Inventory" }],
+  },
+  "/admin/orders": {
+    title: "Orders & Fulfillment",
+    crumbs: [{ label: "Admin", href: "/admin" }, { label: "Orders" }],
+  },
+  "/admin/customers": {
+    title: "Customers Directory",
+    crumbs: [{ label: "Admin", href: "/admin" }, { label: "Customers" }],
+  },
+  "/admin/flash-sales": {
+    title: "Flash Sales & Deals",
+    crumbs: [{ label: "Admin", href: "/admin" }, { label: "Flash Sales & Deals" }],
+  },
+  "/admin/reports": {
+    title: "Reports, Reviews & Inquiries",
+    crumbs: [{ label: "Admin", href: "/admin" }, { label: "Reports" }],
+  },
+  "/admin/settings": {
+    title: "Settings & RBAC",
+    crumbs: [{ label: "Admin", href: "/admin" }, { label: "Settings" }],
   },
   "/admin/influencers/overview": {
     title: "Influencer Overview",
@@ -43,8 +84,36 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
   const { dateRange, setDateRange, globalSearch, setGlobalSearch, commissions } = useAffiliateStore();
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [notifications, setNotifications] = useState<AdminNotification[]>([]);
+  const [searchResults, setSearchResults] = useState<AdminSearchResponse | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
 
-  const pendingCount = commissions.filter((c) => c.status === "Pending").length;
+  useEffect(() => {
+    if (!getAdminToken()) return;
+    listAdminNotifications()
+      .then((items) => setNotifications(items))
+      .catch(() => {});
+  }, [pathname]);
+
+  useEffect(() => {
+    const q = globalSearch.trim();
+    if (!q || !getAdminToken()) {
+      setSearchResults(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      globalAdminSearch({ q, limit: 5 })
+        .then((res) => {
+          setSearchResults(res);
+          setSearchOpen(true);
+        })
+        .catch(() => {});
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [globalSearch]);
+
+  const unreadApiCount = notifications.filter((n) => !n.isRead).length;
+  const pendingCount = unreadApiCount > 0 ? unreadApiCount : commissions.filter((c) => c.status === "Pending").length;
 
   const meta = ROUTE_TITLES[pathname] || {
     title: pathname.startsWith("/admin/influencers/") ? "Influencer Profile" : "Admin Workspace",
@@ -100,9 +169,71 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
               type="search"
               value={globalSearch}
               onChange={(e) => setGlobalSearch(e.target.value)}
-              placeholder="Search creator, code, order..."
+              onFocus={() => {
+                if (searchResults) setSearchOpen(true);
+              }}
+              onBlur={() => setTimeout(() => setSearchOpen(false), 180)}
+              placeholder="Search products, orders, customers..."
               className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] text-xs text-[#111111] placeholder:text-[#9CA3AF] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#ED1F24]/20 focus:border-[#ED1F24]"
             />
+            {searchOpen && searchResults && (
+              <div className="absolute left-0 top-11 w-80 bg-white border border-[#E5E7EB] rounded-xl shadow-lg p-2 z-40 max-h-80 overflow-y-auto text-xs">
+                {!(searchResults.products?.length || searchResults.orders?.length || searchResults.customers?.length) ? (
+                  <p className="p-2 text-[#6B7280] text-center">No matching records found.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {searchResults.products?.length ? (
+                      <div>
+                        <div className="px-2 py-1 text-[10px] font-bold uppercase text-[#6B7280]">Products</div>
+                        {searchResults.products.map((p) => (
+                          <Link
+                            key={p.id}
+                            href="/admin/products"
+                            onClick={() => setSearchOpen(false)}
+                            className="flex justify-between px-2 py-1.5 rounded hover:bg-[#F3F4F6]"
+                          >
+                            <span className="font-medium text-[#111111] truncate">{p.name}</span>
+                            <span className="text-[#6B7280]">₹{Number(p.price || 0).toLocaleString("en-IN")}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    ) : null}
+                    {searchResults.orders?.length ? (
+                      <div>
+                        <div className="px-2 py-1 text-[10px] font-bold uppercase text-[#6B7280]">Orders</div>
+                        {searchResults.orders.map((o) => (
+                          <Link
+                            key={o.id}
+                            href="/admin/orders"
+                            onClick={() => setSearchOpen(false)}
+                            className="flex justify-between px-2 py-1.5 rounded hover:bg-[#F3F4F6]"
+                          >
+                            <span className="font-medium text-[#111111]">#{o.orderNumber || o.id}</span>
+                            <span className="text-[#6B7280]">{o.orderStatus || "CONFIRMED"}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    ) : null}
+                    {searchResults.customers?.length ? (
+                      <div>
+                        <div className="px-2 py-1 text-[10px] font-bold uppercase text-[#6B7280]">Customers</div>
+                        {searchResults.customers.map((c) => (
+                          <Link
+                            key={c.id}
+                            href="/admin/customers"
+                            onClick={() => setSearchOpen(false)}
+                            className="flex justify-between px-2 py-1.5 rounded hover:bg-[#F3F4F6]"
+                          >
+                            <span className="font-medium text-[#111111] truncate">{c.name}</span>
+                            <span className="text-[#6B7280] truncate">{c.email}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="hidden xl:block">
@@ -132,25 +263,52 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
               <div className="absolute right-0 mt-2 w-72 bg-white border border-[#E5E7EB] rounded-xl shadow-lg p-3 z-40">
                 <div className="flex items-center justify-between pb-2 border-b border-[#E5E7EB]">
                   <span className="text-xs font-semibold text-[#111111]">Notifications</span>
-                  <span className="text-[11px] text-[#ED1F24] font-medium">{pendingCount} pending</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-[#ED1F24] font-medium">{pendingCount} unread</span>
+                    {notifications.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          markAllAdminNotificationsRead()
+                            .then(() =>
+                              setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })))
+                            )
+                            .catch(() => {});
+                        }}
+                        className="text-[10px] font-semibold text-[#6B7280] hover:text-[#111111]"
+                      >
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="py-2 space-y-2 text-xs">
-                  <Link
-                    href="/admin/influencers/commissions"
-                    onClick={() => setNotifOpen(false)}
-                    className="block p-2 rounded-lg hover:bg-[#F8F9FA]"
-                  >
-                    <p className="font-medium text-[#111111]">{pendingCount} commissions awaiting approval</p>
-                    <p className="text-[#6B7280] mt-0.5">Review recent affiliate orders before payout cycle.</p>
-                  </Link>
-                  <Link
-                    href="/admin/influencers/payouts"
-                    onClick={() => setNotifOpen(false)}
-                    className="block p-2 rounded-lg hover:bg-[#F8F9FA]"
-                  >
-                    <p className="font-medium text-[#111111]">1 payout queued for UTR confirmation</p>
-                    <p className="text-[#6B7280] mt-0.5">PAY-2026-1201 for Rohan Malhotra.</p>
-                  </Link>
+                <div className="py-2 space-y-2 text-xs max-h-72 overflow-y-auto">
+                  {notifications.length > 0 ? (
+                    notifications.map((n) => (
+                      <div
+                        key={n.id}
+                        onClick={() => {
+                          if (!n.isRead) {
+                            markAdminNotificationRead(n.id)
+                              .then(() =>
+                                setNotifications((prev) =>
+                                  prev.map((x) => (x.id === n.id ? { ...x, isRead: true } : x))
+                                )
+                              )
+                              .catch(() => {});
+                          }
+                        }}
+                        className={`p-2 rounded-lg cursor-pointer hover:bg-[#F8F9FA] ${
+                          n.isRead ? "opacity-60" : "bg-[#FFF5F5]"
+                        }`}
+                      >
+                        <p className="font-medium text-[#111111]">{n.title}</p>
+                        {n.message && <p className="text-[#6B7280] mt-0.5">{n.message}</p>}
+                      </div>
+                    ))
+                  ) : (
+                    <p className="p-2 text-[#6B7280] text-center">No new notifications.</p>
+                  )}
                 </div>
               </div>
             )}

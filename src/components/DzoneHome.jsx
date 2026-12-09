@@ -1,7 +1,32 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { BESTSELLERS, TESTIMONIALS } from '../data/dzoneData';
+import { TESTIMONIALS } from '../data/dzoneData';
+import { getPublicBestsellers, getPublicProducts } from '@/lib/publicApi';
+import {
+  clearCustomerSession,
+  getCustomerToken,
+  getCustomerUser,
+  loginCustomer,
+  registerCustomer,
+} from '@/lib/customerAuth';
+import { createOrder, getMyOrders } from '@/lib/ordersApi';
+import {
+  addCartItem,
+  clearCart as clearServerCart,
+  getCart,
+  mergeCart,
+  removeCartItem,
+  updateCartItemQty,
+} from '@/lib/cartApi';
+import {
+  extractWishlistProductIds,
+  getWishlist,
+  syncWishlist,
+  toggleWishlistItem,
+} from '@/lib/wishlistApi';
+import { submitContactForm } from '@/lib/analyticsAndContactApi';
+import { getFeaturedReviews } from '@/lib/reviewsApi';
 
 const money = (n) => {
   const num = Number(n || 0);
@@ -9,10 +34,27 @@ const money = (n) => {
 };
 
 export default function DzoneHome() {
+  const [bestsellers, setBestsellers] = useState([]);
+  const [loadingBestsellers, setLoadingBestsellers] = useState(true);
+  const [serverSubtotal, setServerSubtotal] = useState(null);
+  const [customerUser, setCustomerUser] = useState(null);
+  const [authTab, setAuthTab] = useState('login');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authName, setAuthName] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [myOrders, setMyOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
+  const [checkoutResult, setCheckoutResult] = useState(null);
+  const [pendingCheckout, setPendingCheckout] = useState(false);
   const [wishlist, setWishlist] = useState([]);
   const [cart, setCart] = useState([]);
   const [showAllProducts, setShowAllProducts] = useState(false);
   const [testimonialOffset, setTestimonialOffset] = useState(0);
+  const [testimonials, setTestimonials] = useState(TESTIMONIALS);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [modalMode, setModalMode] = useState(null); // { type: 'story' | 'enquiry' | 'info', title?, key? }
@@ -22,13 +64,109 @@ export default function DzoneHome() {
   const scrollTimerRef = useRef(null);
 
   useEffect(() => {
-    try {
-      const savedWish = JSON.parse(localStorage.getItem('dzone_wishlist_v1') || '[]');
-      const savedCart = JSON.parse(localStorage.getItem('dzone_cart_v1') || '[]');
-      if (Array.isArray(savedWish)) setWishlist(savedWish);
-      if (Array.isArray(savedCart)) setCart(savedCart);
-    } catch {
-      /* ignore corrupted local storage */
+    let active = true;
+    const mapProduct = (p) => {
+      const price = Number(p.price || 0);
+      const oldPrice = p.oldPrice ? Number(p.oldPrice) : price;
+      const discount =
+        typeof p.discount === 'number'
+          ? p.discount
+          : oldPrice > price
+            ? Math.round((1 - price / oldPrice) * 100)
+            : 0;
+      const isDecore = p.store === 'dream-decore';
+      return {
+        id: p.id,
+        brand: isDecore ? 'DREAMS DECORE' : 'DREAM MOTO',
+        storeUrl: `/${isDecore ? 'dream-decore' : 'dream-moto-store'}/#/product/${encodeURIComponent(p.slug || p.id)}`,
+        name: p.name,
+        price,
+        oldPrice,
+        discount,
+        image: p.image || '/assets/store-all-dzone.png',
+      };
+    };
+
+    getPublicBestsellers({ limit: 8 })
+      .then(async (items) => {
+        if (!active) return;
+        if (Array.isArray(items) && items.length > 0) {
+          setBestsellers(items.map(mapProduct));
+          return;
+        }
+        const fallback = await getPublicProducts({ limit: 8 });
+        if (!active) return;
+        setBestsellers((fallback.data || []).map(mapProduct));
+      })
+      .catch(() => {
+        if (active) setBestsellers([]);
+      })
+      .finally(() => {
+        if (active) setLoadingBestsellers(false);
+      });
+
+    getFeaturedReviews({ limit: 8 })
+      .then((items) => {
+        if (!active || !Array.isArray(items) || items.length === 0) return;
+        setTestimonials(
+          items.map((r) => {
+            const author =
+              r.authorName ||
+              r.user?.name ||
+              r.customer?.name ||
+              r.customerName ||
+              'Verified Customer';
+            return {
+              id: r.id,
+              stars: Math.max(1, Math.min(5, Number(r.rating) || 5)),
+              quote: `"${r.comment || r.title || ''}"`,
+              name: `${author} - Customer`,
+              avatar: '/assets/store-all-dzone.png',
+            };
+          })
+        );
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const syncServerCart = (serverCart) => {
+    if (!serverCart || !Array.isArray(serverCart.items)) return;
+    const mapped = serverCart.items.map((it) => ({
+      itemId: it.id,
+      id: it.productId,
+      qty: Number(it.qty || 1),
+      size: it.size || undefined,
+      color: it.color || undefined,
+      unitPrice: Number(it.unitPrice ?? it.product?.price ?? 0),
+      name: it.product?.name || '',
+      image: it.product?.image || '/assets/store-all-dzone.png',
+      brand: (it.store || it.product?.store) === 'dream-decore' ? 'DREAMS DECORE' : 'DREAM MOTO',
+    }));
+    setCart(mapped);
+    setServerSubtotal(typeof serverCart.subtotal === 'number' ? serverCart.subtotal : null);
+  };
+
+  useEffect(() => {
+    setCustomerUser(getCustomerUser());
+    getCart().then(syncServerCart).catch(() => {});
+    if (getCustomerToken()) {
+      getWishlist()
+        .then((data) => {
+          const ids = extractWishlistProductIds(data);
+          setWishlist(ids);
+        })
+        .catch(() => {});
+    } else {
+      try {
+        const savedWish = JSON.parse(localStorage.getItem('dzone_wishlist_v1') || '[]');
+        if (Array.isArray(savedWish)) setWishlist(savedWish);
+      } catch {
+        /* ignore corrupted local storage */
+      }
     }
   }, []);
 
@@ -120,44 +258,69 @@ export default function DzoneHome() {
     window.__dzToastTimer = setTimeout(() => setToastMsg(''), 2800);
   };
 
-  const toggleWishlist = (id) => {
+  const toggleWishlist = async (id) => {
+    const prodId = String(id);
+    if (getCustomerToken()) {
+      try {
+        const data = await toggleWishlistItem(prodId);
+        const serverIds = extractWishlistProductIds(data);
+        if (serverIds.length > 0 || Array.isArray(data)) {
+          setWishlist(serverIds);
+          showToast(serverIds.includes(prodId) ? 'Saved to D-Zone Wishlist ♥' : 'Removed from D-Zone Wishlist.');
+        } else {
+          setWishlist((prev) => {
+            const exists = prev.includes(prodId);
+            const next = exists ? prev.filter((x) => x !== prodId) : [...prev, prodId];
+            showToast(exists ? 'Removed from D-Zone Wishlist.' : 'Saved to D-Zone Wishlist ♥');
+            return next;
+          });
+        }
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Failed to update wishlist.');
+      }
+      return;
+    }
+
     setWishlist((prev) => {
-      const exists = prev.includes(id);
-      const next = exists ? prev.filter((x) => x !== id) : [...prev, id];
+      const exists = prev.includes(prodId);
+      const next = exists ? prev.filter((x) => x !== prodId) : [...prev, prodId];
       localStorage.setItem('dzone_wishlist_v1', JSON.stringify(next));
       showToast(exists ? 'Removed from D-Zone Wishlist.' : 'Saved to D-Zone Wishlist ♥');
       return next;
     });
   };
 
-  const addToCart = (product) => {
-    setCart((prev) => {
-      const existing = prev.find((c) => c.id === product.id);
-      const next = existing
-        ? prev.map((c) => (c.id === product.id ? { ...c, qty: c.qty + 1 } : c))
-        : [...prev, { id: product.id, qty: 1 }];
-      localStorage.setItem('dzone_cart_v1', JSON.stringify(next));
-      return next;
-    });
-    showToast(`Added "${product.name}" to D-Zone Cart`);
+  const addToCart = async (product) => {
+    try {
+      const updated = await addCartItem({ productId: String(product.id), qty: 1 });
+      syncServerCart(updated);
+      showToast(`Added "${product.name}" to D-Zone Cart`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to add to cart');
+    }
   };
 
-  const updateCartQty = (id, delta) => {
-    setCart((prev) => {
-      const next = prev
-        .map((c) => (c.id === id ? { ...c, qty: c.qty + delta } : c))
-        .filter((c) => c.qty > 0);
-      localStorage.setItem('dzone_cart_v1', JSON.stringify(next));
-      return next;
-    });
+  const updateCartQty = async (id, delta) => {
+    const line = cart.find((c) => c.id === id);
+    if (!line?.itemId) return;
+    try {
+      const updated = await updateCartItemQty(line.itemId, line.qty + delta);
+      syncServerCart(updated);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to update quantity');
+    }
   };
 
-  const removeFromCart = (id) => {
-    setCart((prev) => {
-      const next = prev.filter((c) => c.id !== id);
-      localStorage.setItem('dzone_cart_v1', JSON.stringify(next));
-      return next;
-    });
+  const removeFromCart = async (id) => {
+    const line = cart.find((c) => c.id === id);
+    if (!line?.itemId) return;
+    try {
+      const updated = await removeCartItem(line.itemId);
+      syncServerCart(updated);
+      showToast('Item removed from bag.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to remove item');
+    }
   };
 
   const closeOverlays = () => {
@@ -166,13 +329,17 @@ export default function DzoneHome() {
   };
 
   const totalCartItems = cart.reduce((sum, item) => sum + item.qty, 0);
-  const cartSubtotal = cart.reduce((sum, line) => {
-    const p = BESTSELLERS.find((item) => item.id === line.id);
-    return sum + (p ? p.price * line.qty : 0);
-  }, 0);
+  const cartSubtotal =
+    serverSubtotal !== null
+      ? serverSubtotal
+      : cart.reduce((sum, line) => {
+          const p = bestsellers.find((item) => item.id === line.id);
+          const price = line.unitPrice ?? (p ? p.price : 0);
+          return sum + price * line.qty;
+        }, 0);
 
-  const displayedProducts = showAllProducts ? BESTSELLERS : BESTSELLERS.slice(0, 4);
-  const maxTestimonialOffset = Math.max(0, TESTIMONIALS.length - 2);
+  const displayedProducts = showAllProducts ? bestsellers : bestsellers.slice(0, 4);
+  const maxTestimonialOffset = Math.max(0, testimonials.length - 2);
 
   return (
     <div className="dz-page-shell">
@@ -223,6 +390,37 @@ export default function DzoneHome() {
               }}
             >
               Contact
+            </a>
+            <a
+              href="#orders"
+              onClick={(e) => {
+                e.preventDefault();
+                setMobileMenuOpen(false);
+                if (!getCustomerToken()) {
+                  setAuthError('');
+                  setModalMode({ type: 'auth' });
+                } else {
+                  setOrdersLoading(true);
+                  setModalMode({ type: 'orders' });
+                  getMyOrders()
+                    .then((list) => setMyOrders(list))
+                    .catch((err) => showToast(err.message || 'Failed to load orders'))
+                    .finally(() => setOrdersLoading(false));
+                }
+              }}
+            >
+              My Orders
+            </a>
+            <a
+              href="#account"
+              onClick={(e) => {
+                e.preventDefault();
+                setMobileMenuOpen(false);
+                setAuthError('');
+                setModalMode({ type: 'auth' });
+              }}
+            >
+              {customerUser ? customerUser.name.split(' ')[0] : 'Sign In'}
             </a>
           </nav>
         </div>
@@ -327,7 +525,16 @@ export default function DzoneHome() {
           </div>
 
           <div className="dz-products-grid">
-            {displayedProducts.map((p) => {
+            {loadingBestsellers && displayedProducts.length === 0 ? (
+              <p style={{ gridColumn: '1 / -1', textAlign: 'center', color: '#6b7280', padding: '32px 0' }}>
+                Loading bestsellers...
+              </p>
+            ) : displayedProducts.length === 0 ? (
+              <p style={{ gridColumn: '1 / -1', textAlign: 'center', color: '#6b7280', padding: '32px 0' }}>
+                No bestsellers available yet.
+              </p>
+            ) : (
+              displayedProducts.map((p) => {
               const saved = wishlist.includes(p.id);
               return (
                 <article key={p.id} className="dz-product-card">
@@ -364,7 +571,8 @@ export default function DzoneHome() {
                   </div>
                 </article>
               );
-            })}
+            })
+            )}
           </div>
         </div>
       </section>
@@ -585,8 +793,8 @@ export default function DzoneHome() {
               className="dz-voices-track"
               style={{ transform: `translateX(calc(-${testimonialOffset} * (460px + 18px)))` }}
             >
-              {TESTIMONIALS.map((t) => (
-                <article key={t.name} className="dz-voice-card">
+              {testimonials.map((t, idx) => (
+                <article key={t.id || t.name || idx} className="dz-voice-card">
                   <div>
                     <div className="dz-stars">{'★'.repeat(t.stars || 5)}</div>
                     <p className="dz-voice-quote">{t.quote}</p>
@@ -742,25 +950,29 @@ export default function DzoneHome() {
             </div>
           ) : (
             cart.map((line) => {
-              const p = BESTSELLERS.find((item) => item.id === line.id);
-              if (!p) return null;
+              const p = bestsellers.find((item) => item.id === line.id);
+              const title = line.name || p?.name;
+              const img = line.image || p?.image || '/assets/store-all-dzone.png';
+              const brand = line.brand || p?.brand || 'D-ZONE';
+              const price = line.unitPrice ?? p?.price ?? 0;
+              if (!title) return null;
               return (
-                <div key={p.id} className="dz-cart-item">
-                  <img src={p.image} alt={p.name} />
+                <div key={line.itemId || line.id} className="dz-cart-item">
+                  <img src={img} alt={title} />
                   <div>
-                    <small style={{ color: '#ff5b64', fontSize: 9, fontWeight: 700 }}>{p.brand}</small>
-                    <div style={{ fontSize: 13, fontWeight: 600, marginTop: 2 }}>{p.name}</div>
-                    <div style={{ fontSize: 12, color: '#aaa', marginTop: 2 }}>{money(p.price)}</div>
+                    <small style={{ color: '#ff5b64', fontSize: 9, fontWeight: 700 }}>{brand}</small>
+                    <div style={{ fontSize: 13, fontWeight: 600, marginTop: 2 }}>{title}</div>
+                    <div style={{ fontSize: 12, color: '#aaa', marginTop: 2 }}>{money(price)}</div>
                     <div className="dz-qty-bar">
-                      <button type="button" onClick={() => updateCartQty(p.id, -1)}>−</button>
+                      <button type="button" onClick={() => updateCartQty(line.id, -1)}>−</button>
                       <span style={{ fontSize: 12, minWidth: 18, textAlign: 'center' }}>{line.qty}</span>
-                      <button type="button" onClick={() => updateCartQty(p.id, 1)}>+</button>
+                      <button type="button" onClick={() => updateCartQty(line.id, 1)}>+</button>
                     </div>
                   </div>
                   <button
                     type="button"
                     className="dz-close-btn"
-                    onClick={() => removeFromCart(p.id)}
+                    onClick={() => removeFromCart(line.id)}
                     style={{ fontSize: 14, color: '#888' }}
                     title="Remove"
                   >
@@ -789,6 +1001,28 @@ export default function DzoneHome() {
                 <span>Subtotal</span>
                 <span>{money(cartSubtotal)}</span>
               </div>
+              <button
+                type="button"
+                className="dz-btn-primary"
+                style={{ width: '100%', justifyContent: 'center', marginBottom: 8, border: 0 }}
+                onClick={() => {
+                  setCartOpen(false);
+                  if (!getCustomerToken()) {
+                    setPendingCheckout(true);
+                    setAuthTab('login');
+                    setAuthError('');
+                    setModalMode({ type: 'auth' });
+                    showToast('Please log in or create an account to checkout.');
+                    return;
+                  }
+                  setCheckoutError('');
+                  setCheckoutResult(null);
+                  setModalMode({ type: 'checkout' });
+                }}
+              >
+                <span>Unified D-Zone Checkout</span>
+                <img src="/assets/icon-arrow.png" alt="" className="dz-arrow-icon" />
+              </button>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <a href="/dream-moto-store/#/checkout" className="dz-btn-primary" style={{ justifyContent: 'center' }}>
                   <span>Moto Checkout</span>
@@ -845,15 +1079,26 @@ export default function DzoneHome() {
               Reach our central team for retail distribution, Dream Plastics OEM manufacturing, bulk orders, or customer support.
             </p>
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                closeOverlays();
-                showToast('Enquiry submitted! Our D-Zone B2B & Concierge team will contact you within 24 hours.');
+                const fd = new FormData(e.currentTarget);
+                try {
+                  await submitContactForm({
+                    name: String(fd.get('name') || ''),
+                    email: String(fd.get('email') || ''),
+                    subject: String(fd.get('subject') || modalMode.title || 'Enquiry'),
+                    message: String(fd.get('message') || ''),
+                  });
+                  closeOverlays();
+                  showToast('Enquiry submitted! Our D-Zone B2B & Concierge team will contact you within 24 hours.');
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : 'Failed to submit enquiry.');
+                }
               }}
             >
               <div className="dz-form-field">
                 <label>DIVISION / TOPIC</label>
-                <select defaultValue="Distribution & Retail Partnership">
+                <select name="subject" defaultValue="Distribution & Retail Partnership">
                   <option>Distribution &amp; Retail Partnership</option>
                   <option>Dream Plastics OEM / Bulk Manufacturing</option>
                   <option>Dream Moto Accessories</option>
@@ -863,15 +1108,15 @@ export default function DzoneHome() {
               </div>
               <div className="dz-form-field">
                 <label>YOUR NAME *</label>
-                <input required placeholder="e.g. Rahul Sharma" />
+                <input name="name" required placeholder="e.g. Rahul Sharma" />
               </div>
               <div className="dz-form-field">
-                <label>WORK EMAIL / PHONE *</label>
-                <input required placeholder="name@company.com or +91 98xxx xxxxx" />
+                <label>WORK EMAIL *</label>
+                <input name="email" type="email" required placeholder="name@company.com" />
               </div>
               <div className="dz-form-field">
                 <label>MESSAGE *</label>
-                <textarea rows={3} required placeholder="Share order quantity, city, or requirement details..." />
+                <textarea name="message" rows={3} required placeholder="Share order quantity, city, or requirement details..." />
               </div>
               <button type="submit" className="dz-btn-primary" style={{ width: '100%', justifyContent: 'center', border: 0 }}>
                 <span>Submit Request</span>
@@ -897,6 +1142,287 @@ export default function DzoneHome() {
             <button type="button" className="dz-btn-primary" onClick={closeOverlays} style={{ border: 0 }}>
               Got It
             </button>
+          </div>
+        )}
+
+        {modalMode?.type === 'auth' && (
+          <div style={{ paddingTop: 6 }}>
+            <small style={{ color: '#ff4d57', fontSize: 10, fontWeight: 800, letterSpacing: '1.5px' }}>
+              D-ZONE ACCOUNT
+            </small>
+            {customerUser ? (
+              <div>
+                <h2 style={{ margin: '6px 0 8px', fontSize: 22 }}>Welcome, {customerUser.name}</h2>
+                <p style={{ color: '#aaa', fontSize: 13, margin: '0 0 16px' }}>{customerUser.email}</p>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="dz-btn-primary"
+                    style={{ border: 0 }}
+                    onClick={() => {
+                      setOrdersLoading(true);
+                      setModalMode({ type: 'orders' });
+                      getMyOrders()
+                        .then((list) => setMyOrders(list))
+                        .catch((err) => showToast(err.message || 'Failed to load orders'))
+                        .finally(() => setOrdersLoading(false));
+                    }}
+                  >
+                    <span>View My Orders</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="dz-btn-ghost"
+                    onClick={() => {
+                      clearCustomerSession();
+                      setCustomerUser(null);
+                      closeOverlays();
+                      showToast('Signed out.');
+                    }}
+                  >
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <h2 style={{ margin: '6px 0 12px', fontSize: 22 }}>
+                  {authTab === 'login' ? 'Sign In' : 'Create Account'}
+                </h2>
+                <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+                  <button
+                    type="button"
+                    className={authTab === 'login' ? 'dz-btn-primary' : 'dz-btn-ghost'}
+                    style={{ padding: '6px 14px', fontSize: 12, border: 0 }}
+                    onClick={() => { setAuthTab('login'); setAuthError(''); }}
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    className={authTab === 'register' ? 'dz-btn-primary' : 'dz-btn-ghost'}
+                    style={{ padding: '6px 14px', fontSize: 12, border: 0 }}
+                    onClick={() => { setAuthTab('register'); setAuthError(''); }}
+                  >
+                    Register
+                  </button>
+                </div>
+                {authError && (
+                  <div style={{ background: 'rgba(237,31,36,0.12)', border: '1px solid #ed1f24', color: '#ff8b8e', padding: '8px 10px', borderRadius: 6, fontSize: 12, marginBottom: 12 }}>
+                    {authError}
+                  </div>
+                )}
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setAuthError('');
+                    setAuthSubmitting(true);
+                    try {
+                      const session =
+                        authTab === 'login'
+                          ? await loginCustomer({ email: authEmail, password: authPassword })
+                          : await registerCustomer({ email: authEmail, password: authPassword, name: authName });
+                      setCustomerUser(session.user);
+                      setAuthPassword('');
+                      mergeCart(
+                        cart.map((c) => ({
+                          productId: String(c.id),
+                          size: c.size,
+                          color: c.color,
+                          qty: Number(c.qty || 1),
+                        }))
+                      )
+                        .then(syncServerCart)
+                        .catch(() => {});
+                      if (wishlist.length > 0) {
+                        syncWishlist(wishlist.map((id) => String(id)))
+                          .then((data) => {
+                            const ids = extractWishlistProductIds(data);
+                            if (ids.length > 0 || Array.isArray(data)) setWishlist(ids);
+                          })
+                          .catch(() => {});
+                      } else {
+                        getWishlist()
+                          .then((data) => setWishlist(extractWishlistProductIds(data)))
+                          .catch(() => {});
+                      }
+                      if (pendingCheckout) {
+                        setPendingCheckout(false);
+                        setCheckoutError('');
+                        setCheckoutResult(null);
+                        setModalMode({ type: 'checkout' });
+                      } else {
+                        closeOverlays();
+                      }
+                      showToast(`Welcome, ${session.user.name}!`);
+                    } catch (err) {
+                      setAuthError(err instanceof Error ? err.message : 'Authentication failed.');
+                    } finally {
+                      setAuthSubmitting(false);
+                    }
+                  }}
+                >
+                  {authTab === 'register' && (
+                    <div className="dz-form-field">
+                      <label>FULL NAME *</label>
+                      <input required value={authName} onChange={(e) => setAuthName(e.target.value)} placeholder="Aarav Rider" />
+                    </div>
+                  )}
+                  <div className="dz-form-field">
+                    <label>EMAIL *</label>
+                    <input type="email" required value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} placeholder="rider@dzone.test" />
+                  </div>
+                  <div className="dz-form-field">
+                    <label>PASSWORD *</label>
+                    <input type="password" required value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} placeholder="••••••••" />
+                  </div>
+                  <button type="submit" disabled={authSubmitting} className="dz-btn-primary" style={{ width: '100%', justifyContent: 'center', border: 0 }}>
+                    <span>{authSubmitting ? 'Please wait...' : authTab === 'login' ? 'Sign In' : 'Create Account'}</span>
+                  </button>
+                </form>
+              </div>
+            )}
+          </div>
+        )}
+
+        {modalMode?.type === 'orders' && (
+          <div style={{ paddingTop: 6 }}>
+            <small style={{ color: '#ff4d57', fontSize: 10, fontWeight: 800, letterSpacing: '1.5px' }}>
+              D-ZONE UNIFIED ORDERS
+            </small>
+            <h2 style={{ margin: '6px 0 12px', fontSize: 22 }}>My Orders (All Stores)</h2>
+            {ordersLoading ? (
+              <p style={{ color: '#aaa', fontSize: 13 }}>Loading orders...</p>
+            ) : myOrders.length === 0 ? (
+              <p style={{ color: '#aaa', fontSize: 13 }}>No orders placed yet.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 340, overflowY: 'auto' }}>
+                {myOrders.map((ord) => (
+                  <div key={ord.id} style={{ border: '1px solid #2b2b2b', borderRadius: 8, padding: 12, background: '#141414' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700 }}>
+                      <span>{ord.orderNumber}</span>
+                      <span>{money(ord.total)}</span>
+                    </div>
+                    <div style={{ fontSize: 11, color: '#aaa', marginTop: 4 }}>
+                      Store: {ord.store} • Status: {ord.orderStatus} • Payment: {ord.paymentStatus}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {modalMode?.type === 'checkout' && (
+          <div style={{ paddingTop: 6 }}>
+            <small style={{ color: '#ff4d57', fontSize: 10, fontWeight: 800, letterSpacing: '1.5px' }}>
+              UNIFIED MULTI-STORE CHECKOUT
+            </small>
+            {checkoutResult ? (
+              <div>
+                <h2 style={{ margin: '6px 0 8px', fontSize: 22 }}>Order Confirmed!</h2>
+                <p style={{ color: '#aaa', fontSize: 12.5, margin: '0 0 12px' }}>
+                  Checkout ID: <strong style={{ color: '#fff' }}>{checkoutResult.checkoutId}</strong> • Grand Total:{' '}
+                  <strong style={{ color: '#fff' }}>{money(checkoutResult.grandTotal)}</strong>
+                </p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
+                  {(checkoutResult.orders || []).map((ord) => (
+                    <div key={ord.id} style={{ border: '1px solid #2b2b2b', borderRadius: 8, padding: 10, background: '#141414', fontSize: 12 }}>
+                      <strong>{ord.orderNumber}</strong> ({ord.store}) — {money(ord.total)} • {ord.orderStatus}
+                    </div>
+                  ))}
+                </div>
+                <button type="button" className="dz-btn-primary" style={{ border: 0 }} onClick={closeOverlays}>
+                  Done
+                </button>
+              </div>
+            ) : (
+              <div>
+                <h2 style={{ margin: '6px 0 12px', fontSize: 22 }}>Complete Order ({money(cartSubtotal)})</h2>
+                {checkoutError && (
+                  <div style={{ background: 'rgba(237,31,36,0.12)', border: '1px solid #ed1f24', color: '#ff8b8e', padding: '8px 10px', borderRadius: 6, fontSize: 12, marginBottom: 12 }}>
+                    {checkoutError}
+                  </div>
+                )}
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setCheckoutError('');
+                    setCheckoutSubmitting(true);
+                    const fd = new FormData(e.currentTarget);
+                    try {
+                      const result = await createOrder({
+                        customerName: String(fd.get('customerName') || ''),
+                        customerEmail: String(fd.get('customerEmail') || ''),
+                        customerPhone: String(fd.get('customerPhone') || ''),
+                        shippingAddress: {
+                          line1: String(fd.get('line1') || ''),
+                          city: String(fd.get('city') || ''),
+                          state: String(fd.get('state') || ''),
+                          postalCode: String(fd.get('postalCode') || ''),
+                          country: 'India',
+                        },
+                        paymentMethod: String(fd.get('paymentMethod') || 'ONLINE'),
+                        items: cart.map((line) => ({
+                          productId: String(line.id),
+                          qty: Number(line.qty || 1),
+                        })),
+                      });
+                      setCheckoutResult(result);
+                      setCart([]);
+                      setServerSubtotal(0);
+                      clearServerCart().catch(() => {});
+                      showToast(`Order ${result.checkoutId} placed!`);
+                    } catch (err) {
+                      setCheckoutError(err instanceof Error ? err.message : 'Checkout failed.');
+                    } finally {
+                      setCheckoutSubmitting(false);
+                    }
+                  }}
+                >
+                  <div className="dz-form-field">
+                    <label>FULL NAME *</label>
+                    <input name="customerName" required defaultValue={customerUser?.name || ''} placeholder="Aarav Rider" />
+                  </div>
+                  <div className="dz-form-field">
+                    <label>EMAIL *</label>
+                    <input name="customerEmail" type="email" required defaultValue={customerUser?.email || ''} placeholder="rider@dzone.test" />
+                  </div>
+                  <div className="dz-form-field">
+                    <label>PHONE *</label>
+                    <input name="customerPhone" required placeholder="+919876543210" />
+                  </div>
+                  <div className="dz-form-field">
+                    <label>ADDRESS LINE 1 *</label>
+                    <input name="line1" required placeholder="123 MG Road" />
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+                    <div className="dz-form-field">
+                      <label>CITY *</label>
+                      <input name="city" required placeholder="Bengaluru" />
+                    </div>
+                    <div className="dz-form-field">
+                      <label>STATE *</label>
+                      <input name="state" required placeholder="KA" />
+                    </div>
+                    <div className="dz-form-field">
+                      <label>PINCODE *</label>
+                      <input name="postalCode" required placeholder="560001" />
+                    </div>
+                  </div>
+                  <div className="dz-form-field">
+                    <label>PAYMENT METHOD</label>
+                    <select name="paymentMethod" defaultValue="ONLINE">
+                      <option value="ONLINE">ONLINE</option>
+                      <option value="COD">COD</option>
+                    </select>
+                  </div>
+                  <button type="submit" disabled={checkoutSubmitting} className="dz-btn-primary" style={{ width: '100%', justifyContent: 'center', border: 0 }}>
+                    <span>{checkoutSubmitting ? 'Placing Order...' : `Place Order (${money(cartSubtotal)})`}</span>
+                  </button>
+                </form>
+              </div>
+            )}
           </div>
         )}
       </div>
