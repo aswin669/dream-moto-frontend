@@ -3,8 +3,9 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, ChevronDown, ChevronRight, LogOut, Menu, Search } from "lucide-react";
+import { Bell, ChevronDown, ChevronRight, Globe, LogOut, Menu, Search } from "lucide-react";
 import { DateRangeFilter } from "@/components/admin/DateRangeFilter";
+import { useAdminBrand, type BrandFilterValue } from "@/context/AdminBrandContext";
 import { useAffiliateStore } from "@/context/AffiliateStoreContext";
 import {
   ADMIN_SESSION_EVENT,
@@ -88,6 +89,7 @@ const ROUTE_TITLES: Record<string, { title: string; crumbs: Array<{ label: strin
 
 export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
   const pathname = usePathname();
+  const { selectedBrand, setSelectedBrand, storeQuery } = useAdminBrand();
   const { dateRange, setDateRange, globalSearch, setGlobalSearch, commissions } = useAffiliateStore();
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -120,10 +122,10 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
 
   useEffect(() => {
     if (!getAdminToken()) return;
-    listAdminNotifications()
+    listAdminNotifications(storeQuery)
       .then((items) => setNotifications(items))
       .catch(() => {});
-  }, [pathname]);
+  }, [pathname, storeQuery]);
 
   useEffect(() => {
     const q = globalSearch.trim();
@@ -132,7 +134,7 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
       return;
     }
     const timer = setTimeout(() => {
-      globalAdminSearch({ q, limit: 5 })
+      globalAdminSearch({ q, store: storeQuery, limit: 5 })
         .then((res) => {
           setSearchResults(res);
           setSearchOpen(true);
@@ -140,7 +142,7 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
         .catch(() => {});
     }, 250);
     return () => clearTimeout(timer);
-  }, [globalSearch]);
+  }, [globalSearch, storeQuery]);
 
   const unreadApiCount = notifications.filter((n) => !n.isRead).length;
   const pendingCount = unreadApiCount > 0 ? unreadApiCount : commissions.filter((c) => c.status === "Pending").length;
@@ -211,8 +213,22 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
           </div>
         </div>
 
-        {/* Right: Search, Date Filter, Notifications, Profile */}
+        {/* Right: Brand Filter, Search, Date Filter, Notifications, Profile */}
         <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-1.5 h-9 px-2.5 rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] text-xs text-[#111111]">
+            <Globe className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
+            <select
+              aria-label="Global brand filter"
+              value={selectedBrand}
+              onChange={(e) => setSelectedBrand(e.target.value as BrandFilterValue)}
+              className="bg-transparent text-xs font-medium text-[#111111] focus:outline-none cursor-pointer"
+            >
+              <option value="all">All Brands</option>
+              <option value="d-zone">D-Zone</option>
+              <option value="dream-moto">Dream Moto</option>
+              <option value="dream-decore">Decore Dreams</option>
+            </select>
+          </div>
           <div className="hidden md:flex items-center relative w-56 lg:w-64">
             <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 pointer-events-none" />
             <input

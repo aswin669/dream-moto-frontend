@@ -6,6 +6,11 @@
 
   const DB = window.DB;
 
+  // Catalog (categories + products) hydration state for the public storefront
+  let catalogStatus = 'loading'; // 'loading' | 'ready' | 'error'
+  const CATALOG_MAX_ATTEMPTS = 2;
+  const CATALOG_RETRY_DELAY_MS = 1500;
+
   // Helper selector shortcuts
   const $ = (s, ctx = document) => ctx.querySelector(s);
   const $$ = (s, ctx = document) => Array.from(ctx.querySelectorAll(s));
@@ -245,11 +250,57 @@
     }).filter(Boolean);
   }
 
-  async function hydratePublicStorefront() {
+  function rerenderCurrentView() {
     try {
-      const [cats, prods, serverCart, serverWish, flashSales, deals, storeSettings, banners] = await Promise.all([
-        publicApiFetch(`/api/categories?store=${encodeURIComponent(STORE_SLUG)}`),
-        publicApiFetch(`/api/products?store=${encodeURIComponent(STORE_SLUG)}&limit=50`),
+      const hash = window.location.hash || '#/';
+      if (!hash.startsWith('#/admin')) handleRoute();
+    } catch (err) {
+      console.error('[storefront] render failed', err);
+    }
+  }
+
+  function catalogStateHTML() {
+    if (catalogStatus === 'ready') return '';
+    if (catalogStatus === 'loading') {
+      return '<div style="grid-column:1 / -1; text-align:center; padding:32px 0; color:#888;">Loading products...</div>';
+    }
+    return '<div style="grid-column:1 / -1; text-align:center; padding:32px 0; color:#888;">Couldn\'t load products.<br><button type="button" class="btn btn-red" data-retry-catalog style="margin-top:14px;">Retry</button></div>';
+  }
+
+  function retryCatalogLoad() {
+    if (catalogStatus === 'loading') return;
+    catalogStatus = 'loading';
+    rerenderCurrentView();
+    hydratePublicStorefront();
+  }
+
+  async function hydratePublicStorefront() {
+    let attempt = 0;
+    for (;;) {
+      attempt += 1;
+      try {
+        const [cats, prods] = await Promise.all([
+          publicApiFetch(`/api/categories?store=${encodeURIComponent(STORE_SLUG)}`),
+          publicApiFetch(`/api/products?store=${encodeURIComponent(STORE_SLUG)}&limit=50`)
+        ]);
+        if (Array.isArray(cats)) DB.data.categories = cats;
+        if (Array.isArray(prods)) DB.data.products = prods;
+        catalogStatus = 'ready';
+        break;
+      } catch (err) {
+        console.error(`[storefront] catalog load failed (attempt ${attempt}/${CATALOG_MAX_ATTEMPTS})`, err);
+        if (attempt >= CATALOG_MAX_ATTEMPTS) {
+          catalogStatus = 'error';
+          break;
+        }
+        catalogStatus = 'loading';
+        rerenderCurrentView();
+        await new Promise(resolve => setTimeout(resolve, CATALOG_RETRY_DELAY_MS));
+      }
+    }
+
+    try {
+      const [serverCart, serverWish, flashSales, deals, storeSettings, banners] = await Promise.all([
         cartApiFetch('/api/cart').catch(() => null),
         getCustomerToken() ? customerApiFetch(`/api/wishlist?store=${encodeURIComponent(STORE_SLUG)}`, {}, true).catch(() => null) : Promise.resolve(null),
         publicApiFetch(`/api/marketing/flash-sales?store=${encodeURIComponent(STORE_SLUG)}`).catch(() => null),
@@ -257,8 +308,6 @@
         publicApiFetch(`/api/settings?store=${encodeURIComponent(STORE_SLUG)}`).catch(() => null),
         publicApiFetch(`/api/marketing/banners?store=${encodeURIComponent(STORE_SLUG)}`).catch(() => null)
       ]);
-      if (Array.isArray(cats)) DB.data.categories = cats;
-      if (Array.isArray(prods)) DB.data.products = prods;
       if (Array.isArray(flashSales)) DB.data.flashSales = flashSales;
       if (Array.isArray(deals)) {
         DB.data.deals = deals;
@@ -274,13 +323,11 @@
         persistState();
       }
       updateHeaderCounts();
-      const hash = window.location.hash || '#/';
-      if (!hash.startsWith('#/admin')) {
-        handleRoute();
-      }
-    } catch {
-      /* keep current state if public API is unreachable */
+    } catch (err) {
+      console.error('[storefront] secondary data load failed', err);
     }
+
+    rerenderCurrentView();
   }
 
   // Application State
@@ -568,6 +615,11 @@
   function renderHomeFeatured() {
     const grid = $('#featuredProductGrid');
     if (!grid) return;
+    const pendingHTML = catalogStateHTML();
+    if (pendingHTML) {
+      grid.innerHTML = pendingHTML;
+      return;
+    }
     const products = DB.getProducts();
     let list = products.slice(0, 8);
 
@@ -737,6 +789,14 @@
     const chips = $('#activeFilterChips');
     if (!grid) return;
 
+    const pendingHTML = catalogStateHTML();
+    if (pendingHTML) {
+      grid.innerHTML = pendingHTML;
+      if (summary) summary.textContent = '';
+      if (chips) chips.innerHTML = '';
+      return;
+    }
+
     let list = DB.getProducts().filter(p => {
       // Category filter
       if (State.shopCategory !== 'All' && getProductCatId(p) !== State.shopCategory) return false;
@@ -805,6 +865,11 @@
   function renderCategoriesPage() {
     const grid = $('#categoriesGrid');
     if (!grid) return;
+    const pendingHTML = catalogStateHTML();
+    if (pendingHTML) {
+      grid.innerHTML = pendingHTML;
+      return;
+    }
     const cats = DB.getCategories();
 
     grid.innerHTML = cats.map(c => {
@@ -864,7 +929,9 @@
     $('#detailTag').textContent = product.tag || 'STUDIO CURATED';
 
     const thumbs = $('#detailThumbnails');
-    const gallery = product.gallery && product.gallery.length ? product.gallery : [product.image];
+    const gallery = Array.from(
+      new Set([product.image, ...(Array.isArray(product.gallery) ? product.gallery : [])].filter(Boolean))
+    ).slice(0, 4);
     thumbs.innerHTML = gallery.map((img, i) => `
       <button class="thumb-btn ${i === 0 ? 'active' : ''}" data-thumb-src="${img}">
         <img src="${img}" alt="Thumbnail ${i}">
@@ -3463,6 +3530,13 @@
         return;
       }
 
+      // Catalog load retry (shown when the products/categories API is unreachable)
+      if (e.target.closest('[data-retry-catalog]')) {
+        e.preventDefault();
+        retryCatalogLoad();
+        return;
+      }
+
       // Quick view product click
       const viewEl = e.target.closest('[data-view-product]');
       if (viewEl) {
@@ -4037,6 +4111,7 @@
         const orderRes = await customerApiFetch('/api/orders', {
           method: 'POST',
           body: JSON.stringify({
+            originStore: STORE_SLUG,
             customerName: $('#chkName').value.trim(),
             customerEmail: $('#chkEmail').value.trim(),
             customerPhone: $('#chkPhone').value.trim(),
@@ -4052,7 +4127,8 @@
               productId: String(line.id),
               size: line.size,
               color: line.color,
-              qty: Number(line.qty || 1)
+              qty: Number(line.qty || 1),
+              originStore: STORE_SLUG
             }))
           })
         });

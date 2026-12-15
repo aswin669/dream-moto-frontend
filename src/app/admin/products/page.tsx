@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Search,
   Star,
+  Store,
   Trash2,
 } from "lucide-react";
 import { AdminLoginDialog } from "@/components/admin/AdminLoginDialog";
@@ -26,6 +27,7 @@ import {
   Input,
   Select,
 } from "@/components/admin/ui/primitives";
+import { useAdminBrand } from "@/context/AdminBrandContext";
 import { useAffiliateStore } from "@/context/AffiliateStoreContext";
 import {
   clearAdminSession,
@@ -36,16 +38,24 @@ import {
 } from "@/lib/adminAuth";
 import { CategoryApiError, listCategories } from "@/lib/categoriesApi";
 import {
+  bulkUpdateProductStorefronts,
   deleteProduct,
   getProductById,
   listProducts,
   updateProductStatus,
 } from "@/lib/productsApi";
-import type { Category, CategoryStore } from "@/types/category";
+import {
+  STOREFRONT_OPTIONS,
+  storefrontLabel,
+  storesOf,
+  type Category,
+  type CategoryStore,
+} from "@/types/category";
 import type { Product, ProductListMeta, ProductStatus } from "@/types/product";
 
 export default function AdminProductsPage() {
   const { notify } = useAffiliateStore();
+  const { selectedBrand } = useAdminBrand();
 
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [hasToken, setHasToken] = useState(false);
@@ -64,9 +74,12 @@ export default function AdminProductsPage() {
 
   const [storeFilter, setStoreFilter] = useState<"All" | CategoryStore>("All");
   const [categoryFilter, setCategoryFilter] = useState("All");
+  const [subcategoryFilter, setSubcategoryFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState<"All" | ProductStatus>("All");
   const [featuredOnly, setFeaturedOnly] = useState(false);
-  const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [stockFilter, setStockFilter] = useState<"All" | "in" | "low" | "out">(
+    "All"
+  );
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -76,6 +89,21 @@ export default function AdminProductsPage() {
   const [stockTarget, setStockTarget] = useState<Product | null>(null);
   const [deleting, setDeleting] = useState<Product | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+
+  // Bulk storefront assignment
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkStore, setBulkStore] = useState<CategoryStore>("d-zone");
+  const [bulkLoading, setBulkLoading] = useState(false);
+  const [bulkErrors, setBulkErrors] = useState<
+    Array<{ productId: string; name?: string; reason: string }>
+  >([]);
+
+  useEffect(() => {
+    setStoreFilter(selectedBrand === "all" ? "All" : selectedBrand);
+    setCategoryFilter("All");
+    setSubcategoryFilter("All");
+    setPage(1);
+  }, [selectedBrand]);
 
   useEffect(() => {
     const token = getAdminToken();
@@ -122,15 +150,22 @@ export default function AdminProductsPage() {
       const result = await listProducts({
         store: storeFilter === "All" ? undefined : storeFilter,
         categoryId: categoryFilter === "All" ? undefined : categoryFilter,
+        subcategoryId:
+          subcategoryFilter === "All" ? undefined : subcategoryFilter,
         status: statusFilter === "All" ? undefined : statusFilter,
         isFeatured: featuredOnly ? true : undefined,
-        lowStock: lowStockOnly ? true : undefined,
+        stock: stockFilter === "All" ? undefined : stockFilter,
         search: debouncedSearch || undefined,
         page,
         limit: 20,
       });
       setProducts(result.data);
       setMeta(result.meta);
+      // Selection is per page; drop ids no longer shown.
+      setSelectedIds((prev) => {
+        const visible = new Set(result.data.map((p) => p.id));
+        return new Set([...prev].filter((id) => visible.has(id)));
+      });
     } catch (err) {
       if (
         err instanceof CategoryApiError &&
@@ -149,9 +184,10 @@ export default function AdminProductsPage() {
   }, [
     storeFilter,
     categoryFilter,
+    subcategoryFilter,
     statusFilter,
     featuredOnly,
-    lowStockOnly,
+    stockFilter,
     debouncedSearch,
     page,
     handleAuthFailure,
@@ -241,9 +277,83 @@ export default function AdminProductsPage() {
   const filteredCategoriesForSelect =
     storeFilter === "All"
       ? categories
-      : categories.filter((c) => c.store === storeFilter);
+      : categories.filter((c) => storesOf(c).includes(storeFilter));
+
+  const subcategoriesForSelect =
+    categories.find((c) => c.id === categoryFilter)?.children ?? [];
+
+  const toggleSelected = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const allOnPageSelected =
+    products.length > 0 && products.every((p) => selectedIds.has(p.id));
+
+  const handleBulkStorefronts = async (mode: "add" | "remove") => {
+    const ids = [...selectedIds];
+    if (ids.length === 0) return;
+    setBulkLoading(true);
+    setBulkErrors([]);
+    try {
+      const updated = await bulkUpdateProductStorefronts(ids, {
+        [mode]: [bulkStore],
+      });
+      const byId = new Map(updated.map((p) => [p.id, p]));
+      setProducts((prev) => prev.map((p) => byId.get(p.id) ?? p));
+      setSelectedIds(new Set());
+      notify(
+        `${mode === "add" ? "Added" : "Removed"} ${updated.length} product${
+          updated.length === 1 ? "" : "s"
+        } ${mode === "add" ? "to" : "from"} ${storefrontLabel(bulkStore)}.`
+      );
+      // Removing from the filtered storefront drops rows from this view.
+      if (mode === "remove" && storeFilter === bulkStore) fetchProducts();
+    } catch (err) {
+      if (
+        err instanceof CategoryApiError &&
+        (err.status === 401 || err.status === 403)
+      ) {
+        handleAuthFailure();
+      }
+      const details = err instanceof CategoryApiError ? err.details : undefined;
+      setBulkErrors(
+        Array.isArray(details?.errors)
+          ? (details.errors as Array<{
+              productId: string;
+              name?: string;
+              reason: string;
+            }>)
+          : []
+      );
+      notify(
+        err instanceof Error ? err.message : "Bulk storefront update failed.",
+        "error"
+      );
+    } finally {
+      setBulkLoading(false);
+    }
+  };
 
   const columns: ColumnDef<Product>[] = [
+    {
+      key: "select",
+      header: "",
+      render: (row) => (
+        <input
+          type="checkbox"
+          aria-label={`Select ${row.name}`}
+          checked={selectedIds.has(row.id)}
+          onChange={() => toggleSelected(row.id)}
+          onClick={(e) => e.stopPropagation()}
+          className="rounded border-[#D1D5DB] text-[#ED1F24] focus:ring-[#ED1F24]"
+        />
+      ),
+    },
     {
       key: "name",
       header: "Product",
@@ -275,24 +385,43 @@ export default function AdminProductsPage() {
     },
     {
       key: "store",
-      header: "Store / Category",
-      render: (row) => (
-        <div>
-          <span
-            className={
-              row.store === "dream-moto"
-                ? "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#111111] text-white"
-                : "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200"
-            }
-          >
-            {row.store}
-          </span>
-          <div className="text-xs text-[#6B7280] mt-1">
-            {row.category?.name || "—"}
-            {row.subcategory ? ` · ${row.subcategory}` : ""}
+      header: "Storefronts / Category",
+      render: (row) => {
+        const stores = storesOf(row);
+        return (
+          <div>
+            <div className="flex flex-wrap gap-1">
+              {stores.length === 0 && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F3F4F6] text-[#6B7280] border border-dashed border-[#D1D5DB]">
+                  No storefront
+                </span>
+              )}
+              {stores.map((st) => {
+                const opt = STOREFRONT_OPTIONS.find((o) => o.value === st);
+                const badgeCls =
+                  st === "dream-moto"
+                    ? "bg-[#111111] text-white"
+                    : st === "d-zone"
+                      ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                      : "bg-amber-50 text-amber-800 border border-amber-200";
+                return (
+                  <span
+                    key={st}
+                    title={opt?.label || st}
+                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${badgeCls}`}
+                  >
+                    {opt?.short || st}
+                  </span>
+                );
+              })}
+            </div>
+            <div className="text-xs text-[#6B7280] mt-1">
+              {row.category?.name || "—"}
+              {row.subcategory ? ` · ${row.subcategory}` : ""}
+            </div>
           </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: "price",
@@ -398,9 +527,8 @@ export default function AdminProductsPage() {
             Products Catalog
           </h2>
           <p className="text-xs sm:text-sm text-[#6B7280] mt-0.5">
-            Manage products, variants, media uploads, and stock across{" "}
-            <span className="font-medium text-[#111111]">dream-moto</span> and{" "}
-            <span className="font-medium text-[#111111]">dream-decore</span>.
+            One product record per item, shown on any mix of D-Zone, Dream
+            Moto and Decore Dreams, with one shared stock.
           </p>
         </div>
 
@@ -480,14 +608,18 @@ export default function AdminProductsPage() {
                   className="w-36"
                 >
                   <option value="All">All Stores</option>
-                  <option value="dream-moto">dream-moto</option>
-                  <option value="dream-decore">dream-decore</option>
+                  {STOREFRONT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </Select>
 
                 <Select
                   value={categoryFilter}
                   onChange={(e) => {
                     setCategoryFilter(e.target.value);
+                    setSubcategoryFilter("All");
                     setPage(1);
                   }}
                   className="w-40"
@@ -498,6 +630,37 @@ export default function AdminProductsPage() {
                       {c.name}
                     </option>
                   ))}
+                </Select>
+
+                <Select
+                  value={subcategoryFilter}
+                  onChange={(e) => {
+                    setSubcategoryFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  disabled={subcategoriesForSelect.length === 0}
+                  className="w-40"
+                >
+                  <option value="All">All Subcategories</option>
+                  {subcategoriesForSelect.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </Select>
+
+                <Select
+                  value={stockFilter}
+                  onChange={(e) => {
+                    setStockFilter(e.target.value as "All" | "in" | "low" | "out");
+                    setPage(1);
+                  }}
+                  className="w-32"
+                >
+                  <option value="All">All Stock</option>
+                  <option value="in">In stock</option>
+                  <option value="low">Low stock</option>
+                  <option value="out">Out of stock</option>
                 </Select>
 
                 <Select
@@ -539,17 +702,6 @@ export default function AdminProductsPage() {
                 />
                 Featured only
               </label>
-              <label className="inline-flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={lowStockOnly}
-                  onChange={(e) => {
-                    setLowStockOnly(e.target.checked);
-                    setPage(1);
-                  }}
-                />
-                Low stock only (≤ 5)
-              </label>
               <span className="ml-auto text-[#6B7280]">
                 Total: <strong className="text-[#111111]">{meta.total}</strong>{" "}
                 products
@@ -563,6 +715,85 @@ export default function AdminProductsPage() {
               <Button size="sm" variant="outline" onClick={fetchProducts}>
                 Retry
               </Button>
+            </div>
+          )}
+
+          {/* Bulk storefront assignment */}
+          <Card className="p-3 flex flex-wrap items-center gap-2 text-xs">
+            <label className="inline-flex items-center gap-2 cursor-pointer text-[#4B5563]">
+              <input
+                type="checkbox"
+                checked={allOnPageSelected}
+                onChange={() =>
+                  setSelectedIds(
+                    allOnPageSelected
+                      ? new Set()
+                      : new Set(products.map((p) => p.id))
+                  )
+                }
+                className="rounded border-[#D1D5DB] text-[#ED1F24] focus:ring-[#ED1F24]"
+              />
+              Select page
+            </label>
+            <span className="text-[#6B7280]">
+              <strong className="text-[#111111]">{selectedIds.size}</strong>{" "}
+              selected
+            </span>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <Store className="w-3.5 h-3.5 text-[#6B7280]" />
+              <Select
+                value={bulkStore}
+                onChange={(e) => setBulkStore(e.target.value as CategoryStore)}
+                className="w-36"
+              >
+                {STOREFRONT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </Select>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={selectedIds.size === 0 || bulkLoading}
+                onClick={() => handleBulkStorefronts("add")}
+              >
+                Add to storefront
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={selectedIds.size === 0 || bulkLoading}
+                onClick={() => handleBulkStorefronts("remove")}
+                title="Removes the products from this storefront only; they are not deleted"
+              >
+                Remove from storefront
+              </Button>
+            </div>
+          </Card>
+
+          {bulkErrors.length > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 space-y-1">
+              <div className="flex items-center justify-between gap-3">
+                <strong>Nothing was changed. Fix these products or deselect them:</strong>
+                <button
+                  type="button"
+                  className="text-amber-700 hover:underline"
+                  onClick={() => setBulkErrors([])}
+                >
+                  Dismiss
+                </button>
+              </div>
+              <ul className="list-disc pl-5">
+                {bulkErrors.map((e) => (
+                  <li key={e.productId}>
+                    {e.name ||
+                      products.find((p) => p.id === e.productId)?.name ||
+                      e.productId}
+                    : {e.reason}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
@@ -666,6 +897,10 @@ export default function AdminProductsPage() {
               {deleting?.name}
             </span>{" "}
             ({deleting?.sku})?
+          </p>
+          <p className="text-xs text-[#6B7280]">
+            This deletes the product from every storefront. To take it off one
+            storefront only, use Edit or the storefront bulk actions instead.
           </p>
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E5E7EB]">
             <Button

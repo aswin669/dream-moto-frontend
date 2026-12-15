@@ -8,6 +8,7 @@ import type {
   ProductListResult,
   ProductPayload,
   ProductStatus,
+  StorefrontChange,
 } from "@/types/product";
 
 async function productRequest<T>(
@@ -32,6 +33,7 @@ export async function listProducts(
   const params = new URLSearchParams();
   if (query?.store) params.set("store", query.store);
   if (query?.categoryId) params.set("categoryId", query.categoryId);
+  if (query?.subcategoryId) params.set("subcategoryId", query.subcategoryId);
   if (query?.status) params.set("status", query.status);
   if (typeof query?.isFeatured === "boolean") {
     params.set("isFeatured", String(query.isFeatured));
@@ -42,6 +44,7 @@ export async function listProducts(
   if (query?.lowStockThreshold !== undefined) {
     params.set("lowStockThreshold", String(query.lowStockThreshold));
   }
+  if (query?.stock) params.set("stock", query.stock);
   if (query?.search?.trim()) params.set("search", query.search.trim());
   if (query?.page) params.set("page", String(query.page));
   if (query?.limit) params.set("limit", String(query.limit));
@@ -155,4 +158,38 @@ export async function listLowStockInventory(query?: {
   };
 
   return { data: Array.isArray(res.data) ? res.data : [], meta };
+}
+
+/** Add or remove storefronts on one product. The product itself is never deleted. */
+export async function updateProductStorefronts(
+  id: string,
+  change: StorefrontChange
+): Promise<Product> {
+  const res = await productRequest<Product>(
+    `/api/admin/products/${encodeURIComponent(id)}/storefronts`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(change),
+    }
+  );
+  return res.data;
+}
+
+/**
+ * Add or remove storefronts on up to 200 products. All-or-nothing: if any
+ * product cannot take the change, nothing is saved and the ApiError's
+ * `details.errors` lists `{ productId, name?, reason }` per failing product.
+ */
+export async function bulkUpdateProductStorefronts(
+  productIds: string[],
+  change: StorefrontChange
+): Promise<Product[]> {
+  const res = await productRequest<Product[]>(
+    "/api/admin/products/bulk/storefronts",
+    {
+      method: "POST",
+      body: JSON.stringify({ productIds, ...change }),
+    }
+  );
+  return Array.isArray(res.data) ? res.data : [];
 }

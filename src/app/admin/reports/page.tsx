@@ -13,6 +13,7 @@ import {
 import { AdminLoginDialog } from "@/components/admin/AdminLoginDialog";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { Button, Card, Select } from "@/components/admin/ui/primitives";
+import { useAdminBrand } from "@/context/AdminBrandContext";
 import { useAffiliateStore } from "@/context/AffiliateStoreContext";
 import {
   clearAdminSession,
@@ -38,10 +39,11 @@ import {
   moderateAdminReview,
   type ProductReview,
 } from "@/lib/reviewsApi";
-import type { CategoryStore } from "@/types/category";
+import { STOREFRONT_OPTIONS, type CategoryStore } from "@/types/category";
 
 export default function AdminReportsPage() {
   const { notify } = useAffiliateStore();
+  const { selectedBrand } = useAdminBrand();
 
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [hasToken, setHasToken] = useState(false);
@@ -55,6 +57,10 @@ export default function AdminReportsPage() {
   const [reviews, setReviews] = useState<ProductReview[]>([]);
   const [contacts, setContacts] = useState<ContactInquiry[]>([]);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    setStoreFilter(selectedBrand === "all" ? "All" : selectedBrand);
+  }, [selectedBrand]);
 
   useEffect(() => {
     const token = getAdminToken();
@@ -215,8 +221,11 @@ export default function AdminReportsPage() {
               className="w-40"
             >
               <option value="All">All Stores</option>
-              <option value="dream-moto">dream-moto</option>
-              <option value="dream-decore">dream-decore</option>
+              {STOREFRONT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </Select>
 
             <Select
@@ -269,6 +278,38 @@ export default function AdminReportsPage() {
               </div>
             </Card>
           </div>
+
+          {dashboard?.revenueByStorefront && dashboard.revenueByStorefront.length > 0 && (
+            <Card className="p-4">
+              <h3 className="text-sm font-semibold text-[#111111] mb-3">
+                Revenue by Storefront
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {dashboard.revenueByStorefront.map((item) => {
+                  const opt = STOREFRONT_OPTIONS.find((o) => o.value === item.store);
+                  return (
+                    <div
+                      key={item.store}
+                      className="rounded-lg border border-[#E5E7EB] p-3 bg-[#F8F9FA]"
+                    >
+                      <div className="flex items-center justify-between text-xs text-[#6B7280]">
+                        <span className="font-semibold text-[#111111]">
+                          {opt?.label || item.store}
+                        </span>
+                        <span>{item.percent}%</span>
+                      </div>
+                      <div className="text-base font-bold text-[#111111] mt-1">
+                        ₹{Number(item.revenue ?? 0).toLocaleString("en-IN")}
+                      </div>
+                      <div className="text-[11px] text-[#6B7280] mt-0.5">
+                        {item.orders} orders
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          )}
 
           {/* Visitor Analytics & Category Breakdown */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

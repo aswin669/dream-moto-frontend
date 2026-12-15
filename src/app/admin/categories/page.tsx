@@ -2,6 +2,10 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  ChevronDown,
+  ChevronRight,
+  CornerDownRight,
+  FolderPlus,
   Lock,
   LogOut,
   Pencil,
@@ -22,6 +26,7 @@ import {
   Input,
   Select,
 } from "@/components/admin/ui/primitives";
+import { useAdminBrand } from "@/context/AdminBrandContext";
 import { useAffiliateStore } from "@/context/AffiliateStoreContext";
 import {
   clearAdminSession,
@@ -37,14 +42,36 @@ import {
   listCategories,
   updateCategoryStatus,
 } from "@/lib/categoriesApi";
-import type {
-  Category,
-  CategoryStatus,
-  CategoryStore,
+import {
+  STOREFRONT_OPTIONS,
+  storefrontLabel,
+  storesOf,
+  type Category,
+  type CategoryStatus,
+  type CategoryStore,
 } from "@/types/category";
+
+/** A table row: a top-level category or one of its subcategories. */
+type CategoryRow = Category & { depth: 0 | 1; parentName?: string };
+
+function replaceInTree(list: Category[], updated: Category): Category[] {
+  return list.map((c) => {
+    if (c.id === updated.id) return { ...c, ...updated, children: c.children };
+    if (c.children?.some((ch) => ch.id === updated.id)) {
+      return {
+        ...c,
+        children: c.children.map((ch) =>
+          ch.id === updated.id ? { ...ch, ...updated } : ch
+        ),
+      };
+    }
+    return c;
+  });
+}
 
 export default function AdminCategoriesPage() {
   const { notify } = useAffiliateStore();
+  const { selectedBrand } = useAdminBrand();
 
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [hasToken, setHasToken] = useState(false);
@@ -64,6 +91,12 @@ export default function AdminCategoriesPage() {
   const [deleting, setDeleting] = useState<Category | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [parentForNew, setParentForNew] = useState<Category | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    setStoreFilter(selectedBrand === "all" ? "All" : selectedBrand);
+  }, [selectedBrand]);
 
   useEffect(() => {
     const token = getAdminToken();
@@ -158,9 +191,7 @@ export default function AdminCategoriesPage() {
     setTogglingId(row.id);
     try {
       const updated = await updateCategoryStatus(row.id, nextStatus);
-      setCategories((prev) =>
-        prev.map((c) => (c.id === row.id ? { ...c, ...updated } : c))
-      );
+      setCategories((prev) => replaceInTree(prev, updated));
       notify(`${row.name} marked as ${nextStatus}.`);
     } catch (err) {
       if (
@@ -183,7 +214,21 @@ export default function AdminCategoriesPage() {
     setDeleteLoading(true);
     try {
       await deleteCategory(deleting.id);
-      setCategories((prev) => prev.filter((c) => c.id !== deleting.id));
+      setCategories((prev) =>
+        prev
+          .filter((c) => c.id !== deleting.id)
+          .map((c) =>
+            c.children?.some((ch) => ch.id === deleting.id)
+              ? {
+                  ...c,
+                  children: c.children.filter((ch) => ch.id !== deleting.id),
+                  subcategories: c.subcategories.filter(
+                    (s) => s !== deleting.name
+                  ),
+                }
+              : c
+          )
+      );
       notify(`Deleted category "${deleting.name}".`);
       setDeleting(null);
     } catch (err) {
@@ -202,14 +247,58 @@ export default function AdminCategoriesPage() {
     }
   };
 
-  const columns: ColumnDef<Category>[] = [
+  // Parents followed by their subcategories. Sorting is left off so the
+  // tree order (server sortOrder) is kept.
+  const rows: CategoryRow[] = categories.flatMap((c) => [
+    { ...c, depth: 0 as const },
+    ...(collapsed.has(c.id)
+      ? []
+      : (c.children ?? []).map((ch) => ({
+          ...ch,
+          depth: 1 as const,
+          parentName: c.name,
+        }))),
+  ]);
+
+  const toggleCollapsed = (id: string) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const columns: ColumnDef<CategoryRow>[] = [
     {
       key: "name",
       header: "Category",
-      sortable: true,
-      sortValue: (row) => row.name,
       render: (row) => (
-        <div className="flex items-center gap-3 min-w-[200px]">
+        <div
+          className={`flex items-center gap-3 min-w-[200px] ${
+            row.depth === 1 ? "pl-8" : ""
+          }`}
+        >
+          {row.depth === 1 ? (
+            <CornerDownRight className="w-3.5 h-3.5 text-[#9CA3AF] shrink-0" />
+          ) : (row.children?.length ?? 0) > 0 ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleCollapsed(row.id);
+              }}
+              className="text-[#6B7280] hover:text-[#111111] shrink-0"
+              aria-label={collapsed.has(row.id) ? "Expand" : "Collapse"}
+            >
+              {collapsed.has(row.id) ? (
+                <ChevronRight className="w-4 h-4" />
+              ) : (
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </button>
+          ) : (
+            <span className="w-4 shrink-0" />
+          )}
           {row.image ? (
             <img
               src={row.image}
@@ -234,56 +323,58 @@ export default function AdminCategoriesPage() {
     },
     {
       key: "store",
-      header: "Store",
-      sortable: true,
-      sortValue: (row) => row.store,
-      render: (row) => (
-        <span
-          className={
-            row.store === "dream-moto"
-              ? "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#111111] text-white"
-              : "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200"
-          }
-        >
-          {row.store}
-        </span>
-      ),
-    },
-    {
-      key: "subcategories",
-      header: "Subcategories",
+      header: "Storefronts",
       render: (row) => {
-        const subs = Array.isArray(row.subcategories) ? row.subcategories : [];
-        if (subs.length === 0) {
-          return <span className="text-xs text-[#9CA3AF]">—</span>;
-        }
-        const visible = subs.slice(0, 3);
-        const extra = subs.length - visible.length;
+        const stores = storesOf(row);
         return (
-          <div className="flex flex-wrap gap-1 max-w-[240px]">
-            {visible.map((sub) => (
-              <span
-                key={sub}
-                className="px-2 py-0.5 rounded-md text-[11px] bg-[#F3F4F6] text-[#374151] border border-[#E5E7EB]"
-              >
-                {sub}
-              </span>
-            ))}
-            {extra > 0 && (
-              <span className="px-2 py-0.5 rounded-md text-[11px] bg-[#F3F4F6] text-[#6B7280]">
-                +{extra}
-              </span>
-            )}
+          <div
+            className={`flex flex-wrap gap-1 ${row.depth === 1 ? "opacity-60" : ""}`}
+            title={row.depth === 1 ? "Inherited from parent category" : undefined}
+          >
+            {stores.map((st) => {
+              const opt = STOREFRONT_OPTIONS.find((o) => o.value === st);
+              const badgeCls =
+                st === "dream-moto"
+                  ? "bg-[#111111] text-white"
+                  : st === "d-zone"
+                    ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                    : "bg-amber-50 text-amber-800 border border-amber-200";
+              return (
+                <span
+                  key={st}
+                  title={opt?.label || st}
+                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${badgeCls}`}
+                >
+                  {opt?.label || st}
+                </span>
+              );
+            })}
           </div>
         );
       },
     },
     {
+      key: "subcategories",
+      header: "Level",
+      render: (row) =>
+        row.depth === 1 ? (
+          <span className="text-xs text-[#6B7280]">
+            Subcategory of {row.parentName}
+          </span>
+        ) : (
+          <span className="text-xs text-[#6B7280]">
+            {(row.children?.length ?? 0) === 0
+              ? "No subcategories"
+              : `${row.children?.length} subcategor${
+                  row.children?.length === 1 ? "y" : "ies"
+                }`}
+          </span>
+        ),
+    },
+    {
       key: "productCount",
       header: "Products",
       align: "right",
-      sortable: true,
-      sortValue: (row) => row.productCount ?? 0,
       render: (row) => (
         <span className="font-medium text-[#111111]">
           {row.productCount ?? 0}
@@ -294,8 +385,6 @@ export default function AdminCategoriesPage() {
       key: "sortOrder",
       header: "Order",
       align: "right",
-      sortable: true,
-      sortValue: (row) => row.sortOrder ?? 0,
       render: (row) => (
         <span className="text-xs font-mono text-[#6B7280]">
           {row.sortOrder ?? 0}
@@ -305,8 +394,6 @@ export default function AdminCategoriesPage() {
     {
       key: "status",
       header: "Status",
-      sortable: true,
-      sortValue: (row) => row.status,
       render: (row) => <StatusBadge status={row.status} />,
     },
     {
@@ -315,6 +402,20 @@ export default function AdminCategoriesPage() {
       align: "right",
       render: (row) => (
         <div className="inline-flex items-center justify-end gap-1">
+          {row.depth === 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              title="Add subcategory"
+              onClick={() => {
+                setEditing(null);
+                setParentForNew(row);
+                setFormOpen(true);
+              }}
+            >
+              <FolderPlus className="w-3.5 h-3.5" />
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"
@@ -357,9 +458,10 @@ export default function AdminCategoriesPage() {
             Store Categories
           </h2>
           <p className="text-xs sm:text-sm text-[#6B7280] mt-0.5">
-            Manage categories, subcategories, sort order, and visibility for{" "}
-            <span className="font-medium text-[#111111]">dream-moto</span> and{" "}
-            <span className="font-medium text-[#111111]">dream-decore</span>.
+            Manage categories, subcategories, sort order, and visibility across{" "}
+            <span className="font-medium text-[#111111]">D-Zone</span>,{" "}
+            <span className="font-medium text-[#111111]">Dream Moto</span>, and{" "}
+            <span className="font-medium text-[#111111]">Decore Dreams</span>.
           </p>
         </div>
 
@@ -378,6 +480,7 @@ export default function AdminCategoriesPage() {
                 variant="primary"
                 onClick={() => {
                   setEditing(null);
+                  setParentForNew(null);
                   setFormOpen(true);
                 }}
               >
@@ -437,8 +540,11 @@ export default function AdminCategoriesPage() {
                   className="w-40"
                 >
                   <option value="All">All Stores</option>
-                  <option value="dream-moto">dream-moto</option>
-                  <option value="dream-decore">dream-decore</option>
+                  {STOREFRONT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </Select>
 
                 <Select
@@ -479,7 +585,7 @@ export default function AdminCategoriesPage() {
 
           {/* Table */}
           <DataTable
-            data={categories}
+            data={rows}
             columns={columns}
             rowKey={(row) => row.id}
             loading={loading}
@@ -501,20 +607,18 @@ export default function AdminCategoriesPage() {
         onClose={() => {
           setFormOpen(false);
           setEditing(null);
+          setParentForNew(null);
         }}
         editing={editing}
+        parentCategory={parentForNew}
         defaultStore={storeFilter === "All" ? "dream-moto" : storeFilter}
         onAuthError={handleAuthFailure}
         onSaved={(saved, isEdit) => {
-          if (isEdit) {
-            setCategories((prev) =>
-              prev.map((c) => (c.id === saved.id ? saved : c))
-            );
-            notify(`Updated category "${saved.name}".`);
-          } else {
-            fetchCategories();
-            notify(`Created category "${saved.name}".`);
-          }
+          // Saving can change subcategories and inherited storefronts, so
+          // reload the tree rather than patching it locally.
+          fetchCategories();
+          const kind = saved.parentId ? "subcategory" : "category";
+          notify(`${isEdit ? "Updated" : "Created"} ${kind} "${saved.name}".`);
         }}
       />
 
@@ -531,8 +635,14 @@ export default function AdminCategoriesPage() {
             <span className="font-semibold text-[#111111]">
               {deleting?.name}
             </span>{" "}
-            ({deleting?.store})?
+            ({deleting ? storesOf(deleting).map(storefrontLabel).join(", ") : ""})?
           </p>
+          {deleting && !deleting.parentId && (deleting.children?.length ?? 0) > 0 && (
+            <p className="text-xs text-[#6B7280]">
+              Its {deleting.children?.length} subcategories are deleted too. A
+              category that still has products cannot be deleted.
+            </p>
+          )}
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E5E7EB]">
             <Button
               variant="outline"

@@ -23,12 +23,14 @@ export interface ShippingAddress {
 
 export interface CreateOrderItemInput {
   productId: string;
+  originStore?: CategoryStore;
   size?: string;
   color?: string;
   qty: number;
 }
 
 export interface CreateOrderPayload {
+  originStore?: CategoryStore;
   customerName: string;
   customerEmail: string;
   customerPhone: string;

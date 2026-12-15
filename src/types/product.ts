@@ -8,6 +8,13 @@ export interface ProductCategorySummary {
   slug: string;
 }
 
+export interface ProductDimensions {
+  length?: number | null;
+  width?: number | null;
+  height?: number | null;
+  unit?: string | null;
+}
+
 export interface ProductVariant {
   id?: string;
   productId?: string;
@@ -20,10 +27,12 @@ export interface ProductVariant {
 
 export interface Product {
   id: string;
-  store: CategoryStore;
+  store: CategoryStore | null;
+  stores?: CategoryStore[];
   categoryId: string;
   category?: ProductCategorySummary | null;
   subcategory?: string;
+  subcategoryId?: string | null;
   name: string;
   slug: string;
   sku: string;
@@ -34,6 +43,7 @@ export interface Product {
   status: ProductStatus;
   isFeatured: boolean;
   isBestseller: boolean;
+  isNewArrival?: boolean;
   tag?: string;
   image?: string;
   gallery?: string[];
@@ -41,6 +51,10 @@ export interface Product {
   specs?: Record<string, string>;
   sizes?: string[];
   colors?: string[];
+  weight?: string | null;
+  dimensions?: ProductDimensions | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
   rating?: number;
   ratingCount?: number;
   variants?: ProductVariant[];
@@ -49,9 +63,12 @@ export interface Product {
 }
 
 export interface ProductPayload {
-  store: CategoryStore;
+  store?: CategoryStore;
+  stores: CategoryStore[];
   categoryId: string;
   subcategory?: string;
+  /** Subcategory row id; null clears it. Takes precedence over `subcategory`. */
+  subcategoryId?: string | null;
   name: string;
   slug: string;
   sku: string;
@@ -60,6 +77,7 @@ export interface ProductPayload {
   status: ProductStatus;
   isFeatured?: boolean;
   isBestseller?: boolean;
+  isNewArrival?: boolean;
   tag?: string;
   image?: string;
   gallery?: string[];
@@ -67,6 +85,10 @@ export interface ProductPayload {
   specs?: Record<string, string>;
   sizes?: string[];
   colors?: string[];
+  weight?: string | null;
+  dimensions?: ProductDimensions | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
   stock?: number;
   variants?: ProductVariant[];
 }
@@ -74,10 +96,13 @@ export interface ProductPayload {
 export interface ProductListQuery {
   store?: CategoryStore;
   categoryId?: string;
+  subcategoryId?: string;
   status?: ProductStatus;
   isFeatured?: boolean;
+  isNewArrival?: boolean;
   lowStock?: boolean;
   lowStockThreshold?: number;
+  stock?: "in" | "low" | "out";
   search?: string;
   page?: number;
   limit?: number;
@@ -98,7 +123,7 @@ export interface ProductListResult {
 export interface LowStockItem {
   productId: string;
   productName: string;
-  store: CategoryStore;
+  store: CategoryStore | null;
   sku: string;
   productStock: number;
   variantId?: string | null;
@@ -123,4 +148,9 @@ export interface UploadedMedia {
   filename: string;
   mimeType: string;
   size: number;
+}
+
+export interface StorefrontChange {
+  add?: CategoryStore[];
+  remove?: CategoryStore[];
 }

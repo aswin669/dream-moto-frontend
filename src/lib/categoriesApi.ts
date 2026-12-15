@@ -5,6 +5,9 @@ import type {
   CategoryListQuery,
   CategoryPayload,
   CategoryStatus,
+  CategoryStore,
+  CategoryStoreImpact,
+  SubcategoryPayload,
 } from "@/types/category";
 
 export { ApiError as CategoryApiError };
@@ -79,5 +82,29 @@ export async function deleteCategory(
     {
       method: "DELETE",
     }
+  );
+}
+
+export async function createSubcategory(
+  parentId: string,
+  payload: SubcategoryPayload
+): Promise<Category> {
+  return request<Category>(
+    `/api/admin/categories/${encodeURIComponent(parentId)}/subcategories`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+/** Preview what removing `store` from a category would affect. */
+export async function getCategoryStoreImpact(
+  id: string,
+  store: CategoryStore
+): Promise<CategoryStoreImpact> {
+  return request<CategoryStoreImpact>(
+    `/api/admin/categories/${encodeURIComponent(id)}/impact?store=${encodeURIComponent(store)}`,
+    { method: "GET" }
   );
 }

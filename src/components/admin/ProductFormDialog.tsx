@@ -11,7 +11,13 @@ import {
 } from "@/components/admin/ui/primitives";
 import { createProduct, updateProduct } from "@/lib/productsApi";
 import { uploadAdminMedia } from "@/lib/uploadApi";
-import type { Category, CategoryStore } from "@/types/category";
+import {
+  STOREFRONT_OPTIONS,
+  storefrontLabel,
+  storesOf,
+  type Category,
+  type CategoryStore,
+} from "@/types/category";
 import type {
   Product,
   ProductPayload,
@@ -33,7 +39,8 @@ function generateUniqueSku(
   categoryLabel: string,
   existingSkus: string[]
 ): string {
-  const storePrefix = store === "dream-decore" ? "DD" : "DM";
+  const storePrefix =
+    store === "dream-decore" ? "DD" : store === "d-zone" ? "DZ" : "DM";
   const cleanedCat = categoryLabel.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
   const catPrefix = (cleanedCat.slice(0, 3) || "PRD").padEnd(3, "X");
   const used = new Set(existingSkus.map((s) => s.trim().toUpperCase()).filter(Boolean));
@@ -87,9 +94,10 @@ export function ProductFormDialog({
   onSaved: (product: Product, isEdit: boolean) => void;
   onAuthError?: () => void;
 }) {
-  const [store, setStore] = useState<CategoryStore>(defaultStore);
+  // New products start with no storefront: the admin picks them explicitly.
+  const [stores, setStores] = useState<CategoryStore[]>([]);
   const [categoryId, setCategoryId] = useState("");
-  const [subcategory, setSubcategory] = useState("");
+  const [subcategoryId, setSubcategoryId] = useState("");
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
@@ -102,37 +110,78 @@ export function ProductFormDialog({
   const [tag, setTag] = useState("");
   const [isFeatured, setIsFeatured] = useState(false);
   const [isBestseller, setIsBestseller] = useState(false);
-  const [image, setImage] = useState("");
-  const [gallery, setGallery] = useState<string[]>([]);
-  const [galleryInput, setGalleryInput] = useState("");
+  const [isNewArrival, setIsNewArrival] = useState(false);
+  const [imageSlots, setImageSlots] = useState<[string, string, string, string]>([
+    "",
+    "",
+    "",
+    "",
+  ]);
+  const [uploadingSlot, setUploadingSlot] = useState<number | null>(null);
   const [description, setDescription] = useState("");
   const [sizesInput, setSizesInput] = useState("");
   const [colorsInput, setColorsInput] = useState("");
+  const [weight, setWeight] = useState("");
+  const [dimLength, setDimLength] = useState("");
+  const [dimWidth, setDimWidth] = useState("");
+  const [dimHeight, setDimHeight] = useState("");
+  const [seoTitle, setSeoTitle] = useState("");
+  const [seoDescription, setSeoDescription] = useState("");
   const [specsRows, setSpecsRows] = useState<SpecRow[]>([]);
   const [variants, setVariants] = useState<ProductVariant[]>([]);
 
-  const [uploadingPrimary, setUploadingPrimary] = useState(false);
-  const [uploadingGallery, setUploadingGallery] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Only top-level categories can hold products; subcategories are picked
+  // separately below.
+  const topLevelCategories = useMemo(
+    () => categories.filter((c) => !c.parentId),
+    [categories]
+  );
+
+  // A product's storefronts must all be on its category, so offer only the
+  // categories that cover every checked storefront. The current choice
+  // stays listed (flagged) so editing never silently swaps it.
   const storeCategories = useMemo(
-    () => categories.filter((c) => c.store === store),
-    [categories, store]
+    () =>
+      topLevelCategories.filter((c) => {
+        if (c.id === categoryId) return true;
+        const catStores = storesOf(c);
+        return stores.every((s) => catStores.includes(s));
+      }),
+    [topLevelCategories, stores, categoryId]
   );
 
   const selectedCategory = useMemo(
-    () => storeCategories.find((c) => c.id === categoryId) || null,
-    [storeCategories, categoryId]
+    () => topLevelCategories.find((c) => c.id === categoryId) || null,
+    [topLevelCategories, categoryId]
   );
+
+  const missingStores = useMemo(() => {
+    if (!selectedCategory) return [];
+    const catStores = storesOf(selectedCategory);
+    return stores.filter((s) => !catStores.includes(s));
+  }, [selectedCategory, stores]);
+
+  const subcategoryOptions = selectedCategory?.children ?? [];
 
   useEffect(() => {
     if (!open) return;
     setError(null);
     if (editing) {
-      setStore(editing.store);
+      setStores(storesOf(editing));
       setCategoryId(editing.categoryId || "");
-      setSubcategory(editing.subcategory || "");
+      // Older records may carry only the subcategory name; match it to a row.
+      const editCat = categories.find((c) => c.id === editing.categoryId);
+      const byName = editing.subcategory?.trim().toLowerCase();
+      setSubcategoryId(
+        editing.subcategoryId ||
+          (byName
+            ? editCat?.children?.find((ch) => ch.name.toLowerCase() === byName)?.id
+            : undefined) ||
+          ""
+      );
       setName(editing.name);
       setSlug(editing.slug);
       setSlugEdited(true);
@@ -145,12 +194,18 @@ export function ProductFormDialog({
       setTag(editing.tag || "");
       setIsFeatured(Boolean(editing.isFeatured));
       setIsBestseller(Boolean(editing.isBestseller));
-      setImage(editing.image || "");
-      setGallery(Array.isArray(editing.gallery) ? editing.gallery : []);
-      setGalleryInput("");
+      setIsNewArrival(Boolean(editing.isNewArrival));
+      const g = Array.isArray(editing.gallery) ? editing.gallery : [];
+      setImageSlots([editing.image || "", g[0] || "", g[1] || "", g[2] || ""]);
       setDescription(editing.description || "");
       setSizesInput((editing.sizes || []).join(", "));
       setColorsInput((editing.colors || []).join(", "));
+      setWeight(editing.weight || "");
+      setDimLength(editing.dimensions?.length != null ? String(editing.dimensions.length) : "");
+      setDimWidth(editing.dimensions?.width != null ? String(editing.dimensions.width) : "");
+      setDimHeight(editing.dimensions?.height != null ? String(editing.dimensions.height) : "");
+      setSeoTitle(editing.seoTitle || "");
+      setSeoDescription(editing.seoDescription || "");
       const specEntries = editing.specs ? Object.entries(editing.specs) : [];
       setSpecsRows(specEntries.map(([key, value]) => ({ key, value: String(value) })));
       setVariants(
@@ -165,21 +220,13 @@ export function ProductFormDialog({
           : []
       );
     } else {
-      const initialCats = categories.filter((c) => c.store === defaultStore);
-      const firstCat = initialCats[0];
-      setStore(defaultStore);
-      setCategoryId(firstCat?.id || "");
-      setSubcategory("");
+      setStores([]);
+      setCategoryId("");
+      setSubcategoryId("");
       setName("");
       setSlug("");
       setSlugEdited(false);
-      setSku(
-        generateUniqueSku(
-          defaultStore,
-          firstCat?.slug || firstCat?.name || "PRD",
-          existingSkus
-        )
-      );
+      setSku(generateUniqueSku(defaultStore, "PRD", existingSkus));
       setSkuEdited(false);
       setPrice("");
       setOldPrice("");
@@ -188,28 +235,34 @@ export function ProductFormDialog({
       setTag("");
       setIsFeatured(false);
       setIsBestseller(false);
-      setImage("");
-      setGallery([]);
-      setGalleryInput("");
+      setIsNewArrival(false);
+      setImageSlots(["", "", "", ""]);
       setDescription("");
       setSizesInput("");
       setColorsInput("");
+      setWeight("");
+      setDimLength("");
+      setDimWidth("");
+      setDimHeight("");
+      setSeoTitle("");
+      setSeoDescription("");
       setSpecsRows([]);
       setVariants([]);
     }
   }, [open, editing, defaultStore, categories]);
 
-  const handleStoreChange = (nextStore: CategoryStore) => {
-    setStore(nextStore);
-    const nextCats = categories.filter((c) => c.store === nextStore);
-    const firstCat = nextCats[0];
-    setCategoryId(firstCat?.id || "");
-    setSubcategory("");
-    if (!editing && !skuEdited) {
+  const handleToggleStore = (targetStore: CategoryStore) => {
+    // The chosen category is kept even if it no longer covers every
+    // storefront; the form flags the mismatch instead of swapping it.
+    const nextStores = stores.includes(targetStore)
+      ? stores.filter((s) => s !== targetStore)
+      : [...stores, targetStore];
+    setStores(nextStores);
+    if (!editing && !skuEdited && nextStores.length > 0) {
       setSku(
         generateUniqueSku(
-          nextStore,
-          firstCat?.slug || firstCat?.name || "PRD",
+          nextStores[0],
+          selectedCategory?.slug || selectedCategory?.name || "PRD",
           existingSkus
         )
       );
@@ -218,11 +271,15 @@ export function ProductFormDialog({
 
   const handleCategoryChange = (nextCatId: string) => {
     setCategoryId(nextCatId);
+    const nextCat = topLevelCategories.find((c) => c.id === nextCatId);
+    if (!nextCat?.children?.some((ch) => ch.id === subcategoryId)) {
+      setSubcategoryId("");
+    }
     if (!editing && !skuEdited) {
-      const cat = storeCategories.find((c) => c.id === nextCatId);
+      const cat = nextCat;
       setSku(
         generateUniqueSku(
-          store,
+          stores[0] || defaultStore,
           cat?.slug || cat?.name || "PRD",
           existingSkus
         )
@@ -237,41 +294,21 @@ export function ProductFormDialog({
     }
   };
 
-  const handlePrimaryUpload = async (file: File) => {
-    setUploadingPrimary(true);
+  const handleSlotUpload = async (slotIndex: number, file: File) => {
+    setUploadingSlot(slotIndex);
     setError(null);
     try {
       const uploaded = await uploadAdminMedia(file);
-      setImage(uploaded.url);
+      setImageSlots((prev) => {
+        const next = [...prev] as [string, string, string, string];
+        next[slotIndex] = uploaded.url;
+        return next;
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Image upload failed.");
     } finally {
-      setUploadingPrimary(false);
+      setUploadingSlot(null);
     }
-  };
-
-  const handleGalleryUpload = async (files: FileList) => {
-    setUploadingGallery(true);
-    setError(null);
-    try {
-      const urls: string[] = [];
-      for (const file of Array.from(files)) {
-        const uploaded = await uploadAdminMedia(file);
-        urls.push(uploaded.url);
-      }
-      setGallery((prev) => Array.from(new Set([...prev, ...urls])));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Gallery upload failed.");
-    } finally {
-      setUploadingGallery(false);
-    }
-  };
-
-  const addGalleryUrl = () => {
-    const trimmed = galleryInput.trim();
-    if (!trimmed) return;
-    setGallery((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
-    setGalleryInput("");
   };
 
   const totalVariantStock = variants.reduce(
@@ -283,10 +320,33 @@ export function ProductFormDialog({
     e.preventDefault();
     setError(null);
 
+    if (stores.length === 0 && status === "Active") {
+      setError(
+        "Select at least one storefront before publishing, or set Status to Draft."
+      );
+      return;
+    }
+
     if (!categoryId) {
       setError("Please select a category.");
       return;
     }
+
+    if (missingStores.length > 0) {
+      setError(
+        `"${selectedCategory?.name}" is not on ${missingStores
+          .map(storefrontLabel)
+          .join(", ")}. Add that storefront to the category first, or pick another category.`
+      );
+      return;
+    }
+
+    const nonEmptyImages = imageSlots.map((s) => s.trim()).filter(Boolean);
+    if (nonEmptyImages.length === 0) {
+      setError("Please provide at least one primary product image.");
+      return;
+    }
+    const [primaryImg, ...galleryImgs] = nonEmptyImages;
 
     const parsedSpecs: Record<string, string> = {};
     for (const row of specsRows) {
@@ -307,10 +367,14 @@ export function ProductFormDialog({
         stock: Math.max(0, Number(v.stock) || 0),
       }));
 
+    const hasDimensions =
+      dimLength.trim() || dimWidth.trim() || dimHeight.trim();
+
     const payload: ProductPayload = {
-      store,
+      stores,
+      store: stores[0],
       categoryId,
-      subcategory: subcategory.trim() || undefined,
+      subcategoryId: subcategoryId || null,
       name: name.trim(),
       slug: (slug.trim() || toSlug(name)).toLowerCase(),
       sku: sku.trim(),
@@ -319,9 +383,10 @@ export function ProductFormDialog({
       status,
       isFeatured,
       isBestseller,
+      isNewArrival,
       tag: tag.trim() || undefined,
-      image: image.trim() || undefined,
-      gallery,
+      image: primaryImg,
+      gallery: galleryImgs.slice(0, 3),
       description: description.trim() || undefined,
       specs: parsedSpecs,
       sizes: sizesInput
@@ -332,6 +397,19 @@ export function ProductFormDialog({
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean),
+      weight: weight.trim() || undefined,
+      ...(hasDimensions
+        ? {
+            dimensions: {
+              length: dimLength.trim() ? Number(dimLength) : null,
+              width: dimWidth.trim() ? Number(dimWidth) : null,
+              height: dimHeight.trim() ? Number(dimHeight) : null,
+              unit: "cm",
+            },
+          }
+        : {}),
+      seoTitle: seoTitle.trim() || undefined,
+      seoDescription: seoDescription.trim() || undefined,
       ...(cleanedVariants.length > 0
         ? { variants: cleanedVariants }
         : { stock: Math.max(0, Number(stock) || 0) }),
@@ -377,21 +455,62 @@ export function ProductFormDialog({
           </div>
         )}
 
-        {/* Store, Category, Subcategory */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
-              Store <span className="text-[#ED1F24]">*</span>
-            </label>
-            <Select
-              value={store}
-              onChange={(e) => handleStoreChange(e.target.value as CategoryStore)}
-            >
-              <option value="dream-moto">dream-moto</option>
-              <option value="dream-decore">dream-decore</option>
-            </Select>
+        {/* Storefront Visibility */}
+        <div className="border border-[#E5E7EB] rounded-lg p-3 bg-[#F9FAFB]">
+          <label className="block text-xs font-semibold text-[#111111] mb-2">
+            Storefront Visibility
+            <span className="font-normal text-[#6B7280] ml-2">
+              One product record; tick every storefront it should appear on
+            </span>
+          </label>
+          <div className="flex flex-wrap gap-4">
+            {STOREFRONT_OPTIONS.map((opt) => {
+              const notOnCategory =
+                selectedCategory !== null &&
+                !storesOf(selectedCategory).includes(opt.value);
+              return (
+                <label
+                  key={opt.value}
+                  className="inline-flex items-center gap-2 text-xs font-medium text-[#111111] cursor-pointer"
+                  title={
+                    notOnCategory
+                      ? `${selectedCategory?.name} is not on ${opt.label}`
+                      : undefined
+                  }
+                >
+                  <input
+                    type="checkbox"
+                    checked={stores.includes(opt.value)}
+                    onChange={() => handleToggleStore(opt.value)}
+                    className="rounded border-[#D1D5DB] text-[#ED1F24] focus:ring-[#ED1F24]"
+                  />
+                  {opt.label}
+                  {notOnCategory && (
+                    <span className="text-[10px] font-normal text-[#9CA3AF]">
+                      (not in category)
+                    </span>
+                  )}
+                </label>
+              );
+            })}
           </div>
+          {stores.length === 0 && (
+            <p className="mt-2 text-[11px] text-amber-700">
+              No storefront selected: this product can be saved as a Draft but
+              not published.
+            </p>
+          )}
+          {editing && editing.status === "Active" && (
+            <p className="mt-2 text-[11px] text-[#6B7280]">
+              Unticking a storefront removes the product from that storefront
+              only (and from its deals and flash sales). The product is not
+              deleted.
+            </p>
+          )}
+        </div>
 
+        {/* Category, Subcategory */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-medium text-[#374151] mb-1">
               Category <span className="text-[#ED1F24]">*</span>
@@ -405,26 +524,48 @@ export function ProductFormDialog({
               {storeCategories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
+                  {stores.length > 0 || c.id === categoryId
+                    ? ""
+                    : ` (${storesOf(c).map(storefrontLabel).join(", ")})`}
                 </option>
               ))}
             </Select>
+            {stores.length > 0 && (
+              <p className="mt-1 text-[11px] text-[#6B7280]">
+                Showing categories available on every selected storefront.
+              </p>
+            )}
+            {missingStores.length > 0 && (
+              <p className="mt-1 text-[11px] text-red-600">
+                {selectedCategory?.name} is not on{" "}
+                {missingStores.map(storefrontLabel).join(", ")}.
+              </p>
+            )}
           </div>
 
           <div>
             <label className="block text-xs font-medium text-[#374151] mb-1">
               Subcategory
             </label>
-            <Input
-              list="cat-subcategories"
-              placeholder="e.g. Full Face"
-              value={subcategory}
-              onChange={(e) => setSubcategory(e.target.value)}
-            />
-            <datalist id="cat-subcategories">
-              {(selectedCategory?.subcategories || []).map((sub) => (
-                <option key={sub} value={sub} />
+            <Select
+              value={subcategoryId}
+              onChange={(e) => setSubcategoryId(e.target.value)}
+              disabled={!selectedCategory || subcategoryOptions.length === 0}
+            >
+              <option value="">
+                {!selectedCategory
+                  ? "Select a category first"
+                  : subcategoryOptions.length === 0
+                    ? "No subcategories"
+                    : "None"}
+              </option>
+              {subcategoryOptions.map((sub) => (
+                <option key={sub.id} value={sub.id}>
+                  {sub.name}
+                  {sub.status !== "Active" ? " (inactive)" : ""}
+                </option>
               ))}
-            </datalist>
+            </Select>
           </div>
         </div>
 
@@ -477,7 +618,7 @@ export function ProductFormDialog({
                   setSkuEdited(false);
                   setSku(
                     generateUniqueSku(
-                      store,
+                      stores[0] || defaultStore,
                       selectedCategory?.slug || selectedCategory?.name || "PRD",
                       existingSkus
                     )
@@ -564,107 +705,168 @@ export function ProductFormDialog({
             />
             Bestseller
           </label>
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-[#374151] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isNewArrival}
+              onChange={(e) => setIsNewArrival(e.target.checked)}
+              className="rounded border-[#D1D5DB] text-[#ED1F24] focus:ring-[#ED1F24]"
+            />
+            New Arrival
+          </label>
         </div>
 
-        {/* Primary Image + Upload */}
-        <div>
-          <label className="block text-xs font-medium text-[#374151] mb-1">
-            Primary Image
-          </label>
-          <div className="flex items-center gap-2">
-            {image && (
-              <img
-                src={image}
-                alt="Preview"
-                className="w-9 h-9 rounded-lg object-cover border border-[#E5E7EB] shrink-0"
-              />
-            )}
-            <Input
-              type="url"
-              placeholder="https://cdn.example.com/helmet.jpg"
-              value={image}
-              onChange={(e) => setImage(e.target.value)}
-            />
-            <label className="inline-flex items-center justify-center h-9 px-3 rounded-lg border border-[#E5E7EB] bg-white text-xs font-medium text-[#111111] hover:bg-[#F3F4F6] cursor-pointer shrink-0">
-              <Upload className="w-3.5 h-3.5 mr-1.5" />
-              {uploadingPrimary ? "Uploading..." : "Upload"}
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,image/avif"
-                className="hidden"
-                disabled={uploadingPrimary}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) handlePrimaryUpload(file);
-                  e.target.value = "";
-                }}
-              />
-            </label>
+        {/* 4 Product Images */}
+        <div className="border border-[#E5E7EB] rounded-lg p-3 space-y-2.5 bg-[#F9FAFB]">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-[#111111]">
+              Product Images (4 Slots) <span className="text-[#ED1F24]">*</span>
+            </span>
+            <span className="text-[11px] text-[#6B7280]">
+              Image 1 is Primary Thumbnail; Images 2–4 appear in Gallery
+            </span>
           </div>
-        </div>
-
-        {/* Gallery */}
-        <div>
-          <label className="block text-xs font-medium text-[#374151] mb-1">
-            Gallery Images
-          </label>
-          <div className="flex gap-2">
-            <Input
-              type="url"
-              placeholder="Paste gallery image URL..."
-              value={galleryInput}
-              onChange={(e) => setGalleryInput(e.target.value)}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              onClick={addGalleryUrl}
-              disabled={!galleryInput.trim()}
-            >
-              Add URL
-            </Button>
-            <label className="inline-flex items-center justify-center h-9 px-3 rounded-lg border border-[#E5E7EB] bg-white text-xs font-medium text-[#111111] hover:bg-[#F3F4F6] cursor-pointer shrink-0">
-              <Upload className="w-3.5 h-3.5 mr-1.5" />
-              {uploadingGallery ? "Uploading..." : "Upload"}
-              <input
-                type="file"
-                multiple
-                accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,image/avif"
-                className="hidden"
-                disabled={uploadingGallery}
-                onChange={(e) => {
-                  if (e.target.files?.length) handleGalleryUpload(e.target.files);
-                  e.target.value = "";
-                }}
-              />
-            </label>
-          </div>
-          {gallery.length > 0 && (
-            <div className="flex flex-wrap gap-2 mt-2">
-              {gallery.map((url) => (
-                <div
-                  key={url}
-                  className="relative group w-14 h-14 rounded-lg border border-[#E5E7EB] overflow-hidden bg-[#F8F9FA]"
-                >
-                  <img
-                    src={url}
-                    alt="Gallery"
-                    className="w-full h-full object-cover"
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {imageSlots.map((slotUrl, idx) => (
+              <div
+                key={idx}
+                className="flex items-center gap-2 bg-white border border-[#E5E7EB] rounded-lg p-2"
+              >
+                <div className="w-10 h-10 rounded-md border border-[#E5E7EB] bg-[#F8F9FA] overflow-hidden shrink-0 flex items-center justify-center text-[10px] font-semibold text-[#9CA3AF]">
+                  {slotUrl ? (
+                    <img
+                      src={slotUrl}
+                      alt={`Product ${idx + 1}`}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    `#${idx + 1}`
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[10px] font-medium text-[#6B7280] mb-0.5">
+                    {idx === 0 ? "Image 1 (Primary)" : `Image ${idx + 1} (Gallery)`}
+                  </div>
+                  <Input
+                    type="url"
+                    placeholder="https://..."
+                    value={slotUrl}
+                    onChange={(e) =>
+                      setImageSlots((prev) => {
+                        const next = [...prev] as [string, string, string, string];
+                        next[idx] = e.target.value;
+                        return next;
+                      })
+                    }
                   />
+                </div>
+                <label className="inline-flex items-center justify-center h-8 px-2 rounded-md border border-[#E5E7EB] bg-white text-[11px] font-medium text-[#111111] hover:bg-[#F3F4F6] cursor-pointer shrink-0">
+                  <Upload className="w-3 h-3 mr-1" />
+                  {uploadingSlot === idx ? "..." : "Up"}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,image/avif"
+                    className="hidden"
+                    disabled={uploadingSlot !== null}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handleSlotUpload(idx, file);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                {slotUrl && (
                   <button
                     type="button"
                     onClick={() =>
-                      setGallery((prev) => prev.filter((item) => item !== url))
+                      setImageSlots((prev) => {
+                        const next = [...prev] as [string, string, string, string];
+                        next[idx] = "";
+                        return next;
+                      })
                     }
-                    className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer"
-                    aria-label="Remove image"
+                    className="p-1 text-[#6B7280] hover:text-[#ED1F24] cursor-pointer"
+                    aria-label={`Clear image ${idx + 1}`}
                   >
-                    <X className="w-2.5 h-2.5" />
+                    <X className="w-3.5 h-3.5" />
                   </button>
-                </div>
-              ))}
-            </div>
-          )}
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Weight, Dimensions & SEO */}
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-[#374151] mb-1">
+              Weight
+            </label>
+            <Input
+              placeholder="e.g. 1.45 kg"
+              value={weight}
+              onChange={(e) => setWeight(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[#374151] mb-1">
+              Length (cm)
+            </label>
+            <Input
+              type="number"
+              min={0}
+              placeholder="30"
+              value={dimLength}
+              onChange={(e) => setDimLength(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[#374151] mb-1">
+              Width (cm)
+            </label>
+            <Input
+              type="number"
+              min={0}
+              placeholder="25"
+              value={dimWidth}
+              onChange={(e) => setDimWidth(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[#374151] mb-1">
+              Height (cm)
+            </label>
+            <Input
+              type="number"
+              min={0}
+              placeholder="20"
+              value={dimHeight}
+              onChange={(e) => setDimHeight(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-[#374151] mb-1">
+              SEO Title
+            </label>
+            <Input
+              placeholder="Optional SEO meta title"
+              value={seoTitle}
+              onChange={(e) => setSeoTitle(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[#374151] mb-1">
+              SEO Description
+            </label>
+            <Input
+              placeholder="Optional SEO meta description"
+              value={seoDescription}
+              onChange={(e) => setSeoDescription(e.target.value)}
+            />
+          </div>
         </div>
 
         {/* Description */}
@@ -893,7 +1095,9 @@ export function ProductFormDialog({
                 : "Creating..."
               : editing
                 ? "Save Changes"
-                : "Create Product"}
+                : status === "Active"
+                  ? "Create & Publish"
+                  : "Create Product"}
           </Button>
         </div>
       </form>

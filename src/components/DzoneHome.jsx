@@ -74,10 +74,20 @@ export default function DzoneHome() {
           : oldPrice > price
             ? Math.round((1 - price / oldPrice) * 100)
             : 0;
-      const isDecore = p.store === 'dream-decore';
+      const stores = Array.isArray(p.stores) && p.stores.length ? p.stores : [p.store].filter(Boolean);
+      const primaryStore = p.store || stores[0] || 'dream-moto';
+      const targetStore =
+        primaryStore === 'd-zone'
+          ? stores.find((s) => s === 'dream-decore' || s === 'dream-moto') || 'dream-moto'
+          : primaryStore;
+      const isDecore = targetStore === 'dream-decore';
       return {
         id: p.id,
-        brand: isDecore ? 'DREAMS DECORE' : 'DREAM MOTO',
+        brand: stores.includes('d-zone')
+          ? 'D-ZONE'
+          : isDecore
+            ? 'DREAMS DECORE'
+            : 'DREAM MOTO',
         storeUrl: `/${isDecore ? 'dream-decore' : 'dream-moto-store'}/#/product/${encodeURIComponent(p.slug || p.id)}`,
         name: p.name,
         price,
@@ -1352,6 +1362,7 @@ export default function DzoneHome() {
                     const fd = new FormData(e.currentTarget);
                     try {
                       const result = await createOrder({
+                        originStore: 'd-zone',
                         customerName: String(fd.get('customerName') || ''),
                         customerEmail: String(fd.get('customerEmail') || ''),
                         customerPhone: String(fd.get('customerPhone') || ''),
@@ -1366,6 +1377,7 @@ export default function DzoneHome() {
                         items: cart.map((line) => ({
                           productId: String(line.id),
                           qty: Number(line.qty || 1),
+                          originStore: 'd-zone',
                         })),
                       });
                       setCheckoutResult(result);

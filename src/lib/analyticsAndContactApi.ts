@@ -127,6 +127,12 @@ export interface DashboardAnalytics {
     revenue: number;
     percent: number;
   }>;
+  revenueByStorefront?: Array<{
+    store: CategoryStore;
+    revenue: number;
+    orders: number;
+    percent: number;
+  }>;
   [key: string]: unknown;
 }
 

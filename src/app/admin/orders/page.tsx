@@ -19,6 +19,7 @@ import {
   Input,
   Select,
 } from "@/components/admin/ui/primitives";
+import { useAdminBrand } from "@/context/AdminBrandContext";
 import { useAffiliateStore } from "@/context/AffiliateStoreContext";
 import {
   clearAdminSession,
@@ -34,7 +35,7 @@ import {
   updateAdminOrderStatus,
 } from "@/lib/adminOrdersApi";
 import { ApiError } from "@/lib/apiError";
-import type { CategoryStore } from "@/types/category";
+import { STOREFRONT_OPTIONS, type CategoryStore } from "@/types/category";
 import type { Order } from "@/types/order";
 import type { ProductListMeta } from "@/types/product";
 
@@ -51,6 +52,7 @@ const PAYMENT_STATUSES = ["PENDING", "PAID", "FAILED", "REFUNDED"];
 
 export default function AdminOrdersPage() {
   const { notify } = useAffiliateStore();
+  const { selectedBrand } = useAdminBrand();
 
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [hasToken, setHasToken] = useState(false);
@@ -76,6 +78,11 @@ export default function AdminOrdersPage() {
   const [awb, setAwb] = useState("");
   const [currentStage, setCurrentStage] = useState("2");
   const [savingStatus, setSavingStatus] = useState(false);
+
+  useEffect(() => {
+    setStoreFilter(selectedBrand === "all" ? "All" : selectedBrand);
+    setPage(1);
+  }, [selectedBrand]);
 
   useEffect(() => {
     const token = getAdminToken();
@@ -235,18 +242,23 @@ export default function AdminOrdersPage() {
     },
     {
       key: "store",
-      header: "Store",
-      render: (row) => (
-        <span
-          className={
-            row.store === "dream-moto"
-              ? "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#111111] text-white"
-              : "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200"
-          }
-        >
-          {row.store}
-        </span>
-      ),
+      header: "Storefront",
+      render: (row) => {
+        const opt = STOREFRONT_OPTIONS.find((o) => o.value === row.store);
+        const badgeCls =
+          row.store === "dream-moto"
+            ? "bg-[#111111] text-white"
+            : row.store === "d-zone"
+              ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+              : "bg-amber-50 text-amber-800 border border-amber-200";
+        return (
+          <span
+            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${badgeCls}`}
+          >
+            {opt?.label || row.store}
+          </span>
+        );
+      },
     },
     {
       key: "customerName",
@@ -312,8 +324,9 @@ export default function AdminOrdersPage() {
           </h2>
           <p className="text-xs sm:text-sm text-[#6B7280] mt-0.5">
             Review orders across{" "}
-            <span className="font-medium text-[#111111]">dream-moto</span> and{" "}
-            <span className="font-medium text-[#111111]">dream-decore</span> and
+            <span className="font-medium text-[#111111]">D-Zone</span>,{" "}
+            <span className="font-medium text-[#111111]">Dream Moto</span>, and{" "}
+            <span className="font-medium text-[#111111]">Decore Dreams</span> and
             update fulfillment &amp; payment statuses.
           </p>
         </div>
@@ -368,8 +381,11 @@ export default function AdminOrdersPage() {
               className="w-40"
             >
               <option value="All">All Stores</option>
-              <option value="dream-moto">dream-moto</option>
-              <option value="dream-decore">dream-decore</option>
+              {STOREFRONT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </Select>
 
             <Select
