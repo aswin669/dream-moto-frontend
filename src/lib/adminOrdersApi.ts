@@ -1,7 +1,7 @@
 import { adminFetch } from "@/lib/adminHttp";
-import { ApiError, buildApiError, type ApiErrorPayload } from "@/lib/apiError";
+import { buildApiError, type ApiErrorPayload } from "@/lib/apiError";
 import type { CategoryStore } from "@/types/category";
-import type { Order } from "@/types/order";
+import type { AdminOrderDetail, Order, OrderRefund } from "@/types/order";
 import type { ProductListMeta } from "@/types/product";
 
 async function adminOrderRequest<T>(
@@ -20,15 +20,31 @@ async function adminOrderRequest<T>(
   return { data: json.data as T, meta: json.meta };
 }
 
+/** For endpoints that return a file: errors still come back as JSON. */
+async function adminFileRequest(path: string): Promise<{ blob: Blob; filename: string | null }> {
+  const res = await adminFetch(path, { method: "GET" });
+  if (!res.ok) {
+    const json = (await res.json().catch(() => null)) as ApiErrorPayload | null;
+    throw buildApiError(res.status, json);
+  }
+  const disposition = res.headers.get("Content-Disposition") || "";
+  const match = disposition.match(/filename="([^"]+)"/);
+  return { blob: await res.blob(), filename: match ? match[1] : null };
+}
+
 export async function listAdminOrders(query?: {
   store?: CategoryStore;
   orderStatus?: string;
+  paymentStatus?: string;
+  search?: string;
   page?: number;
   limit?: number;
 }): Promise<{ data: Order[]; meta: ProductListMeta }> {
   const params = new URLSearchParams();
   if (query?.store) params.set("store", query.store);
   if (query?.orderStatus) params.set("orderStatus", query.orderStatus);
+  if (query?.paymentStatus) params.set("paymentStatus", query.paymentStatus);
+  if (query?.search) params.set("search", query.search);
   if (query?.page) params.set("page", String(query.page));
   if (query?.limit) params.set("limit", String(query.limit));
 
@@ -55,8 +71,8 @@ export interface TrackingStageInput {
   desc: string;
 }
 
-export async function getAdminOrderById(id: string): Promise<Order> {
-  const res = await adminOrderRequest<Order>(
+export async function getAdminOrderById(id: string): Promise<AdminOrderDetail> {
+  const res = await adminOrderRequest<AdminOrderDetail>(
     `/api/admin/orders/${encodeURIComponent(id)}`,
     { method: "GET" }
   );
@@ -72,6 +88,7 @@ export async function updateAdminOrderStatus(
     awb?: string;
     currentStage?: number;
     trackingStages?: TrackingStageInput[];
+    cancelReason?: string;
   }
 ): Promise<Order> {
   const res = await adminOrderRequest<Order>(
@@ -84,13 +101,78 @@ export async function updateAdminOrderStatus(
   return res.data;
 }
 
-export async function exportAdminOrdersCsv(store?: CategoryStore): Promise<Blob> {
-  const qs = store ? `?store=${encodeURIComponent(store)}` : "";
-  const res = await adminFetch(`/api/admin/orders/export${qs}`, {
-    method: "GET",
-  });
-  if (!res.ok) {
-    throw new ApiError(`Export failed (${res.status})`, res.status, "API_ERROR");
+export interface OrderExportFilter {
+  store?: CategoryStore;
+  orderStatus?: string;
+  paymentStatus?: string;
+  /** YYYY-MM-DD, inclusive. */
+  from?: string;
+  to?: string;
+}
+
+export async function exportAdminOrdersCsv(
+  filter: OrderExportFilter = {}
+): Promise<{ blob: Blob; filename: string | null }> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filter)) {
+    if (value) params.set(key, value);
   }
-  return res.blob();
+  const qs = params.toString();
+  return adminFileRequest(`/api/admin/orders/export${qs ? `?${qs}` : ""}`);
+}
+
+export async function downloadOrderInvoice(
+  orderId: string
+): Promise<{ blob: Blob; filename: string | null }> {
+  return adminFileRequest(`/api/admin/orders/${encodeURIComponent(orderId)}/invoice`);
+}
+
+export async function createOrderRefund(
+  orderId: string,
+  body: {
+    amount: number;
+    reason: string;
+    restockItems?: Array<{ orderItemId: string; qty: number }>;
+    note?: string;
+  }
+): Promise<OrderRefund> {
+  const res = await adminOrderRequest<OrderRefund>(
+    `/api/admin/orders/${encodeURIComponent(orderId)}/refunds`,
+    { method: "POST", body: JSON.stringify(body) }
+  );
+  return res.data;
+}
+
+export async function processOrderRefund(
+  orderId: string,
+  refundId: string,
+  body: { method?: "GATEWAY" | "MANUAL"; reference?: string; note?: string } = {}
+): Promise<OrderRefund> {
+  const res = await adminOrderRequest<OrderRefund>(
+    `/api/admin/orders/${encodeURIComponent(orderId)}/refunds/${encodeURIComponent(refundId)}/process`,
+    { method: "POST", body: JSON.stringify(body) }
+  );
+  return res.data;
+}
+
+export async function rejectOrderRefund(
+  orderId: string,
+  refundId: string,
+  note?: string
+): Promise<OrderRefund> {
+  const res = await adminOrderRequest<OrderRefund>(
+    `/api/admin/orders/${encodeURIComponent(orderId)}/refunds/${encodeURIComponent(refundId)}/reject`,
+    { method: "POST", body: JSON.stringify(note ? { note } : {}) }
+  );
+  return res.data;
+}
+
+/** Saves a Blob through a temporary link. */
+export function saveBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

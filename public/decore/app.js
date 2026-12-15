@@ -1073,6 +1073,71 @@
   }
 
   // 8. Order Confirmation Page Rendering (Real API + recent checkout)
+  // Online payments (Razorpay). The backend decides whether they are enabled.
+  function selectedPaymentMethod() {
+    const sel = document.querySelector('.payment-method-option.selected');
+    return sel && /cash on delivery/i.test(sel.textContent || '') ? 'COD' : 'ONLINE';
+  }
+
+  function loadRazorpay() {
+    return new Promise((resolve, reject) => {
+      if (window.Razorpay) return resolve(window.Razorpay);
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.onload = () => (window.Razorpay ? resolve(window.Razorpay) : reject(new Error('The payment window failed to load.')));
+      script.onerror = () => reject(new Error('The payment window failed to load.'));
+      document.head.appendChild(script);
+    });
+  }
+
+  // Resolves true once the payment is verified by the backend; false when
+  // online payments are not set up or the customer closed the window.
+  async function payOnline(checkoutId) {
+    let session;
+    try {
+      session = await publicApiFetch('/api/payments/razorpay/order', {
+        method: 'POST',
+        body: JSON.stringify({ checkoutId })
+      });
+    } catch (err) {
+      if (err && err.status === 503) return false;
+      throw err;
+    }
+    const Razorpay = await loadRazorpay();
+    return new Promise((resolve, reject) => {
+      const rzp = new Razorpay({
+        key: session.keyId,
+        order_id: session.gatewayOrderId,
+        amount: session.amount,
+        currency: session.currency,
+        name: STORE_SLUG === 'dream-moto' ? 'Dream Moto' : 'Decore Dreams',
+        description: `Order ${session.orders.map(o => o.orderNumber).join(', ')}`,
+        prefill: session.prefill,
+        handler: async response => {
+          try {
+            await publicApiFetch('/api/payments/razorpay/verify', {
+              method: 'POST',
+              body: JSON.stringify(response)
+            });
+            resolve(true);
+          } catch (err) {
+            reject(err);
+          }
+        },
+        modal: { ondismiss: () => resolve(false) }
+      });
+      rzp.open();
+    });
+  }
+
+  function markCheckoutPaid(checkoutId) {
+    if (State.lastCheckout && Array.isArray(State.lastCheckout.orders)) {
+      State.lastCheckout.orders.forEach(o => {
+        if (o.checkoutId === checkoutId && o.paymentMethod === 'ONLINE') o.paymentStatus = 'PAID';
+      });
+    }
+  }
+
   async function renderOrderConfirmationPage(orderId) {
     let order = (State.lastCheckout && Array.isArray(State.lastCheckout.orders) && State.lastCheckout.orders.find(o => o.id === orderId || o.orderNumber === orderId)) || DB.getOrder(orderId);
     if (!order && orderId && getCustomerToken()) {
@@ -1110,6 +1175,42 @@
 
     if ($('#confirmTrackBtn')) {
       $('#confirmTrackBtn').href = `#/track/${order.id}`;
+    }
+
+    let payBox = $('#confirmPaymentBox');
+    if (!payBox && list && list.parentNode) {
+      payBox = document.createElement('div');
+      payBox.id = 'confirmPaymentBox';
+      payBox.style.cssText = 'margin:16px 0; padding:12px; border:1px solid #444; border-radius:8px; font-size:12px;';
+      list.parentNode.insertBefore(payBox, list.nextSibling);
+    }
+    if (payBox) {
+      const pending = order.paymentMethod === 'ONLINE' && order.paymentStatus === 'PENDING' &&
+        order.orderStatus !== 'CANCELLED' && order.checkoutId;
+      payBox.style.display = pending ? '' : 'none';
+      if (pending) {
+        payBox.innerHTML = '<div style="margin-bottom:8px;">Payment for this order is still pending. Your items are reserved.</div>' +
+          '<button type="button" class="btn btn-red" id="confirmPayNowBtn">PAY NOW</button>';
+        $('#confirmPayNowBtn').onclick = async () => {
+          const btn = $('#confirmPayNowBtn');
+          btn.disabled = true;
+          try {
+            const paid = await payOnline(order.checkoutId);
+            if (paid) {
+              markCheckoutPaid(order.checkoutId);
+              order.paymentStatus = 'PAID';
+              toast('Payment received. Thank you!');
+              payBox.style.display = 'none';
+            } else {
+              toast('Payment was not completed.');
+            }
+          } catch (err) {
+            toast(err.message || 'Payment could not be completed.');
+          } finally {
+            btn.disabled = false;
+          }
+        };
+      }
     }
   }
 
@@ -2170,6 +2271,13 @@
       }
     };
 
+    // Payment method choice
+    $$('.payment-method-option').forEach(opt => {
+      opt.addEventListener('click', () => {
+        $$('.payment-method-option').forEach(o => o.classList.toggle('selected', o === opt));
+      });
+    });
+
     // Checkout Form Submit
     $('#fullCheckoutForm').onsubmit = async e => {
       e.preventDefault();
@@ -2206,6 +2314,7 @@
         }
       }
 
+      const paymentMethod = selectedPaymentMethod();
       try {
         const orderRes = await customerApiFetch('/api/orders', {
           method: 'POST',
@@ -2221,7 +2330,8 @@
               postalCode: $('#chkPincode').value.trim(),
               country: 'India'
             },
-            paymentMethod: 'ONLINE',
+            paymentMethod,
+            couponCode: State.appliedCoupon && State.appliedCoupon.code ? State.appliedCoupon.code : undefined,
             items: State.cart.map(line => ({
               productId: String(line.id),
               size: line.size,
@@ -2239,7 +2349,19 @@
         cartApiFetch('/api/cart', { method: 'DELETE' }).catch(() => {});
 
         const primaryOrder = (orderRes.orders && orderRes.orders[0]) || { id: orderRes.checkoutId, orderNumber: orderRes.checkoutId };
-        toast(`Order #${primaryOrder.orderNumber || primaryOrder.id} placed!`);
+        const orderLabel = `Order #${primaryOrder.orderNumber || primaryOrder.id}`;
+        if (paymentMethod === 'ONLINE') {
+          let paid = false;
+          try {
+            paid = await payOnline(orderRes.checkoutId);
+          } catch (err) {
+            toast(err.message || 'Payment could not be completed.');
+          }
+          if (paid) markCheckoutPaid(orderRes.checkoutId);
+          toast(paid ? `${orderLabel} confirmed. Payment received!` : `${orderLabel} placed. Payment is pending.`);
+        } else {
+          toast(`${orderLabel} placed! Pay on delivery.`);
+        }
         navigateTo(`#/order-confirmation/${primaryOrder.id}`);
       } catch (err) {
         toast(err.message || 'Failed to place order.');

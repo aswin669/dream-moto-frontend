@@ -11,6 +11,7 @@ import {
   registerCustomer,
 } from '@/lib/customerAuth';
 import { createOrder, getMyOrders } from '@/lib/ordersApi';
+import { payCheckoutOnline } from '@/lib/paymentsApi';
 import {
   addCartItem,
   clearCart as clearServerCart,
@@ -49,6 +50,35 @@ export default function DzoneHome() {
   const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
   const [checkoutResult, setCheckoutResult] = useState(null);
+  const [paying, setPaying] = useState(false);
+
+  // Opens the payment gateway for an ONLINE checkout and records the outcome
+  // on the confirmation shown to the shopper.
+  const payForCheckout = async (result) => {
+    setPaying(true);
+    try {
+      const outcome = await payCheckoutOnline(result.checkoutId, 'D-Zone');
+      if (outcome === 'paid') {
+        setCheckoutResult((prev) =>
+          prev && prev.checkoutId === result.checkoutId
+            ? {
+                ...prev,
+                orders: (prev.orders || []).map((o) =>
+                  o.paymentMethod === 'ONLINE' ? { ...o, paymentStatus: 'PAID' } : o
+                ),
+              }
+            : prev
+        );
+        showToast('Payment received. Thank you!');
+      } else if (outcome === 'dismissed') {
+        showToast('Payment was not completed. You can pay from this screen.');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Payment could not be completed.');
+    } finally {
+      setPaying(false);
+    }
+  };
   const [pendingCheckout, setPendingCheckout] = useState(false);
   const [wishlist, setWishlist] = useState([]);
   const [cart, setCart] = useState([]);
@@ -1338,10 +1368,24 @@ export default function DzoneHome() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
                   {(checkoutResult.orders || []).map((ord) => (
                     <div key={ord.id} style={{ border: '1px solid #2b2b2b', borderRadius: 8, padding: 10, background: '#141414', fontSize: 12 }}>
-                      <strong>{ord.orderNumber}</strong> ({ord.store}) — {money(ord.total)} • {ord.orderStatus}
+                      <strong>{ord.orderNumber}</strong> ({ord.store}) — {money(ord.total)} • {ord.orderStatus} •{' '}
+                      {ord.paymentMethod} {String(ord.paymentStatus || '').toLowerCase()}
                     </div>
                   ))}
                 </div>
+                {(checkoutResult.orders || []).some(
+                  (o) => o.paymentMethod === 'ONLINE' && o.paymentStatus === 'PENDING'
+                ) && (
+                  <button
+                    type="button"
+                    className="dz-btn-primary"
+                    style={{ border: 0, marginRight: 8 }}
+                    disabled={paying}
+                    onClick={() => payForCheckout(checkoutResult)}
+                  >
+                    {paying ? 'Opening payment…' : 'Pay now'}
+                  </button>
+                )}
                 <button type="button" className="dz-btn-primary" style={{ border: 0 }} onClick={closeOverlays}>
                   Done
                 </button>
@@ -1360,6 +1404,7 @@ export default function DzoneHome() {
                     setCheckoutError('');
                     setCheckoutSubmitting(true);
                     const fd = new FormData(e.currentTarget);
+                    const paymentMethod = String(fd.get('paymentMethod') || 'ONLINE');
                     try {
                       const result = await createOrder({
                         originStore: 'd-zone',
@@ -1373,7 +1418,7 @@ export default function DzoneHome() {
                           postalCode: String(fd.get('postalCode') || ''),
                           country: 'India',
                         },
-                        paymentMethod: String(fd.get('paymentMethod') || 'ONLINE'),
+                        paymentMethod,
                         items: cart.map((line) => ({
                           productId: String(line.id),
                           qty: Number(line.qty || 1),
@@ -1385,6 +1430,7 @@ export default function DzoneHome() {
                       setServerSubtotal(0);
                       clearServerCart().catch(() => {});
                       showToast(`Order ${result.checkoutId} placed!`);
+                      if (paymentMethod === 'ONLINE') payForCheckout(result);
                     } catch (err) {
                       setCheckoutError(err instanceof Error ? err.message : 'Checkout failed.');
                     } finally {

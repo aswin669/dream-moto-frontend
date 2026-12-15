@@ -8,17 +8,13 @@ import {
   Lock,
   LogOut,
   RefreshCw,
+  Search,
 } from "lucide-react";
 import { AdminLoginDialog } from "@/components/admin/AdminLoginDialog";
 import { DataTable, type ColumnDef } from "@/components/admin/DataTable";
+import { OrderDetailDialog } from "@/components/admin/OrderDetailDialog";
 import { StatusBadge } from "@/components/admin/StatusBadge";
-import {
-  Button,
-  Card,
-  Dialog,
-  Input,
-  Select,
-} from "@/components/admin/ui/primitives";
+import { Button, Card, Input, Select } from "@/components/admin/ui/primitives";
 import { useAdminBrand } from "@/context/AdminBrandContext";
 import { useAffiliateStore } from "@/context/AffiliateStoreContext";
 import {
@@ -28,12 +24,7 @@ import {
   type AdminLoginResponse,
   type AdminUser,
 } from "@/lib/adminAuth";
-import {
-  exportAdminOrdersCsv,
-  getAdminOrderById,
-  listAdminOrders,
-  updateAdminOrderStatus,
-} from "@/lib/adminOrdersApi";
+import { exportAdminOrdersCsv, listAdminOrders, saveBlob } from "@/lib/adminOrdersApi";
 import { ApiError } from "@/lib/apiError";
 import { STOREFRONT_OPTIONS, type CategoryStore } from "@/types/category";
 import type { Order } from "@/types/order";
@@ -48,7 +39,9 @@ const ORDER_STATUSES = [
   "CANCELLED",
 ];
 
-const PAYMENT_STATUSES = ["PENDING", "PAID", "FAILED", "REFUNDED"];
+const PAYMENT_STATUSES = ["PENDING", "PAID", "FAILED", "PARTIALLY_REFUNDED", "REFUNDED"];
+
+const label = (s: string) => s.replace(/_/g, " ");
 
 export default function AdminOrdersPage() {
   const { notify } = useAffiliateStore();
@@ -67,17 +60,18 @@ export default function AdminOrdersPage() {
   });
   const [storeFilter, setStoreFilter] = useState<"All" | CategoryStore>("All");
   const [statusFilter, setStatusFilter] = useState("All");
+  const [paymentFilter, setPaymentFilter] = useState("All");
+  const [searchDraft, setSearchDraft] = useState("");
+  const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [editingOrder, setEditingOrder] = useState<Order | null>(null);
-  const [nextOrderStatus, setNextOrderStatus] = useState("CONFIRMED");
-  const [nextPaymentStatus, setNextPaymentStatus] = useState("PAID");
-  const [courier, setCourier] = useState("");
-  const [awb, setAwb] = useState("");
-  const [currentStage, setCurrentStage] = useState("2");
-  const [savingStatus, setSavingStatus] = useState(false);
+  const [exportFrom, setExportFrom] = useState("");
+  const [exportTo, setExportTo] = useState("");
+  const [exporting, setExporting] = useState(false);
+
+  const [openOrderId, setOpenOrderId] = useState<string | null>(null);
 
   useEffect(() => {
     setStoreFilter(selectedBrand === "all" ? "All" : selectedBrand);
@@ -111,25 +105,25 @@ export default function AdminOrdersPage() {
       const res = await listAdminOrders({
         store: storeFilter === "All" ? undefined : storeFilter,
         orderStatus: statusFilter === "All" ? undefined : statusFilter,
+        paymentStatus: paymentFilter === "All" ? undefined : paymentFilter,
+        search: search || undefined,
         page,
         limit: 20,
       });
       setOrders(res.data);
       setMeta(res.meta);
     } catch (err) {
-      if (
-        err instanceof ApiError &&
-        (err.status === 401 || err.status === 403)
-      ) {
+      if (err instanceof ApiError && err.status === 401) {
         handleAuthFailure();
         setError("Your admin session expired. Please sign in again.");
       } else {
+        // 403 here means "not allowed for this storefront", not "signed out".
         setError(err instanceof Error ? err.message : "Failed to load orders.");
       }
     } finally {
       setLoading(false);
     }
-  }, [storeFilter, statusFilter, page, handleAuthFailure]);
+  }, [storeFilter, statusFilter, paymentFilter, search, page, handleAuthFailure]);
 
   useEffect(() => {
     if (hasToken) fetchOrders();
@@ -150,74 +144,22 @@ export default function AdminOrdersPage() {
     notify("Signed out of admin session.");
   };
 
-  const openStatusModal = async (row: Order) => {
-    let target = row;
-    try {
-      target = await getAdminOrderById(row.id);
-    } catch {
-      /* fallback to row */
-    }
-    setEditingOrder(target);
-    setNextOrderStatus(target.orderStatus || "CONFIRMED");
-    setNextPaymentStatus(target.paymentStatus || "PAID");
-    const tr = (target as Order & { courier?: string; awb?: string; currentStage?: number });
-    setCourier(tr.courier || "");
-    setAwb(tr.awb || "");
-    setCurrentStage(String(tr.currentStage ?? 2));
-  };
-
   const handleExportCsv = async () => {
+    setExporting(true);
     try {
-      const blob = await exportAdminOrdersCsv(
-        storeFilter === "All" ? undefined : storeFilter
-      );
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `orders-${storeFilter === "All" ? "all" : storeFilter}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
+      const { blob, filename } = await exportAdminOrdersCsv({
+        store: storeFilter === "All" ? undefined : storeFilter,
+        orderStatus: statusFilter === "All" ? undefined : statusFilter,
+        paymentStatus: paymentFilter === "All" ? undefined : paymentFilter,
+        from: exportFrom || undefined,
+        to: exportTo || undefined,
+      });
+      saveBlob(blob, filename || "orders.csv");
       notify("Exported orders CSV.");
     } catch (err) {
-      notify(
-        err instanceof Error ? err.message : "Failed to export CSV.",
-        "error"
-      );
-    }
-  };
-
-  const handleSaveStatus = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingOrder) return;
-    setSavingStatus(true);
-    try {
-      const updated = await updateAdminOrderStatus(editingOrder.id, {
-        orderStatus: nextOrderStatus,
-        paymentStatus: nextPaymentStatus,
-        courier: courier.trim() || undefined,
-        awb: awb.trim() || undefined,
-        currentStage: Number(currentStage) || undefined,
-      });
-      setOrders((prev) =>
-        prev.map((o) => (o.id === editingOrder.id ? { ...o, ...updated } : o))
-      );
-      notify(
-        `Updated order ${editingOrder.orderNumber} to ${nextOrderStatus}.`
-      );
-      setEditingOrder(null);
-    } catch (err) {
-      if (
-        err instanceof ApiError &&
-        (err.status === 401 || err.status === 403)
-      ) {
-        handleAuthFailure();
-      }
-      notify(
-        err instanceof Error ? err.message : "Failed to update order status.",
-        "error"
-      );
+      notify(err instanceof Error ? err.message : "Failed to export CSV.", "error");
     } finally {
-      setSavingStatus(false);
+      setExporting(false);
     }
   };
 
@@ -229,14 +171,17 @@ export default function AdminOrdersPage() {
       sortValue: (row) => row.orderNumber,
       render: (row) => (
         <div>
-          <div className="font-semibold text-[#111111] font-mono">
-            {row.orderNumber}
+          <div className="font-semibold text-[#111111] font-mono">{row.orderNumber}</div>
+          <div className="text-[11px] text-[#6B7280]">
+            {row.createdAt
+              ? new Date(row.createdAt).toLocaleDateString("en-IN", {
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                })
+              : ""}
+            {row.invoiceNumber ? ` · ${row.invoiceNumber}` : ""}
           </div>
-          {row.checkoutId && (
-            <div className="text-[11px] text-[#6B7280] font-mono">
-              {row.checkoutId}
-            </div>
-          )}
         </div>
       ),
     },
@@ -265,9 +210,7 @@ export default function AdminOrdersPage() {
       header: "Customer",
       render: (row) => (
         <div>
-          <div className="text-sm font-medium text-[#111111]">
-            {row.customerName || "—"}
-          </div>
+          <div className="text-sm font-medium text-[#111111]">{row.customerName || "—"}</div>
           <div className="text-xs text-[#6B7280]">
             {row.customerEmail || row.customerPhone || ""}
           </div>
@@ -281,7 +224,9 @@ export default function AdminOrdersPage() {
       sortable: true,
       sortValue: (row) => row.total,
       render: (row) => (
-        <span className="font-semibold text-[#111111]">₹{row.total}</span>
+        <span className="font-semibold text-[#111111]">
+          ₹{Number(row.total).toLocaleString("en-IN")}
+        </span>
       ),
     },
     {
@@ -289,7 +234,7 @@ export default function AdminOrdersPage() {
       header: "Payment",
       render: (row) => (
         <div className="text-xs">
-          <div className="font-medium text-[#111111]">{row.paymentStatus}</div>
+          <div className="font-medium text-[#111111]">{label(row.paymentStatus)}</div>
           <div className="text-[#6B7280]">{row.paymentMethod}</div>
         </div>
       ),
@@ -301,15 +246,11 @@ export default function AdminOrdersPage() {
     },
     {
       key: "actions",
-      header: "Actions",
+      header: "",
       align: "right",
       render: (row) => (
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => openStatusModal(row)}
-        >
-          Update Status
+        <Button size="sm" variant="outline" onClick={() => setOpenOrderId(row.id)}>
+          Manage
         </Button>
       ),
     },
@@ -323,11 +264,11 @@ export default function AdminOrdersPage() {
             Orders &amp; Fulfillment
           </h2>
           <p className="text-xs sm:text-sm text-[#6B7280] mt-0.5">
-            Review orders across{" "}
+            One order list for{" "}
             <span className="font-medium text-[#111111]">D-Zone</span>,{" "}
-            <span className="font-medium text-[#111111]">Dream Moto</span>, and{" "}
-            <span className="font-medium text-[#111111]">Decore Dreams</span> and
-            update fulfillment &amp; payment statuses.
+            <span className="font-medium text-[#111111]">Dream Moto</span> and{" "}
+            <span className="font-medium text-[#111111]">Decore Dreams</span>: fulfil,
+            invoice and refund from one place.
           </p>
         </div>
 
@@ -357,9 +298,7 @@ export default function AdminOrdersPage() {
           <div className="w-11 h-11 rounded-full bg-[#F3F4F6] flex items-center justify-center mx-auto text-[#111111]">
             <Lock className="w-5 h-5" />
           </div>
-          <h3 className="text-sm font-semibold text-[#111111]">
-            Admin Authentication Required
-          </h3>
+          <h3 className="text-sm font-semibold text-[#111111]">Admin Authentication Required</h3>
           <p className="text-xs text-[#6B7280] max-w-md mx-auto">
             Sign in with your D-Zone ADMIN account to view and manage orders.
           </p>
@@ -371,52 +310,93 @@ export default function AdminOrdersPage() {
         </Card>
       ) : (
         <>
-          <Card className="p-4 flex flex-wrap items-center gap-3">
-            <Select
-              value={storeFilter}
-              onChange={(e) => {
-                setStoreFilter(e.target.value as "All" | CategoryStore);
-                setPage(1);
-              }}
-              className="w-40"
-            >
-              {brandOptions.map((opt) => (
-                <option key={opt.value} value={opt.value === "all" ? "All" : opt.value}>
-                  {opt.value === "all" ? "All Stores" : opt.label}
-                </option>
-              ))}
-            </Select>
-
-            <Select
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setPage(1);
-              }}
-              className="w-44"
-            >
-              <option value="All">All Order Statuses</option>
-              {ORDER_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </Select>
-
-            <div className="ml-auto flex items-center gap-2">
-              <Button variant="outline" onClick={handleExportCsv}>
-                <Download className="w-4 h-4" />
-                Export CSV
-              </Button>
-              <Button
-                variant="outline"
-                onClick={fetchOrders}
-                disabled={loading}
+          <Card className="p-4 space-y-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <Select
+                value={storeFilter}
+                onChange={(e) => {
+                  setStoreFilter(e.target.value as "All" | CategoryStore);
+                  setPage(1);
+                }}
+                className="w-40"
               >
-                <RefreshCw
-                  className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}
+                {brandOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value === "all" ? "All" : opt.value}>
+                    {opt.value === "all" ? "All Stores" : opt.label}
+                  </option>
+                ))}
+              </Select>
+
+              <Select
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="w-44"
+              >
+                <option value="All">All order statuses</option>
+                {ORDER_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {label(s)}
+                  </option>
+                ))}
+              </Select>
+
+              <Select
+                value={paymentFilter}
+                onChange={(e) => {
+                  setPaymentFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="w-48"
+              >
+                <option value="All">All payment statuses</option>
+                {PAYMENT_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {label(s)}
+                  </option>
+                ))}
+              </Select>
+
+              <form
+                className="flex items-center gap-2 flex-1 min-w-56"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setSearch(searchDraft.trim());
+                  setPage(1);
+                }}
+              >
+                <Input
+                  value={searchDraft}
+                  onChange={(e) => setSearchDraft(e.target.value)}
+                  placeholder="Order no., checkout ID, customer name or email"
                 />
+                <Button type="submit">
+                  <Search className="w-4 h-4" />
+                </Button>
+              </form>
+
+              <Button variant="outline" onClick={fetchOrders} disabled={loading}>
+                <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
                 Refresh
+              </Button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#F3F4F6] text-xs text-[#374151]">
+              <span className="font-medium">Export CSV</span>
+              <span className="text-[#6B7280]">(uses the filters above)</span>
+              <label className="flex items-center gap-1 ml-auto">
+                From
+                <Input type="date" value={exportFrom} onChange={(e) => setExportFrom(e.target.value)} className="w-40" />
+              </label>
+              <label className="flex items-center gap-1">
+                To
+                <Input type="date" value={exportTo} onChange={(e) => setExportTo(e.target.value)} className="w-40" />
+              </label>
+              <Button variant="outline" onClick={handleExportCsv} disabled={exporting}>
+                <Download className="w-4 h-4" />
+                {exporting ? "Exporting…" : "Download"}
               </Button>
             </div>
           </Card>
@@ -437,7 +417,7 @@ export default function AdminOrdersPage() {
             pageSize={20}
             loading={loading}
             emptyTitle="No orders found"
-            emptyDescription="Orders placed from Dream Moto, Dream Decore, or D-Zone Parent will appear here."
+            emptyDescription="Orders placed on D-Zone, Dream Moto or Decore Dreams appear here."
           />
 
           {meta.totalPages > 1 && (
@@ -476,100 +456,12 @@ export default function AdminOrdersPage() {
         onSuccess={handleLoginSuccess}
       />
 
-      <Dialog
-        open={Boolean(editingOrder)}
-        onClose={() => !savingStatus && setEditingOrder(null)}
-        title="Update Order Status"
-        description={
-          editingOrder
-            ? `${editingOrder.orderNumber} (${editingOrder.store})`
-            : ""
-        }
-        maxWidth="max-w-md"
-      >
-        <form onSubmit={handleSaveStatus} className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
-              Order Status
-            </label>
-            <Select
-              value={nextOrderStatus}
-              onChange={(e) => setNextOrderStatus(e.target.value)}
-            >
-              {ORDER_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
-              Payment Status
-            </label>
-            <Select
-              value={nextPaymentStatus}
-              onChange={(e) => setNextPaymentStatus(e.target.value)}
-            >
-              {PAYMENT_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-[#374151] mb-1">
-                Courier
-              </label>
-              <Input
-                placeholder="BlueDart Express"
-                value={courier}
-                onChange={(e) => setCourier(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#374151] mb-1">
-                AWB / Tracking #
-              </label>
-              <Input
-                placeholder="BLU-88421094"
-                value={awb}
-                onChange={(e) => setAwb(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
-              Tracking Stage (1-5)
-            </label>
-            <Input
-              type="number"
-              min={1}
-              max={5}
-              value={currentStage}
-              onChange={(e) => setCurrentStage(e.target.value)}
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E5E7EB]">
-            <Button
-              variant="outline"
-              onClick={() => setEditingOrder(null)}
-              disabled={savingStatus}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" disabled={savingStatus}>
-              {savingStatus ? "Saving..." : "Save Status"}
-            </Button>
-          </div>
-        </form>
-      </Dialog>
+      <OrderDetailDialog
+        orderId={openOrderId}
+        onClose={() => setOpenOrderId(null)}
+        onChanged={fetchOrders}
+        notify={notify}
+      />
     </div>
   );
 }
