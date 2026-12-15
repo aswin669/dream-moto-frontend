@@ -43,7 +43,7 @@ import { STOREFRONT_OPTIONS, type CategoryStore } from "@/types/category";
 
 export default function AdminReportsPage() {
   const { notify } = useAffiliateStore();
-  const { selectedBrand } = useAdminBrand();
+  const { selectedBrand, brandOptions } = useAdminBrand();
 
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [hasToken, setHasToken] = useState(false);
@@ -220,10 +220,9 @@ export default function AdminReportsPage() {
               }
               className="w-40"
             >
-              <option value="All">All Stores</option>
-              {STOREFRONT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
+              {brandOptions.map((opt) => (
+                <option key={opt.value} value={opt.value === "all" ? "All" : opt.value}>
+                  {opt.value === "all" ? "All Stores" : opt.label}
                 </option>
               ))}
             </Select>

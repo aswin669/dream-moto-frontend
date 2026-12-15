@@ -19,11 +19,26 @@ import {
   type FlashSale,
   type LimitedDeal,
 } from "@/lib/marketingApi";
+import { useAdminBrand } from "@/context/AdminBrandContext";
 import { listProducts } from "@/lib/productsApi";
+import { storefrontLabel, type CategoryStore } from "@/types/category";
 import type { Product } from "@/types/product";
 
 export default function AdminFlashSalesPage() {
-  const [activeStore, setActiveStore] = useState<"dream-moto" | "dream-decore">("dream-moto");
+  // Sales and deals belong to one storefront: follow the global brand when
+  // one is picked, otherwise let the admin choose here.
+  const { storeQuery, brandOptions } = useAdminBrand();
+  const storeChoices = brandOptions.filter(
+    (o): o is { value: CategoryStore; label: string } => o.value !== "all"
+  );
+  const [activeStore, setActiveStore] = useState<CategoryStore>("dream-moto");
+  useEffect(() => {
+    if (storeQuery) setActiveStore(storeQuery);
+    else if (storeChoices.length > 0 && !storeChoices.some((o) => o.value === activeStore)) {
+      setActiveStore(storeChoices[0].value);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storeQuery, brandOptions]);
 
   const [banners, setBanners] = useState<StoreBanner[]>([]);
   const [flashSales, setFlashSales] = useState<FlashSale[]>([]);
@@ -248,20 +263,25 @@ export default function AdminFlashSalesPage() {
           </h1>
           <p className="text-sm text-slate-500">
             Manage storewide flash drops and product-level limited deals for{" "}
-            <span className="font-semibold text-slate-700">{activeStore}</span>.
+            <span className="font-semibold text-slate-700">{storefrontLabel(activeStore)}</span>.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <select
             value={activeStore}
+            disabled={Boolean(storeQuery) || storeChoices.length < 2}
+            title={storeQuery ? "Set by the brand selector in the header" : undefined}
             onChange={(e) => {
-              setActiveStore(e.target.value as "dream-moto" | "dream-decore");
+              setActiveStore(e.target.value as CategoryStore);
               setDealProductId("");
             }}
             className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
           >
-            <option value="dream-moto">Dream Moto</option>
-            <option value="dream-decore">Dream Decore</option>
+            {storeChoices.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
           </select>
           <button
             onClick={loadAll}

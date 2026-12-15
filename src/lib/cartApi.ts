@@ -75,6 +75,7 @@ export async function addCartItem(payload: {
   size?: string;
   color?: string;
   qty: number;
+  store?: string;
 }): Promise<ServerCart> {
   return cartRequest<ServerCart>("/api/cart/items", {
     method: "POST",

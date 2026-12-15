@@ -24,9 +24,13 @@ import {
   getAdminMe,
   listAdminRoles,
   listAdminUsers,
+  listPermissionCatalog,
+  updateAdminUser,
   type AdminRole,
   type AdminStaffUser,
+  type PermissionDefinition,
 } from "@/lib/adminRbacApi";
+import { useAdminBrand } from "@/context/AdminBrandContext";
 import {
   listAdminAuditLogs,
   listAdminLoginHistory,
@@ -39,10 +43,19 @@ import {
   updateAdminSettings,
   type StoreSettings,
 } from "@/lib/settingsApi";
-import type { CategoryStore } from "@/types/category";
+import {
+  STOREFRONT_OPTIONS,
+  storefrontLabel,
+  type CategoryStore,
+} from "@/types/category";
 
 export default function AdminSettingsPage() {
   const { notify } = useAffiliateStore();
+  const { storeQuery, brandOptions } = useAdminBrand();
+  // Settings are per storefront; offer only the admin's storefronts.
+  const settingsStores = brandOptions.filter(
+    (o): o is { value: CategoryStore; label: string } => o.value !== "all"
+  );
 
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [hasToken, setHasToken] = useState(false);
@@ -70,17 +83,33 @@ export default function AdminSettingsPage() {
   const [loginHistory, setLoginHistory] = useState<AdminLoginHistoryItem[]>([]);
   const [rbacError, setRbacError] = useState<string | null>(null);
   const [newRoleName, setNewRoleName] = useState("");
-  const [newRolePerms, setNewRolePerms] = useState("orders");
+  const [newRolePerms, setNewRolePerms] = useState<string[]>(["orders.read"]);
+  const [permissionCatalog, setPermissionCatalog] = useState<PermissionDefinition[]>([]);
   const [newUserName, setNewUserName] = useState("");
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserPassword, setNewUserPassword] = useState("");
   const [newUserRoleId, setNewUserRoleId] = useState("");
+  // Empty = the new admin manages every storefront.
+  const [newUserStores, setNewUserStores] = useState<CategoryStore[]>([]);
+  const [savingScopeFor, setSavingScopeFor] = useState<string | null>(null);
 
   useEffect(() => {
     const token = getAdminToken();
     setHasToken(Boolean(token));
     setAdminUser(getAdminUser());
   }, []);
+
+  // Follow the header's brand; otherwise keep the choice within scope.
+  useEffect(() => {
+    if (storeQuery) setStore(storeQuery);
+    else if (
+      settingsStores.length > 0 &&
+      !settingsStores.some((o) => o.value === store)
+    ) {
+      setStore(settingsStores[0].value);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storeQuery, brandOptions]);
 
   const handleAuthFailure = useCallback(() => {
     clearAdminSession();
@@ -123,14 +152,16 @@ export default function AdminSettingsPage() {
     if (!getAdminToken()) return;
     setRbacError(null);
     try {
-      const [me, roleList, userList, auditRes, loginRes] = await Promise.all([
+      const [me, roleList, userList, auditRes, loginRes, catalog] = await Promise.all([
         getAdminMe().catch(() => null),
         listAdminRoles(),
         listAdminUsers(),
         listAdminAuditLogs({ page: 1, limit: 20 }).catch(() => ({ items: [] })),
         listAdminLoginHistory({ page: 1, limit: 20 }).catch(() => ({ items: [] })),
+        listPermissionCatalog().catch(() => [] as PermissionDefinition[]),
       ]);
       if (me) setAdminUser(me);
+      setPermissionCatalog(catalog);
       setRoles(Array.isArray(roleList) ? roleList : []);
       setStaffUsers(Array.isArray(userList) ? userList : []);
       setAuditLogs(auditRes.items || []);
@@ -173,15 +204,17 @@ export default function AdminSettingsPage() {
   const handleCreateRole = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      if (newRolePerms.length === 0) {
+        notify("Pick at least one permission for the role.", "error");
+        return;
+      }
       const created = await createAdminRole({
         name: newRoleName.trim(),
-        permissions: newRolePerms
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
+        permissions: newRolePerms,
       });
       setRoles((prev) => [...prev, created]);
       setNewRoleName("");
+      setNewRolePerms(["orders.read"]);
       notify(`Created role "${created.name}".`);
     } catch (err) {
       notify(
@@ -199,11 +232,13 @@ export default function AdminSettingsPage() {
         email: newUserEmail.trim(),
         password: newUserPassword,
         roleId: newUserRoleId,
+        allowedStores: newUserStores,
       });
       setStaffUsers((prev) => [...prev, created]);
       setNewUserName("");
       setNewUserEmail("");
       setNewUserPassword("");
+      setNewUserStores([]);
       notify(`Created admin user "${created.email}".`);
     } catch (err) {
       notify(
@@ -212,6 +247,36 @@ export default function AdminSettingsPage() {
       );
     }
   };
+
+  /** Toggle one storefront in an admin's scope (empty scope = all). */
+  const handleToggleUserStore = async (user: AdminStaffUser, target: CategoryStore) => {
+    const current = user.allowedStores ?? [];
+    const next = current.includes(target)
+      ? current.filter((s) => s !== target)
+      : [...current, target];
+    setSavingScopeFor(user.id);
+    try {
+      const updated = await updateAdminUser(user.id, { allowedStores: next });
+      setStaffUsers((prev) =>
+        prev.map((u) => (u.id === user.id ? { ...u, ...updated } : u))
+      );
+      notify(
+        next.length === 0
+          ? `${user.email} now manages every storefront.`
+          : `${user.email} manages ${next.map(storefrontLabel).join(", ")}.`
+      );
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : "Failed to update storefront access.",
+        "error"
+      );
+    } finally {
+      setSavingScopeFor(null);
+    }
+  };
+
+  const permissionLabel = (key: string) =>
+    permissionCatalog.find((p) => p.key === key)?.label ?? key;
 
   const handleDeleteStaffUser = async (id: string) => {
     try {
@@ -310,8 +375,11 @@ export default function AdminSettingsPage() {
                         setStore(e.target.value as CategoryStore)
                       }
                     >
-                      <option value="dream-moto">dream-moto</option>
-                      <option value="dream-decore">dream-decore</option>
+                      {settingsStores.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
                     </Select>
                   </div>
                   {loadingSettings && (
@@ -468,21 +536,50 @@ export default function AdminSettingsPage() {
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 <Card className="p-5 space-y-4">
                   <h3 className="text-sm font-bold text-[#111111]">Roles</h3>
-                  <form onSubmit={handleCreateRole} className="flex gap-2">
-                    <Input
-                      required
-                      placeholder="Role name (e.g. Support Agent)"
-                      value={newRoleName}
-                      onChange={(e) => setNewRoleName(e.target.value)}
-                    />
-                    <Input
-                      placeholder="Permissions (comma-sep)"
-                      value={newRolePerms}
-                      onChange={(e) => setNewRolePerms(e.target.value)}
-                    />
-                    <Button type="submit" variant="primary">
-                      <Plus className="w-4 h-4" />
-                    </Button>
+                  <form onSubmit={handleCreateRole} className="space-y-3">
+                    <div className="flex gap-2">
+                      <Input
+                        required
+                        placeholder="Role name (e.g. Support Agent)"
+                        value={newRoleName}
+                        onChange={(e) => setNewRoleName(e.target.value)}
+                      />
+                      <Button type="submit" variant="primary">
+                        <Plus className="w-4 h-4" />
+                      </Button>
+                    </div>
+                    {Array.from(new Set(permissionCatalog.map((p) => p.group))).map(
+                      (group) => (
+                        <div key={group}>
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mb-1">
+                            {group}
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                            {permissionCatalog
+                              .filter((p) => p.group === group)
+                              .map((p) => (
+                                <label
+                                  key={p.key}
+                                  className="inline-flex items-center gap-2 text-xs text-[#374151] cursor-pointer"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={newRolePerms.includes(p.key)}
+                                    onChange={() =>
+                                      setNewRolePerms((prev) =>
+                                        prev.includes(p.key)
+                                          ? prev.filter((k) => k !== p.key)
+                                          : [...prev, p.key]
+                                      )
+                                    }
+                                  />
+                                  {p.label}
+                                </label>
+                              ))}
+                          </div>
+                        </div>
+                      )
+                    )}
                   </form>
                   <div className="space-y-2">
                     {roles.map((r) => (
@@ -495,7 +592,9 @@ export default function AdminSettingsPage() {
                             {r.name}
                           </div>
                           <div className="text-[#6B7280]">
-                            {(r.permissions || []).join(", ")}
+                            {(r.permissions || []).includes("all")
+                              ? "Full access"
+                              : (r.permissions || []).map(permissionLabel).join(", ")}
                           </div>
                         </div>
                       </div>
@@ -547,6 +646,31 @@ export default function AdminSettingsPage() {
                         <Plus className="w-4 h-4" />
                       </Button>
                     </div>
+                    <div className="col-span-2 flex flex-wrap items-center gap-3 text-xs text-[#374151]">
+                      <span className="text-[#6B7280]">Storefronts:</span>
+                      {STOREFRONT_OPTIONS.map((opt) => (
+                        <label
+                          key={opt.value}
+                          className="inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={newUserStores.includes(opt.value)}
+                            onChange={() =>
+                              setNewUserStores((prev) =>
+                                prev.includes(opt.value)
+                                  ? prev.filter((s) => s !== opt.value)
+                                  : [...prev, opt.value]
+                              )
+                            }
+                          />
+                          {opt.label}
+                        </label>
+                      ))}
+                      <span className="text-[#9CA3AF]">
+                        {newUserStores.length === 0 ? "None ticked = all storefronts" : ""}
+                      </span>
+                    </div>
                   </form>
                   <div className="space-y-2">
                     {staffUsers.map((u) => (
@@ -563,6 +687,35 @@ export default function AdminSettingsPage() {
                             {typeof u.role === "string"
                               ? u.role
                               : u.role?.name || ""}
+                          </div>
+                          <div
+                            className="flex flex-wrap items-center gap-1 mt-1.5"
+                            title="Click to add or remove storefront access. None selected = all storefronts."
+                          >
+                            {STOREFRONT_OPTIONS.map((opt) => {
+                              const scoped = (u.allowedStores ?? []).length > 0;
+                              const on = !scoped || (u.allowedStores ?? []).includes(opt.value);
+                              return (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  disabled={savingScopeFor === u.id}
+                                  onClick={() => handleToggleUserStore(u, opt.value)}
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                                    on && scoped
+                                      ? "bg-[#111111] text-white border-[#111111]"
+                                      : on
+                                        ? "bg-[#F3F4F6] text-[#374151] border-[#E5E7EB]"
+                                        : "bg-white text-[#9CA3AF] border-dashed border-[#D1D5DB]"
+                                  }`}
+                                >
+                                  {opt.short}
+                                </button>
+                              );
+                            })}
+                            <span className="text-[10px] text-[#9CA3AF]">
+                              {(u.allowedStores ?? []).length === 0 ? "all storefronts" : ""}
+                            </span>
                           </div>
                         </div>
                         <Button

@@ -19,7 +19,8 @@ export interface AdminUser {
   id: string;
   email: string;
   name: string;
-  role: string;
+  // The API returns the role object; older stored sessions may hold a name.
+  role: string | { name?: string; permissions?: string[] };
 }
 
 export interface AdminLoginResponse {
@@ -175,7 +176,10 @@ export async function loginAdmin(email: string, password: string): Promise<Admin
   });
 
   const json = (await res.json().catch(() => null)) as
-    | ({ status: string; data?: AdminLoginResponse } & ApiErrorPayload)
+    | ({
+        status: string;
+        data?: AdminLoginResponse & { admin?: AdminUser };
+      } & ApiErrorPayload)
     | null;
   if (!res.ok || !json || json.status !== "success" || !json.data?.accessToken) {
     throw buildApiError(res.status, json, `Login failed (${res.status})`);
@@ -184,7 +188,8 @@ export async function loginAdmin(email: string, password: string): Promise<Admin
   const session: AdminLoginResponse = {
     accessToken: json.data.accessToken,
     refreshToken: json.data.refreshToken,
-    user: json.data.user,
+    // The API returns the profile as `admin`.
+    user: json.data.admin ?? json.data.user,
   };
   setAdminSession(session);
   return session;

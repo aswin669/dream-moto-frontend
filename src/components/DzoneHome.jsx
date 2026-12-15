@@ -302,7 +302,7 @@ export default function DzoneHome() {
 
   const addToCart = async (product) => {
     try {
-      const updated = await addCartItem({ productId: String(product.id), qty: 1 });
+      const updated = await addCartItem({ productId: String(product.id), qty: 1, store: 'd-zone' });
       syncServerCart(updated);
       showToast(`Added "${product.name}" to D-Zone Cart`);
     } catch (err) {

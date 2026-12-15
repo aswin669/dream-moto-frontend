@@ -71,7 +71,7 @@ function replaceInTree(list: Category[], updated: Category): Category[] {
 
 export default function AdminCategoriesPage() {
   const { notify } = useAffiliateStore();
-  const { selectedBrand } = useAdminBrand();
+  const { selectedBrand, brandOptions } = useAdminBrand();
 
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [hasToken, setHasToken] = useState(false);
@@ -539,10 +539,9 @@ export default function AdminCategoriesPage() {
                   }
                   className="w-40"
                 >
-                  <option value="All">All Stores</option>
-                  {STOREFRONT_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
+                  {brandOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value === "all" ? "All" : opt.value}>
+                      {opt.value === "all" ? "All Stores" : opt.label}
                     </option>
                   ))}
                 </Select>

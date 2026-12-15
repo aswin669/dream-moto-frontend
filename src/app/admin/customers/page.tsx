@@ -20,6 +20,7 @@ import {
   Select,
   Textarea,
 } from "@/components/admin/ui/primitives";
+import { useAdminBrand } from "@/context/AdminBrandContext";
 import { useAffiliateStore } from "@/context/AffiliateStoreContext";
 import {
   clearAdminSession,
@@ -53,6 +54,11 @@ export default function AdminCustomersPage() {
     totalPages: 1,
   });
   const [storeFilter, setStoreFilter] = useState<"All" | CategoryStore>("All");
+  const { selectedBrand, brandOptions } = useAdminBrand();
+  useEffect(() => {
+    setStoreFilter(selectedBrand === "all" ? "All" : selectedBrand);
+    setPage(1);
+  }, [selectedBrand]);
   const [statusFilter, setStatusFilter] = useState("All");
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -293,9 +299,11 @@ export default function AdminCustomersPage() {
               }}
               className="w-40"
             >
-              <option value="All">All Stores</option>
-              <option value="dream-moto">dream-moto</option>
-              <option value="dream-decore">dream-decore</option>
+              {brandOptions.map((opt) => (
+                <option key={opt.value} value={opt.value === "all" ? "All" : opt.value}>
+                  {opt.value === "all" ? "All Stores" : opt.label}
+                </option>
+              ))}
             </Select>
 
             <Select

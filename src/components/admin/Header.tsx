@@ -89,7 +89,7 @@ const ROUTE_TITLES: Record<string, { title: string; crumbs: Array<{ label: strin
 
 export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
   const pathname = usePathname();
-  const { selectedBrand, setSelectedBrand, storeQuery } = useAdminBrand();
+  const { selectedBrand, setSelectedBrand, storeQuery, brandOptions } = useAdminBrand();
   const { dateRange, setDateRange, globalSearch, setGlobalSearch, commissions } = useAffiliateStore();
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -221,12 +221,19 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
               aria-label="Global brand filter"
               value={selectedBrand}
               onChange={(e) => setSelectedBrand(e.target.value as BrandFilterValue)}
-              className="bg-transparent text-xs font-medium text-[#111111] focus:outline-none cursor-pointer"
+              disabled={brandOptions.length < 2}
+              title={
+                brandOptions.length < 2
+                  ? "Your account manages this storefront only"
+                  : undefined
+              }
+              className="bg-transparent text-xs font-medium text-[#111111] focus:outline-none cursor-pointer disabled:cursor-default"
             >
-              <option value="all">All Brands</option>
-              <option value="d-zone">D-Zone</option>
-              <option value="dream-moto">Dream Moto</option>
-              <option value="dream-decore">Decore Dreams</option>
+              {brandOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
           </div>
           <div className="hidden md:flex items-center relative w-56 lg:w-64">
