@@ -65,12 +65,12 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: "Influencers",
     items: [
-      { label: "Overview", href: "/admin/influencers/overview", icon: BarChart3 },
-      { label: "Influencers", href: "/admin/influencers", icon: UserCheck },
-      { label: "Referral Tracking", href: "/admin/influencers/referrals", icon: Link2 },
-      { label: "Coupon Codes", href: "/admin/influencers/coupons", icon: Ticket },
-      { label: "Commissions", href: "/admin/influencers/commissions", icon: Percent },
-      { label: "Payouts", href: "/admin/influencers/payouts", icon: Wallet },
+      { label: "Overview", href: "/admin/influencers/overview", icon: BarChart3, permission: "influencers.read" },
+      { label: "Influencers", href: "/admin/influencers", icon: UserCheck, permission: "influencers.read" },
+      { label: "Referral Tracking", href: "/admin/influencers/referrals", icon: Link2, permission: "influencers.read" },
+      { label: "Coupon Codes", href: "/admin/influencers/coupons", icon: Ticket, permission: "influencers.read" },
+      { label: "Commissions", href: "/admin/influencers/commissions", icon: Percent, permission: "influencers.read" },
+      { label: "Payouts", href: "/admin/influencers/payouts", icon: Wallet, permission: "influencers.read" },
     ],
   },
   {

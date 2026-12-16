@@ -90,7 +90,7 @@ const ROUTE_TITLES: Record<string, { title: string; crumbs: Array<{ label: strin
 export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
   const pathname = usePathname();
   const { selectedBrand, setSelectedBrand, storeQuery, brandOptions } = useAdminBrand();
-  const { dateRange, setDateRange, globalSearch, setGlobalSearch, commissions } = useAffiliateStore();
+  const { dateRange, setDateRange, globalSearch, setGlobalSearch } = useAffiliateStore();
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -145,7 +145,7 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
   }, [globalSearch, storeQuery]);
 
   const unreadApiCount = notifications.filter((n) => !n.isRead).length;
-  const pendingCount = unreadApiCount > 0 ? unreadApiCount : commissions.filter((c) => c.status === "Pending").length;
+  const pendingCount = unreadApiCount;
 
   const meta = ROUTE_TITLES[pathname] || {
     title: pathname.startsWith("/admin/influencers/") ? "Influencer Profile" : "Admin Workspace",

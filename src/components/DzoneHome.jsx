@@ -12,6 +12,7 @@ import {
 } from '@/lib/customerAuth';
 import { createOrder, getMyOrders } from '@/lib/ordersApi';
 import { payCheckoutOnline } from '@/lib/paymentsApi';
+import { captureReferral, getReferral } from '@/lib/affiliateRef';
 import {
   addCartItem,
   clearCart as clearServerCart,
@@ -92,6 +93,11 @@ export default function DzoneHome() {
   const [newsEmail, setNewsEmail] = useState('');
   const scrollLockRef = useRef(false);
   const scrollTimerRef = useRef(null);
+
+  // ?ref=CODE from an influencer link: record the visit and keep it for checkout.
+  useEffect(() => {
+    captureReferral('d-zone');
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -1419,6 +1425,7 @@ export default function DzoneHome() {
                           country: 'India',
                         },
                         paymentMethod,
+                        affiliate: getReferral(),
                         items: cart.map((line) => ({
                           productId: String(line.id),
                           qty: Number(line.qty || 1),

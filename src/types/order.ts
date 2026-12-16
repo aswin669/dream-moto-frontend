@@ -1,3 +1,4 @@
+import type { OrderAffiliateInfo } from "@/types/affiliate";
 import type { CategoryStore } from "@/types/category";
 
 export interface CustomerUser {
@@ -37,6 +38,8 @@ export interface CreateOrderPayload {
   shippingAddress: ShippingAddress;
   paymentMethod: "ONLINE" | "COD" | string;
   couponCode?: string;
+  /** Referral captured from a ?ref= link. */
+  affiliate?: { code: string; clickId: string } | null;
   items: CreateOrderItemInput[];
 }
 
@@ -137,4 +140,6 @@ export interface AdminOrderDetail extends Order {
   refunds: OrderRefund[];
   payments: OrderPayment[];
   refundableAmount: number;
+  /** The influencer credited for this order, if any. */
+  affiliate?: OrderAffiliateInfo | null;
 }

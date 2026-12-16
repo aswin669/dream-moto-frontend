@@ -1,173 +1,128 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ShieldCheck } from "lucide-react";
+import { ErrorBanner, Pager, errorText, fmtDate, storeLabel } from "@/components/admin/affiliate/shared";
 import { DataTable, type ColumnDef } from "@/components/admin/DataTable";
-import { DateRangeFilter } from "@/components/admin/DateRangeFilter";
 import { StatusBadge } from "@/components/admin/StatusBadge";
-import { Input, Select } from "@/components/admin/ui/primitives";
+import { Select } from "@/components/admin/ui/primitives";
+import { useAdminBrand } from "@/context/AdminBrandContext";
 import { useAffiliateStore } from "@/context/AffiliateStoreContext";
-import type { ReferralVisit } from "@/types/affiliate";
+import { listReferralClicks, rangeToQuery, type PageMeta } from "@/lib/adminAffiliateApi";
+import type { ReferralClick } from "@/types/affiliate";
+
+const LIMIT = 50;
+const EMPTY_META: PageMeta = { page: 1, limit: LIMIT, total: 0, totalPages: 1 };
 
 export default function ReferralTrackingPage() {
-  const { referrals, influencers, dateRange, setDateRange, globalSearch } = useAffiliateStore();
+  const { dateRange } = useAffiliateStore();
+  const { storeQuery } = useAdminBrand();
+  const [rows, setRows] = useState<ReferralClick[]>([]);
+  const [meta, setMeta] = useState<PageMeta>(EMPTY_META);
+  const [page, setPage] = useState(1);
+  const [converted, setConverted] = useState<"" | "true" | "false">("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const [influencerFilter, setInfluencerFilter] = useState("All");
-  const [conversionFilter, setConversionFilter] = useState("All");
-  const [sourceFilter, setSourceFilter] = useState("All");
-  const [search, setSearch] = useState("");
+  useEffect(() => setPage(1), [dateRange, storeQuery, converted]);
 
-  const infMap = useMemo(
-    () => Object.fromEntries(influencers.map((i) => [i.id, i])),
-    [influencers]
-  );
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await listReferralClicks({
+        ...rangeToQuery(dateRange),
+        store: storeQuery,
+        converted: converted === "" ? undefined : converted === "true",
+        page,
+        limit: LIMIT,
+      });
+      setRows(res.data);
+      setMeta(res.meta);
+    } catch (err) {
+      setError(errorText(err, "Could not load referral visits."));
+    } finally {
+      setLoading(false);
+    }
+  }, [dateRange, storeQuery, converted, page]);
 
-  const q = (search || globalSearch).trim().toLowerCase();
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-  const filtered = useMemo(() => {
-    return referrals.filter((r) => {
-      if (influencerFilter !== "All" && r.influencerId !== influencerFilter) return false;
-      if (conversionFilter === "Converted" && !r.converted) return false;
-      if (conversionFilter === "Not Converted" && r.converted) return false;
-      if (sourceFilter !== "All" && r.source !== sourceFilter) return false;
-      if (!q) return true;
-      const infName = infMap[r.influencerId]?.name.toLowerCase() || "";
-      return (
-        r.visitorId.toLowerCase().includes(q) ||
-        r.referralCode.toLowerCase().includes(q) ||
-        r.landingPage.toLowerCase().includes(q) ||
-        infName.includes(q)
-      );
-    });
-  }, [referrals, influencerFilter, conversionFilter, sourceFilter, q, infMap]);
-
-  const columns: ColumnDef<ReferralVisit>[] = [
-    {
-      key: "visitorId",
-      header: "Visitor ID",
-      render: (row) => (
-        <span className="font-mono text-xs font-medium text-[#111111] bg-[#F3F4F6] px-2 py-0.5 rounded border border-[#E5E7EB]">
-          {row.visitorId}
-        </span>
-      ),
-    },
+  const columns: ColumnDef<ReferralClick>[] = [
+    { key: "when", header: "Visited", render: (r) => <span className="text-xs">{fmtDate(r.createdAt, true)}</span> },
     {
       key: "influencer",
       header: "Influencer",
-      render: (row) => {
-        const inf = infMap[row.influencerId];
-        return inf ? (
-          <Link
-            href={`/admin/influencers/${inf.id}`}
-            className="font-medium text-[#111111] hover:text-[#ED1F24]"
-          >
-            {inf.name}
-          </Link>
+      render: (r) => (
+        <Link href={`/admin/influencers/${r.influencerId}`} className="hover:text-[#ED1F24]">
+          <div className="text-sm font-medium">{r.influencerName}</div>
+          <div className="font-mono text-[11px] text-[#6B7280]">{r.referralCode}</div>
+        </Link>
+      ),
+    },
+    { key: "store", header: "Storefront", render: (r) => <span className="text-xs">{storeLabel(r.store)}</span> },
+    {
+      key: "landing",
+      header: "Landing page",
+      render: (r) => <span className="text-xs text-[#4B5563] break-all">{r.landingPath || "/"}</span>,
+    },
+    {
+      key: "referrer",
+      header: "Came from",
+      render: (r) => <span className="text-xs text-[#6B7280] break-all">{r.referrer || "Direct"}</span>,
+    },
+    {
+      key: "visitor",
+      header: "Visitor",
+      render: (r) => <span className="font-mono text-[11px] text-[#6B7280]">{r.visitorId.slice(0, 10)}…</span>,
+    },
+    {
+      key: "converted",
+      header: "Orders",
+      render: (r) =>
+        r.orderNumbers.length ? (
+          <div className="space-y-0.5">
+            <StatusBadge status="Converted" />
+            <div className="text-[11px] font-mono text-[#4B5563]">{r.orderNumbers.join(", ")}</div>
+          </div>
         ) : (
-          "—"
-        );
-      },
-    },
-    {
-      key: "referralCode",
-      header: "Referral Code",
-      render: (row) => <span className="font-mono text-xs text-[#374151]">{row.referralCode}</span>,
-    },
-    {
-      key: "landingPage",
-      header: "Landing Page",
-      render: (row) => <span className="font-mono text-xs text-[#4B5563]">{row.landingPage}</span>,
-    },
-    {
-      key: "source",
-      header: "Referral Source",
-      render: (row) => <span className="text-xs font-medium text-[#111111]">{row.source}</span>,
-    },
-    {
-      key: "clickDate",
-      header: "Click Date",
-      sortable: true,
-      sortValue: (row) => row.clickDate,
-      render: (row) => <span className="text-xs text-[#6B7280] tabular-nums">{row.clickDate}</span>,
-    },
-    {
-      key: "attributionExpiry",
-      header: "Attribution Expiry",
-      render: (row) => (
-        <span className="text-xs text-[#6B7280] tabular-nums">{row.attributionExpiry}</span>
-      ),
-    },
-    {
-      key: "status",
-      header: "Conversion Status",
-      render: (row) => (
-        <div className="flex items-center gap-2">
-          <StatusBadge status={row.converted ? "Converted" : "Not Converted"} />
-          {row.orderNumber && (
-            <span className="text-[11px] font-mono text-[#6B7280]">#{row.orderNumber}</span>
-          )}
-        </div>
-      ),
+          <StatusBadge status="Not Converted" />
+        ),
     },
   ];
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-2 text-xs text-[#6B7280] bg-white border border-[#E5E7EB] rounded-lg px-3 py-1.5">
-          <ShieldCheck className="w-4 h-4 text-emerald-600" />
-          <span>Anonymized visitor hashes enforced (30-day cookie attribution window).</span>
-        </div>
-        <DateRangeFilter value={dateRange} onChange={setDateRange} />
+        <p className="text-xs text-[#6B7280] max-w-2xl">
+          One row per referral visit (repeat visits by the same browser within 30 minutes count once). IP
+          addresses are stored only as salted hashes.
+        </p>
+        <Select
+          value={converted}
+          onChange={(e) => setConverted(e.target.value as "" | "true" | "false")}
+          className="w-full sm:w-44"
+        >
+          <option value="">All visits</option>
+          <option value="true">Converted</option>
+          <option value="false">Not converted</option>
+        </Select>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search Visitor ID, code, page..."
-        />
-        <Select
-          value={influencerFilter}
-          onChange={(e) => setInfluencerFilter(e.target.value)}
-        >
-          <option value="All">All Influencers</option>
-          {influencers.map((inf) => (
-            <option key={inf.id} value={inf.id}>
-              {inf.name}
-            </option>
-          ))}
-        </Select>
-        <Select
-          value={conversionFilter}
-          onChange={(e) => setConversionFilter(e.target.value)}
-        >
-          <option value="All">All Conversions</option>
-          <option value="Converted">Converted</option>
-          <option value="Not Converted">Not Converted</option>
-        </Select>
-        <Select
-          value={sourceFilter}
-          onChange={(e) => setSourceFilter(e.target.value)}
-        >
-          <option value="All">All Sources</option>
-          <option value="Instagram">Instagram</option>
-          <option value="YouTube">YouTube</option>
-          <option value="WhatsApp">WhatsApp</option>
-          <option value="Direct">Direct</option>
-          <option value="Blog">Blog</option>
-        </Select>
-      </div>
+      {error && <ErrorBanner message={error} onRetry={load} />}
 
       <DataTable
-        data={filtered}
+        data={rows}
         columns={columns}
-        rowKey={(row) => row.id}
-        pageSize={8}
-        emptyTitle="No referral visits found"
-        emptyDescription="Adjust your attribution or source filters to view visitor logs."
+        rowKey={(r) => r.id}
+        pageSize={LIMIT}
+        loading={loading}
+        emptyTitle="No referral visits in this period"
+        emptyDescription="Visits appear when shoppers open a ?ref= link."
       />
+      <Pager meta={meta} onPage={setPage} />
     </div>
   );
 }

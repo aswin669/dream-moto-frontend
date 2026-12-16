@@ -12,20 +12,28 @@ import {
 } from "lucide-react";
 import { StatCard } from "@/components/admin/StatCard";
 import { Button, Card } from "@/components/admin/ui/primitives";
-import { useAffiliateStore } from "@/context/AffiliateStoreContext";
+import { useEffect, useState } from "react";
+import { useAdminBrand } from "@/context/AdminBrandContext";
+import { getAffiliateOverview } from "@/lib/adminAffiliateApi";
+import type { AffiliateOverview } from "@/types/affiliate";
 import { formatINR, formatNumber } from "@/lib/utils";
 
 export default function AdminRootPage() {
-  const { influencers, commissions, payouts } = useAffiliateStore();
+  const { storeQuery, can } = useAdminBrand();
+  const canSeeAffiliate = can("influencers.read");
+  const [overview, setOverview] = useState<AffiliateOverview | null>(null);
 
-  const totalRevenue = influencers.reduce((s, i) => s + i.revenueGenerated, 0);
-  const totalOrders = influencers.reduce((s, i) => s + i.ordersCount, 0);
-  const pendingCommissions = commissions
-    .filter((c) => c.status === "Pending")
-    .reduce((s, c) => s + c.commissionAmount, 0);
-  const completedPayouts = payouts
-    .filter((p) => p.status === "Completed")
-    .reduce((s, p) => s + p.totalAmount, 0);
+  useEffect(() => {
+    if (!canSeeAffiliate) return;
+    getAffiliateOverview({ store: storeQuery })
+      .then(setOverview)
+      .catch(() => setOverview(null));
+  }, [storeQuery, canSeeAffiliate]);
+
+  const totalRevenue = overview?.revenue ?? 0;
+  const totalOrders = overview?.orders ?? 0;
+  const pendingCommissions = (overview?.commissions.PENDING ?? 0) + (overview?.commissions.APPROVED ?? 0);
+  const completedPayouts = overview?.commissions.PAID ?? 0;
 
   const modules = [
     {
@@ -87,26 +95,22 @@ export default function AdminRootPage() {
         <StatCard
           title="Affiliate Revenue"
           value={formatINR(totalRevenue)}
-          delta={18.4}
           icon={BarChart3}
           highlight
         />
         <StatCard
           title="Attributed Orders"
           value={formatNumber(totalOrders)}
-          delta={12.1}
           icon={UserCheck}
         />
         <StatCard
-          title="Pending Commissions"
+          title="Unpaid Commissions"
           value={formatINR(pendingCommissions)}
-          delta={-4.2}
           icon={Percent}
         />
         <StatCard
-          title="Total Settled Payouts"
+          title="Commission Paid"
           value={formatINR(completedPayouts)}
-          delta={9.8}
           icon={Wallet}
         />
       </div>

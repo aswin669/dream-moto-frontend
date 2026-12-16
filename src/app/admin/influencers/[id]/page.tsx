@@ -1,539 +1,434 @@
 "use client";
 
-import React, { use, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useParams } from "next/navigation";
 import {
   ArrowLeft,
-  Ban,
-  CheckCircle2,
-  Clock,
   Copy,
-  Edit,
   ExternalLink,
-  IndianRupee,
-  MousePointerClick,
-  Percent,
-  ShoppingBag,
-  TrendingUp,
+  Pencil,
+  Plus,
+  ShieldAlert,
+  ShieldCheck,
+  Wallet,
 } from "lucide-react";
 import {
+  Bar,
+  BarChart,
   CartesianGrid,
   Legend,
-  Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
+import { AddCouponDialog } from "@/components/admin/AddCouponDialog";
 import { AddInfluencerDialog } from "@/components/admin/AddInfluencerDialog";
+import { Avatar, ErrorBanner, Field, errorText, fmtDate, storeLabel } from "@/components/admin/affiliate/shared";
+import { PayoutDialog } from "@/components/admin/PayoutDialog";
 import { StatCard } from "@/components/admin/StatCard";
 import { StatusBadge } from "@/components/admin/StatusBadge";
-import { Button, Card, ConfirmDialog } from "@/components/admin/ui/primitives";
+import { Button, Card, ConfirmDialog, Select, Skeleton, Textarea } from "@/components/admin/ui/primitives";
+import { useAdminBrand } from "@/context/AdminBrandContext";
 import { useAffiliateStore } from "@/context/AffiliateStoreContext";
-import { cn, formatINR, formatNumber } from "@/lib/utils";
+import {
+  getInfluencer,
+  listCommissions,
+  listPayouts,
+  referralLink,
+  setAffiliateCouponActive,
+  setInfluencerStatus,
+} from "@/lib/adminAffiliateApi";
+import { formatINR, formatNumber } from "@/lib/utils";
+import {
+  label,
+  type Commission,
+  type InfluencerDetail,
+  type InfluencerStatus,
+  type Payout,
+} from "@/types/affiliate";
 
-type DetailTab =
-  | "overview"
-  | "referrals"
-  | "orders"
-  | "coupons"
-  | "commissions"
-  | "payouts";
+const monthLabel = (m: string) =>
+  new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "short", year: "2-digit", timeZone: "UTC" });
 
-const TABS: Array<{ id: DetailTab; label: string }> = [
-  { id: "overview", label: "Overview" },
-  { id: "referrals", label: "Referral Activity" },
-  { id: "orders", label: "Orders" },
-  { id: "coupons", label: "Coupon Codes" },
-  { id: "commissions", label: "Commissions" },
-  { id: "payouts", label: "Payout History" },
-];
+export default function InfluencerProfilePage() {
+  const params = useParams<{ id: string }>();
+  const id = params.id;
+  const { notify } = useAffiliateStore();
+  const { storeQuery, can } = useAdminBrand();
+  const canWrite = can("influencers.write");
+  const canPay = can("affiliate.payouts");
 
-export default function InfluencerDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = use(params);
-  const {
-    influencers,
-    referrals,
-    coupons,
-    commissions,
-    payouts,
-    setInfluencerStatus,
-    notify,
-  } = useAffiliateStore();
-
-  const [activeTab, setActiveTab] = useState<DetailTab>("overview");
+  const [inf, setInf] = useState<InfluencerDetail | null>(null);
+  const [commissions, setCommissions] = useState<Commission[]>([]);
+  const [payouts, setPayouts] = useState<Payout[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
-  const [suspendOpen, setSuspendOpen] = useState(false);
+  const [couponOpen, setCouponOpen] = useState(false);
+  const [payoutOpen, setPayoutOpen] = useState(false);
+  const [statusOpen, setStatusOpen] = useState(false);
+  const [nextStatus, setNextStatus] = useState<InfluencerStatus>("SUSPENDED");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const influencer = influencers.find((inf) => inf.id === id);
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const [detail, recent, paid] = await Promise.all([
+        getInfluencer(id, storeQuery),
+        listCommissions({ influencerId: id, store: storeQuery, limit: 10 }),
+        listPayouts({ influencerId: id, limit: 10 }),
+      ]);
+      setInf(detail);
+      setCommissions(recent.data);
+      setPayouts(paid.data);
+    } catch (err) {
+      setError(errorText(err, "Could not load this influencer."));
+    }
+  }, [id, storeQuery]);
 
-  const infReferrals = useMemo(
-    () => referrals.filter((r) => r.influencerId === id),
-    [referrals, id]
-  );
-  const infCoupons = useMemo(
-    () => coupons.filter((c) => c.influencerId === id),
-    [coupons, id]
-  );
-  const infCommissions = useMemo(
-    () => commissions.filter((c) => c.influencerId === id),
-    [commissions, id]
-  );
-  const infPayouts = useMemo(
-    () => payouts.filter((p) => p.influencerId === id),
-    [payouts, id]
-  );
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-  if (!influencer) {
+  const copy = (text: string, what: string) => {
+    navigator.clipboard?.writeText(text);
+    notify(`Copied ${what}`);
+  };
+
+  const openStatus = (status: InfluencerStatus) => {
+    setNextStatus(status);
+    setReason("");
+    setStatusOpen(true);
+  };
+
+  const confirmStatus = async () => {
+    if (!inf) return;
+    setBusy(true);
+    try {
+      await setInfluencerStatus(inf.id, nextStatus, reason.trim() || undefined);
+      notify(`${inf.name} is now ${label(nextStatus).toLowerCase()}.`);
+      setStatusOpen(false);
+      await load();
+    } catch (err) {
+      notify(errorText(err, "Could not change the status."), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleCoupon = async (couponId: string, active: boolean) => {
+    try {
+      await setAffiliateCouponActive(couponId, active);
+      await load();
+    } catch (err) {
+      notify(errorText(err, "Could not update the coupon."), "error");
+    }
+  };
+
+  if (error) return <ErrorBanner message={error} onRetry={load} />;
+  if (!inf) {
     return (
-      <Card className="p-8 text-center space-y-3">
-        <p className="text-base font-semibold text-[#111111]">Influencer not found</p>
-        <Link href="/admin/influencers">
-          <Button variant="outline">Back to Influencers</Button>
-        </Link>
-      </Card>
+      <div className="space-y-4">
+        <Skeleton className="h-28" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-24" />
+          ))}
+        </div>
+      </div>
     );
   }
 
-  const referralUrl = `https://dream-moto-six.vercel.app/?ref=${influencer.referralCode}`;
-  const conversionRate =
-    influencer.referralClicks > 0
-      ? ((influencer.ordersCount / influencer.referralClicks) * 100).toFixed(2)
-      : "0.00";
-
-  const pendingComm = infCommissions
-    .filter((c) => c.status === "Pending" || c.status === "On Hold")
-    .reduce((s, c) => s + c.commissionAmount, 0);
-  const approvedComm = infCommissions
-    .filter((c) => c.status === "Approved")
-    .reduce((s, c) => s + c.commissionAmount, 0);
-  const paidComm = infCommissions
-    .filter((c) => c.status === "Paid")
-    .reduce((s, c) => s + c.commissionAmount, 0);
-  const totalComm = pendingComm + approvedComm + paidComm;
-
-  const isSuspended = influencer.status === "Suspended";
+  const link = referralLink(inf.referralCode);
+  const conversion = inf.stats.clicks > 0 ? ((inf.stats.orders / inf.stats.clicks) * 100).toFixed(1) : "0.0";
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link
-          href="/admin/influencers"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6B7280] hover:text-[#111111]"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          Back to Influencers
-        </Link>
-      </div>
+      <Link href="/admin/influencers" className="inline-flex items-center gap-1.5 text-xs text-[#6B7280] hover:text-[#111111]">
+        <ArrowLeft className="w-3.5 h-3.5" /> All influencers
+      </Link>
 
-      {/* Profile Header */}
-      <Card className="p-5 sm:p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="flex items-start gap-4">
-            <img
-              src={influencer.avatar}
-              alt={influencer.name}
-              className="w-16 h-16 rounded-full object-cover border border-[#E5E7EB] shrink-0"
-            />
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="text-xl font-bold text-[#111111]">{influencer.name}</h2>
-                <StatusBadge status={influencer.status} />
-              </div>
-              <p className="text-xs text-[#6B7280] mt-1">
-                {influencer.email} • {influencer.phone} • {influencer.city}
-              </p>
-              <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] text-xs">
-                  <span className="text-[#6B7280]">Referral Link:</span>
-                  <span className="font-mono text-[#111111] truncate max-w-[240px]">
-                    {referralUrl}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(referralUrl);
-                      notify("Referral link copied to clipboard.");
-                    }}
-                    className="inline-flex items-center gap-1 text-[#ED1F24] font-medium hover:underline cursor-pointer"
-                  >
-                    <Copy className="w-3 h-3" />
-                    Copy
-                  </button>
-                </div>
-
-                {influencer.instagramUrl && (
-                  <a
-                    href={influencer.instagramUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E5E7EB] text-xs text-[#374151] hover:bg-[#F3F4F6]"
-                  >
-                    Instagram <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
-                {influencer.youtubeUrl && (
-                  <a
-                    href={influencer.youtubeUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E5E7EB] text-xs text-[#374151] hover:bg-[#F3F4F6]"
-                  >
-                    YouTube <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
-              </div>
+      {/* Header */}
+      <Card className="p-5 flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-start gap-4">
+          <Avatar name={inf.name} src={inf.avatar} size={56} />
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-lg font-bold text-[#111111]">{inf.name}</h2>
+              <StatusBadge status={label(inf.status)} />
             </div>
+            <p className="text-sm text-[#4B5563]">
+              {inf.email}
+              {inf.phone ? ` · ${inf.phone}` : ""}
+            </p>
+            <p className="text-xs text-[#6B7280]">
+              {[inf.niche, inf.city, inf.country].filter(Boolean).join(" · ") || "—"} · joined {fmtDate(inf.createdAt)}
+            </p>
+            {inf.status !== "ACTIVE" && inf.statusReason && (
+              <p className="text-xs text-red-600">Reason: {inf.statusReason}</p>
+            )}
+            <div className="flex items-center gap-2 pt-1 flex-wrap">
+              <span className="font-mono text-xs bg-[#F3F4F6] px-2 py-0.5 rounded border border-[#E5E7EB]">
+                {inf.referralCode}
+              </span>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 text-xs text-[#4B5563] hover:text-[#111111] cursor-pointer"
+                onClick={() => copy(link, "referral link")}
+              >
+                <Copy className="w-3.5 h-3.5" /> {link}
+              </button>
+            </div>
+            <p className="text-xs text-[#6B7280]">
+              {inf.commissionRate}% commission · {inf.cookieDays}-day link window · counts on every storefront
+            </p>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {canWrite && (
             <Button variant="outline" onClick={() => setEditOpen(true)}>
-              <Edit className="w-4 h-4" />
-              Edit Influencer
+              <Pencil className="w-4 h-4" /> Edit
             </Button>
-            <Button
-              variant={isSuspended ? "secondary" : "danger"}
-              onClick={() => setSuspendOpen(true)}
-            >
-              <Ban className="w-4 h-4" />
-              {isSuspended ? "Reactivate Influencer" : "Suspend Influencer"}
+          )}
+          {canWrite && inf.status === "ACTIVE" && (
+            <>
+              <Button variant="outline" onClick={() => openStatus("INACTIVE")}>
+                Deactivate
+              </Button>
+              <Button variant="danger" onClick={() => openStatus("SUSPENDED")}>
+                <ShieldAlert className="w-4 h-4" /> Suspend
+              </Button>
+            </>
+          )}
+          {canWrite && inf.status !== "ACTIVE" && (
+            <Button variant="primary" onClick={() => openStatus("ACTIVE")}>
+              <ShieldCheck className="w-4 h-4" /> Reactivate
             </Button>
-          </div>
+          )}
         </div>
       </Card>
 
-      {/* 8 Performance Metric Cards */}
+      {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard title="Clicks" value={formatNumber(inf.stats.clicks)} icon={ExternalLink} subtitle={`${conversion}% converted`} />
+        <StatCard title="Orders · Revenue" value={formatINR(inf.stats.revenue)} icon={Wallet} subtitle={`${inf.stats.orders} orders`} highlight />
         <StatCard
-          title="Total Clicks"
-          value={formatNumber(influencer.referralClicks)}
-          icon={MousePointerClick}
-          subtitle="All-time referral visits"
+          title="Pending · Approved"
+          value={formatINR(inf.stats.pending + inf.stats.approved)}
+          icon={Wallet}
+          subtitle={`${formatINR(inf.stats.approved)} payable now`}
         />
-        <StatCard
-          title="Total Orders"
-          value={formatNumber(influencer.ordersCount)}
-          icon={ShoppingBag}
-          subtitle="Attributed orders"
-        />
-        <StatCard
-          title="Conversion Rate"
-          value={`${conversionRate}%`}
-          icon={TrendingUp}
-          subtitle="Orders / clicks"
-        />
-        <StatCard
-          title="Total Revenue"
-          value={formatINR(influencer.revenueGenerated)}
-          icon={IndianRupee}
-          subtitle={`${influencer.commissionRate}% commission rate`}
-          highlight
-        />
-        <StatCard
-          title="Total Commission"
-          value={formatINR(totalComm)}
-          icon={Percent}
-          subtitle="Tracked ledger total"
-        />
-        <StatCard
-          title="Pending Commission"
-          value={formatINR(pendingComm)}
-          icon={Clock}
-          subtitle="Awaiting approval"
-        />
-        <StatCard
-          title="Approved Commission"
-          value={formatINR(approvedComm)}
-          icon={CheckCircle2}
-          subtitle="Ready for payout"
-        />
-        <StatCard
-          title="Paid Commission"
-          value={formatINR(paidComm)}
-          icon={IndianRupee}
-          subtitle="Settled via UPI/NEFT"
-        />
+        <StatCard title="Paid out" value={formatINR(inf.stats.paid)} icon={Wallet} />
       </div>
 
-      {/* Tabs */}
-      <div className="border-b border-[#E5E7EB] flex items-center gap-1 overflow-x-auto">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setActiveTab(t.id)}
-            className={cn(
-              "px-4 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition-colors cursor-pointer",
-              activeTab === t.id
-                ? "border-[#ED1F24] text-[#111111]"
-                : "border-transparent text-[#6B7280] hover:text-[#111111]"
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Tab Content */}
-      {activeTab === "overview" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <Card className="p-5 lg:col-span-8">
-            <h3 className="text-sm font-semibold text-[#111111]">
-              Monthly Performance (Clicks, Conversions &amp; Revenue)
-            </h3>
-            <p className="text-xs text-[#6B7280] mb-4">
-              6-month creator attribution trajectory
-            </p>
-            <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={influencer.monthlyPerformance}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" vertical={false} />
-                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#6B7280" }} axisLine={false} tickLine={false} />
-                  <YAxis yAxisId="left" tick={{ fontSize: 11, fill: "#6B7280" }} axisLine={false} tickLine={false} />
-                  <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: "#6B7280" }} axisLine={false} tickLine={false} />
-                  <Tooltip
-                    formatter={(val: unknown, name: unknown) =>
-                      name === "Revenue (₹)" ? formatINR(Number(val)) : formatNumber(Number(val))
-                    }
-                  />
-                  <Legend wrapperStyle={{ fontSize: "12px" }} />
-                  <Line yAxisId="left" type="monotone" dataKey="clicks" name="Clicks" stroke="#111111" strokeWidth={2} />
-                  <Line yAxisId="right" type="monotone" dataKey="conversions" name="Conversions" stroke="#ED1F24" strokeWidth={2} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </Card>
-
-          <Card className="p-5 lg:col-span-4 space-y-4">
-            <h3 className="text-sm font-semibold text-[#111111]">Creator Notes &amp; Terms</h3>
-            <div className="text-xs space-y-2.5 text-[#4B5563]">
-              <div className="flex justify-between py-2 border-b border-[#E5E7EB]">
-                <span>Niche</span>
-                <strong className="text-[#111111]">{influencer.niche}</strong>
-              </div>
-              <div className="flex justify-between py-2 border-b border-[#E5E7EB]">
-                <span>Joined Date</span>
-                <strong className="text-[#111111]">{influencer.joinedDate}</strong>
-              </div>
-              <div className="flex justify-between py-2 border-b border-[#E5E7EB]">
-                <span>Commission Rate</span>
-                <strong className="text-[#111111]">{influencer.commissionRate}%</strong>
-              </div>
-              <div className="pt-1">
-                <p className="text-[#6B7280] mb-1">Internal Notes</p>
-                <p className="text-[#111111] leading-relaxed bg-[#F8F9FA] p-3 rounded-lg border border-[#E5E7EB]">
-                  {influencer.notes || "No internal notes recorded."}
-                </p>
-              </div>
-            </div>
-          </Card>
+      {/* Monthly */}
+      <Card className="p-5">
+        <h3 className="text-sm font-semibold text-[#111111] mb-4">Last 6 months</h3>
+        <div className="h-64">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={inf.monthly.map((m) => ({ ...m, label: monthLabel(m.month) }))}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" vertical={false} />
+              <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+              <YAxis yAxisId="count" tick={{ fontSize: 11 }} allowDecimals={false} />
+              <YAxis yAxisId="money" orientation="right" tick={{ fontSize: 11 }} />
+              <Tooltip
+                formatter={(value, name) =>
+                  name === "Revenue" || name === "Commission" ? formatINR(Number(value)) : value
+                }
+              />
+              <Legend wrapperStyle={{ fontSize: 12 }} />
+              <Bar yAxisId="count" dataKey="clicks" name="Clicks" fill="#D1D5DB" />
+              <Bar yAxisId="count" dataKey="orders" name="Orders" fill="#111111" />
+              <Bar yAxisId="money" dataKey="revenue" name="Revenue" fill="#ED1F24" />
+            </BarChart>
+          </ResponsiveContainer>
         </div>
-      )}
+      </Card>
 
-      {activeTab === "referrals" && (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm border-collapse">
-              <thead>
-                <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold uppercase text-[#6B7280]">
-                  <th className="px-4 py-3">Visitor ID</th>
-                  <th className="px-4 py-3">Landing Page</th>
-                  <th className="px-4 py-3">Source</th>
-                  <th className="px-4 py-3">Click Date</th>
-                  <th className="px-4 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E5E7EB]">
-                {infReferrals.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="p-6 text-center text-xs text-[#6B7280]">
-                      No referral visits recorded yet.
-                    </td>
-                  </tr>
-                ) : (
-                  infReferrals.map((r) => (
-                    <tr key={r.id}>
-                      <td className="px-4 py-3 font-mono text-xs">{r.visitorId}</td>
-                      <td className="px-4 py-3 text-xs">{r.landingPage}</td>
-                      <td className="px-4 py-3 text-xs">{r.source}</td>
-                      <td className="px-4 py-3 text-xs text-[#6B7280]">{r.clickDate}</td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={r.converted ? "Converted" : "Not Converted"} />
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Coupons */}
+        <Card className="p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-[#111111]">Coupons</h3>
+            {canWrite && (
+              <Button size="sm" variant="outline" onClick={() => setCouponOpen(true)}>
+                <Plus className="w-3.5 h-3.5" /> New coupon
+              </Button>
+            )}
           </div>
+          {inf.coupons.length === 0 ? (
+            <p className="text-sm text-[#6B7280]">No coupons. Orders with an influencer coupon are always credited to them.</p>
+          ) : (
+            <ul className="divide-y divide-[#E5E7EB]">
+              {inf.coupons.map((c) => (
+                <li key={c.id} className="py-2 flex items-center justify-between gap-3">
+                  <div>
+                    <span className="font-mono text-xs font-semibold">{c.code}</span>
+                    <span className="text-xs text-[#6B7280]">
+                      {" "}
+                      · {c.type === "PERCENTAGE" ? `${c.value}%` : formatINR(c.value)} · {storeLabel(c.store)} · used{" "}
+                      {c.usedCount}
+                      {c.usageLimit != null ? `/${c.usageLimit}` : ""} · expires {fmtDate(c.expiryDate)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <StatusBadge status={c.pausedByInfluencer ? "On Hold" : c.isActive ? "Active" : "Inactive"} />
+                    {canWrite && inf.status === "ACTIVE" && (
+                      <Button size="sm" variant="ghost" onClick={() => toggleCoupon(c.id, !c.isActive)}>
+                        {c.isActive ? "Turn off" : "Turn on"}
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
-      )}
 
-      {(activeTab === "orders" || activeTab === "commissions") && (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm border-collapse">
-              <thead>
-                <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold uppercase text-[#6B7280]">
-                  <th className="px-4 py-3">Commission ID</th>
-                  <th className="px-4 py-3">Order #</th>
-                  <th className="px-4 py-3">Storefront / Items</th>
-                  <th className="px-4 py-3 text-right">Order Amount</th>
-                  <th className="px-4 py-3 text-right">Commission</th>
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E5E7EB]">
-                {infCommissions.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="p-6 text-center text-xs text-[#6B7280]">
-                      No orders or commissions found for this influencer.
-                    </td>
-                  </tr>
-                ) : (
-                  infCommissions.map((c) => (
-                    <tr key={c.id}>
-                      <td className="px-4 py-3 font-mono text-xs">{c.id}</td>
-                      <td className="px-4 py-3 font-mono text-xs">{c.orderNumber}</td>
-                      <td className="px-4 py-3 text-xs">
-                        <div className="font-medium text-[#111111]">{c.storefront}</div>
-                        <div className="text-[#6B7280]">{c.productSummary}</div>
-                      </td>
-                      <td className="px-4 py-3 text-right tabular-nums">{formatINR(c.orderAmount)}</td>
-                      <td className="px-4 py-3 text-right font-semibold text-[#ED1F24] tabular-nums">
-                        {formatINR(c.commissionAmount)}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-[#6B7280]">{c.createdDate}</td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={c.status} />
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+        {/* Social */}
+        <Card className="p-5 space-y-3">
+          <h3 className="text-sm font-semibold text-[#111111]">Social profiles</h3>
+          {inf.socialProfiles.length === 0 ? (
+            <p className="text-sm text-[#6B7280]">None added.</p>
+          ) : (
+            <ul className="space-y-2">
+              {inf.socialProfiles.map((p) => (
+                <li key={p.id ?? p.url} className="flex items-center justify-between gap-3 text-sm">
+                  <a
+                    href={p.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 hover:text-[#ED1F24] break-all"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    {label(p.platform)} {p.handle ? `@${p.handle}` : ""}
+                  </a>
+                  {p.followers != null && (
+                    <span className="text-xs text-[#6B7280] tabular-nums">{formatNumber(p.followers)} followers</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {inf.notes && (
+            <div className="pt-2 border-t border-[#E5E7EB]">
+              <p className="text-xs font-medium text-[#374151] mb-1">Internal notes</p>
+              <p className="text-sm text-[#4B5563] whitespace-pre-wrap">{inf.notes}</p>
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {/* Commissions */}
+      <Card className="overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#E5E7EB] flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-[#111111]">Recent commissions</h3>
+          <div className="flex gap-2">
+            {canPay && inf.stats.approved > 0 && (
+              <Button size="sm" variant="primary" onClick={() => setPayoutOpen(true)}>
+                Pay {formatINR(inf.stats.approved)}
+              </Button>
+            )}
+            <Link href="/admin/influencers/commissions">
+              <Button size="sm" variant="outline">All commissions</Button>
+            </Link>
           </div>
-        </Card>
-      )}
-
-      {activeTab === "coupons" && (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm border-collapse">
-              <thead>
-                <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold uppercase text-[#6B7280]">
-                  <th className="px-4 py-3">Code</th>
-                  <th className="px-4 py-3">Discount</th>
-                  <th className="px-4 py-3">Usage</th>
-                  <th className="px-4 py-3">Expiry</th>
-                  <th className="px-4 py-3">Status</th>
+        </div>
+        {commissions.length === 0 ? (
+          <p className="p-5 text-sm text-[#6B7280]">No referred orders yet.</p>
+        ) : (
+          <table className="w-full text-sm">
+            <tbody className="divide-y divide-[#E5E7EB]">
+              {commissions.map((c) => (
+                <tr key={c.id}>
+                  <td className="px-5 py-2.5">
+                    <div className="font-mono text-xs font-semibold">{c.orderNumber}</div>
+                    <div className="text-[11px] text-[#6B7280]">
+                      {fmtDate(c.createdAt)} · {storeLabel(c.store)} · {c.source === "COUPON" ? `coupon ${c.couponCode}` : "link"}
+                    </div>
+                  </td>
+                  <td className="px-5 py-2.5 text-right tabular-nums">{formatINR(c.baseAmount)}</td>
+                  <td className="px-5 py-2.5 text-right tabular-nums font-semibold text-[#ED1F24]">{formatINR(c.amount)}</td>
+                  <td className="px-5 py-2.5 text-right">
+                    <StatusBadge status={label(c.status)} />
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E5E7EB]">
-                {infCoupons.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="p-6 text-center text-xs text-[#6B7280]">
-                      No coupon codes assigned yet.
-                    </td>
-                  </tr>
-                ) : (
-                  infCoupons.map((c) => (
-                    <tr key={c.id}>
-                      <td className="px-4 py-3 font-mono font-semibold">{c.code}</td>
-                      <td className="px-4 py-3 text-xs">
-                        {c.discountType === "Percentage"
-                          ? `${c.discountValue}%`
-                          : formatINR(c.discountValue)}
-                      </td>
-                      <td className="px-4 py-3 text-xs tabular-nums">
-                        {c.usageCount} / {c.maxUsage}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-[#6B7280]">{c.expiryDate}</td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={c.status} />
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
 
-      {activeTab === "payouts" && (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm border-collapse">
-              <thead>
-                <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold uppercase text-[#6B7280]">
-                  <th className="px-4 py-3">Reference</th>
-                  <th className="px-4 py-3">Method</th>
-                  <th className="px-4 py-3">Payment Ref (UTR)</th>
-                  <th className="px-4 py-3 text-right">Amount</th>
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Status</th>
+      {/* Payouts */}
+      <Card className="overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#E5E7EB]">
+          <h3 className="text-sm font-semibold text-[#111111]">Payouts</h3>
+        </div>
+        {payouts.length === 0 ? (
+          <p className="p-5 text-sm text-[#6B7280]">No payouts yet.</p>
+        ) : (
+          <table className="w-full text-sm">
+            <tbody className="divide-y divide-[#E5E7EB]">
+              {payouts.map((p) => (
+                <tr key={p.id}>
+                  <td className="px-5 py-2.5 font-mono text-xs font-semibold">{p.reference}</td>
+                  <td className="px-5 py-2.5 text-xs text-[#6B7280]">
+                    {fmtDate(p.paidAt ?? p.createdAt)} · {label(p.method)}
+                    {p.transactionRef ? ` · ${p.transactionRef}` : ""}
+                  </td>
+                  <td className="px-5 py-2.5 text-right tabular-nums font-semibold">{formatINR(p.amount)}</td>
+                  <td className="px-5 py-2.5 text-right">
+                    <StatusBadge status={p.status === "CANCELLED" ? "Reversed" : label(p.status)} />
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E5E7EB]">
-                {infPayouts.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="p-6 text-center text-xs text-[#6B7280]">
-                      No payouts recorded yet.
-                    </td>
-                  </tr>
-                ) : (
-                  infPayouts.map((p) => (
-                    <tr key={p.id}>
-                      <td className="px-4 py-3 font-mono text-xs font-semibold">{p.reference}</td>
-                      <td className="px-4 py-3 text-xs">{p.paymentMethod}</td>
-                      <td className="px-4 py-3 font-mono text-xs text-[#4B5563]">
-                        {p.paymentReference}
-                      </td>
-                      <td className="px-4 py-3 text-right font-semibold tabular-nums">
-                        {formatINR(p.totalAmount)}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-[#6B7280]">{p.payoutDate}</td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={p.status} />
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
 
-      <AddInfluencerDialog
-        open={editOpen}
-        onClose={() => setEditOpen(false)}
-        editing={influencer}
-      />
+      <AddInfluencerDialog open={editOpen} onClose={() => setEditOpen(false)} editing={inf} onSaved={() => void load()} />
+      <AddCouponDialog open={couponOpen} onClose={() => setCouponOpen(false)} influencer={inf} onSaved={() => void load()} />
+      <PayoutDialog open={payoutOpen} onClose={() => setPayoutOpen(false)} influencerId={inf.id} onSaved={() => void load()} />
 
       <ConfirmDialog
-        open={suspendOpen}
-        onClose={() => setSuspendOpen(false)}
-        onConfirm={() => {
-          setInfluencerStatus(influencer.id, isSuspended ? "Active" : "Suspended");
-          setSuspendOpen(false);
-        }}
-        title={isSuspended ? "Reactivate Influencer?" : "Suspend Influencer?"}
-        description={
-          isSuspended
-            ? `Reactivating ${influencer.name} will resume referral attribution and coupon redemptions.`
-            : `Suspending ${influencer.name} pauses new referral tracking and payouts until reinstated.`
+        open={statusOpen}
+        onClose={() => setStatusOpen(false)}
+        onConfirm={confirmStatus}
+        title={
+          nextStatus === "ACTIVE"
+            ? `Reactivate ${inf.name}?`
+            : nextStatus === "SUSPENDED"
+              ? `Suspend ${inf.name}?`
+              : `Deactivate ${inf.name}?`
         }
-        confirmLabel={isSuspended ? "Reactivate" : "Suspend"}
-        confirmVariant={isSuspended ? "primary" : "danger"}
-      />
+        description={
+          nextStatus === "ACTIVE"
+            ? "Referral links start tracking again and coupons paused by the status change are turned back on."
+            : "Referral links stop tracking, their coupons are paused, and new orders earn nothing. Existing commissions are kept."
+        }
+        confirmLabel={nextStatus === "ACTIVE" ? "Reactivate" : nextStatus === "SUSPENDED" ? "Suspend" : "Deactivate"}
+        confirmVariant={nextStatus === "ACTIVE" ? "primary" : "danger"}
+        confirmDisabled={busy || (nextStatus === "SUSPENDED" && reason.trim().length < 3)}
+      >
+        {nextStatus !== "ACTIVE" && (
+          <div className="space-y-3">
+            {nextStatus === "SUSPENDED" ? null : (
+              <Field label="Status">
+                <Select value={nextStatus} onChange={(e) => setNextStatus(e.target.value as InfluencerStatus)}>
+                  <option value="INACTIVE">Inactive</option>
+                  <option value="SUSPENDED">Suspended</option>
+                </Select>
+              </Field>
+            )}
+            <Field label={nextStatus === "SUSPENDED" ? "Reason *" : "Reason"}>
+              <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} />
+            </Field>
+          </div>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

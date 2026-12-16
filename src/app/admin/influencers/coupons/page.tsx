@@ -1,196 +1,167 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Copy, Plus, Power, Search } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { AddCouponDialog } from "@/components/admin/AddCouponDialog";
+import { ErrorBanner, errorText, fmtDate, storeLabel } from "@/components/admin/affiliate/shared";
 import { DataTable, type ColumnDef } from "@/components/admin/DataTable";
 import { StatusBadge } from "@/components/admin/StatusBadge";
-import { Button, Input, Select } from "@/components/admin/ui/primitives";
+import { Button, Input } from "@/components/admin/ui/primitives";
+import { useAdminBrand } from "@/context/AdminBrandContext";
 import { useAffiliateStore } from "@/context/AffiliateStoreContext";
-import { formatINR, formatNumber } from "@/lib/utils";
+import { listAffiliateCoupons, setAffiliateCouponActive } from "@/lib/adminAffiliateApi";
+import { formatINR } from "@/lib/utils";
 import type { AffiliateCoupon } from "@/types/affiliate";
 
-export default function CouponManagementPage() {
-  const { coupons, influencers, toggleCouponStatus, globalSearch, notify } = useAffiliateStore();
+function couponState(c: AffiliateCoupon): string {
+  if (new Date(c.expiryDate).getTime() < Date.now()) return "Expired";
+  if (c.pausedByInfluencer) return "On Hold";
+  return c.isActive ? "Active" : "Inactive";
+}
+
+export default function InfluencerCouponsPage() {
+  const { notify } = useAffiliateStore();
+  const { storeQuery, can } = useAdminBrand();
+  const canWrite = can("influencers.write");
+  const [rows, setRows] = useState<AffiliateCoupon[]>([]);
+  const [searchDraft, setSearchDraft] = useState("");
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
-  const [addOpen, setAddOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
 
-  const infMap = useMemo(
-    () => Object.fromEntries(influencers.map((i) => [i.id, i])),
-    [influencers]
-  );
+  useEffect(() => {
+    const t = setTimeout(() => setSearch(searchDraft.trim()), 300);
+    return () => clearTimeout(t);
+  }, [searchDraft]);
 
-  const q = (search || globalSearch).trim().toLowerCase();
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setRows(await listAffiliateCoupons({ search: search || undefined, store: storeQuery }));
+    } catch (err) {
+      setError(errorText(err, "Could not load coupons."));
+    } finally {
+      setLoading(false);
+    }
+  }, [search, storeQuery]);
 
-  const filtered = useMemo(() => {
-    return coupons.filter((c) => {
-      if (statusFilter !== "All" && c.status !== statusFilter) return false;
-      if (!q) return true;
-      const infName = infMap[c.influencerId]?.name.toLowerCase() || "";
-      return c.code.toLowerCase().includes(q) || infName.includes(q);
-    });
-  }, [coupons, statusFilter, q, infMap]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const toggle = async (c: AffiliateCoupon) => {
+    setBusy(c.id);
+    try {
+      const updated = await setAffiliateCouponActive(c.id, !c.isActive);
+      setRows((prev) => prev.map((r) => (r.id === c.id ? updated : r)));
+      notify(`${c.code} ${updated.isActive ? "activated" : "deactivated"}.`);
+    } catch (err) {
+      notify(errorText(err, "Could not update the coupon."), "error");
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const columns: ColumnDef<AffiliateCoupon>[] = [
     {
       key: "code",
-      header: "Coupon Code",
-      sortable: true,
-      sortValue: (row) => row.code,
-      render: (row) => (
-        <div className="inline-flex items-center gap-1.5">
-          <span className="font-mono text-xs font-semibold bg-[#F3F4F6] px-2.5 py-1 rounded border border-[#E5E7EB]">
-            {row.code}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              navigator.clipboard?.writeText(row.code);
-              notify(`Copied coupon ${row.code}`);
-            }}
-            className="p-1 rounded text-[#6B7280] hover:text-[#111111] hover:bg-[#F3F4F6] cursor-pointer"
-            title="Copy coupon code"
-          >
-            <Copy className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      ),
+      header: "Code",
+      render: (c) => <span className="font-mono text-xs font-semibold text-[#111111]">{c.code}</span>,
     },
     {
       key: "influencer",
       header: "Influencer",
-      render: (row) => {
-        const inf = infMap[row.influencerId];
-        return inf ? (
-          <Link
-            href={`/admin/influencers/${inf.id}`}
-            className="font-medium text-[#111111] hover:text-[#ED1F24]"
-          >
-            {inf.name}
-          </Link>
-        ) : (
-          "—"
-        );
-      },
+      render: (c) => (
+        <Link href={`/admin/influencers/${c.influencerId}`} className="text-sm hover:text-[#ED1F24]">
+          {c.influencerName}
+        </Link>
+      ),
     },
     {
-      key: "discountType",
-      header: "Discount Type",
-      render: (row) => <span className="text-xs text-[#4B5563]">{row.discountType}</span>,
+      key: "discount",
+      header: "Discount",
+      render: (c) => (
+        <span className="text-sm">
+          {c.type === "PERCENTAGE" ? `${c.value}%` : formatINR(c.value)}
+          {c.maxDiscount != null && <span className="text-xs text-[#6B7280]"> · max {formatINR(c.maxDiscount)}</span>}
+          {c.minOrder > 0 && <span className="text-xs text-[#6B7280]"> · min {formatINR(c.minOrder)}</span>}
+        </span>
+      ),
     },
+    { key: "store", header: "Storefront", render: (c) => <span className="text-xs">{storeLabel(c.store)}</span> },
     {
-      key: "discountValue",
-      header: "Discount Value",
+      key: "usage",
+      header: "Used",
       align: "right",
-      render: (row) => (
-        <span className="font-semibold tabular-nums">
-          {row.discountType === "Percentage"
-            ? `${row.discountValue}%`
-            : formatINR(row.discountValue)}
+      sortable: true,
+      sortValue: (c) => c.usedCount,
+      render: (c) => (
+        <span className="tabular-nums text-sm">
+          {c.usedCount}
+          {c.usageLimit != null ? ` / ${c.usageLimit}` : ""}
+        </span>
+      ),
+    },
+    { key: "expiry", header: "Expires", render: (c) => <span className="text-xs">{fmtDate(c.expiryDate)}</span> },
+    {
+      key: "status",
+      header: "Status",
+      render: (c) => (
+        <span title={c.pausedByInfluencer ? "Paused because the influencer is not active" : undefined}>
+          <StatusBadge status={couponState(c)} />
         </span>
       ),
     },
     {
-      key: "usage",
-      header: "Usage / Max",
-      sortable: true,
-      sortValue: (row) => row.usageCount,
-      render: (row) => {
-        const pct = Math.min(100, Math.round((row.usageCount / row.maxUsage) * 100));
-        return (
-          <div className="min-w-[120px]">
-            <div className="flex justify-between text-xs tabular-nums mb-1">
-              <span className="font-medium text-[#111111]">{formatNumber(row.usageCount)}</span>
-              <span className="text-[#6B7280]">/ {formatNumber(row.maxUsage)}</span>
-            </div>
-            <div className="h-1.5 w-full rounded-full bg-[#E5E7EB] overflow-hidden">
-              <div
-                className="h-full bg-[#111111] rounded-full"
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-          </div>
-        );
-      },
-    },
-    {
-      key: "startDate",
-      header: "Start Date",
-      render: (row) => <span className="text-xs text-[#6B7280] tabular-nums">{row.startDate}</span>,
-    },
-    {
-      key: "expiryDate",
-      header: "Expiry Date",
-      render: (row) => <span className="text-xs text-[#6B7280] tabular-nums">{row.expiryDate}</span>,
-    },
-    {
-      key: "status",
-      header: "Status",
-      render: (row) => <StatusBadge status={row.status} />,
-    },
-    {
       key: "actions",
-      header: "Actions",
+      header: "",
       align: "right",
-      render: (row) =>
-        row.status !== "Expired" ? (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => toggleCouponStatus(row.id)}
-          >
-            <Power className="w-3.5 h-3.5" />
-            {row.status === "Active" ? "Deactivate" : "Activate"}
+      render: (c) =>
+        canWrite ? (
+          <Button size="sm" variant="outline" disabled={busy === c.id} onClick={() => toggle(c)}>
+            {c.isActive ? "Deactivate" : "Activate"}
           </Button>
-        ) : (
-          <span className="text-xs text-[#9CA3AF]">Expired</span>
-        ),
+        ) : null,
     },
   ];
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
-          <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-2.5 pointer-events-none" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search coupon code or influencer..."
-              className="pl-9"
-            />
-          </div>
-          <Select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full sm:w-40"
-          >
-            <option value="All">All Statuses</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
-            <option value="Expired">Expired</option>
-          </Select>
+        <div className="relative w-full sm:w-72">
+          <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-2.5 pointer-events-none" />
+          <Input
+            value={searchDraft}
+            onChange={(e) => setSearchDraft(e.target.value)}
+            placeholder="Search coupon code..."
+            className="pl-9"
+          />
         </div>
-
-        <Button variant="primary" onClick={() => setAddOpen(true)}>
-          <Plus className="w-4 h-4" />
-          Add Coupon
-        </Button>
+        {canWrite && (
+          <Button variant="primary" onClick={() => setDialogOpen(true)}>
+            <Plus className="w-4 h-4" />
+            New Coupon
+          </Button>
+        )}
       </div>
 
+      {error && <ErrorBanner message={error} onRetry={load} />}
+
       <DataTable
-        data={filtered}
+        data={rows}
         columns={columns}
-        rowKey={(row) => row.id}
-        pageSize={8}
-        emptyTitle="No coupons found"
-        emptyDescription="Create a new affiliate coupon code to start tracking redemptions."
+        rowKey={(c) => c.id}
+        pageSize={15}
+        loading={loading}
+        emptyTitle="No influencer coupons"
+        emptyDescription="Create a coupon for an influencer to track their sales."
       />
 
-      <AddCouponDialog open={addOpen} onClose={() => setAddOpen(false)} />
+      <AddCouponDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onSaved={() => void load()} />
     </div>
   );
 }

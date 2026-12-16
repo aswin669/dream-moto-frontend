@@ -1,246 +1,245 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
-import { Button, Dialog, Input, Select, Textarea } from "@/components/admin/ui/primitives";
+import { Field, errorText } from "@/components/admin/affiliate/shared";
+import { Button, Dialog, Input, Textarea } from "@/components/admin/ui/primitives";
 import { useAffiliateStore } from "@/context/AffiliateStoreContext";
-import { generateReferralCode } from "@/lib/utils";
-import type { Influencer, InfluencerStatus } from "@/types/affiliate";
+import { createInfluencer, updateInfluencer, type InfluencerInput } from "@/lib/adminAffiliateApi";
+import type { Influencer, SocialPlatform, SocialProfile } from "@/types/affiliate";
+
+interface FormState {
+  name: string;
+  email: string;
+  phone: string;
+  city: string;
+  country: string;
+  niche: string;
+  referralCode: string;
+  commissionRate: string;
+  cookieDays: string;
+  instagramUrl: string;
+  instagramFollowers: string;
+  youtubeUrl: string;
+  youtubeFollowers: string;
+  notes: string;
+}
+
+const EMPTY: FormState = {
+  name: "",
+  email: "",
+  phone: "",
+  city: "",
+  country: "India",
+  niche: "",
+  referralCode: "",
+  commissionRate: "10",
+  cookieDays: "30",
+  instagramUrl: "",
+  instagramFollowers: "",
+  youtubeUrl: "",
+  youtubeFollowers: "",
+  notes: "",
+};
+
+const profileOf = (inf: Influencer, platform: SocialPlatform) =>
+  inf.socialProfiles.find((p) => p.platform === platform);
+
+function fromInfluencer(inf: Influencer): FormState {
+  const ig = profileOf(inf, "INSTAGRAM");
+  const yt = profileOf(inf, "YOUTUBE");
+  return {
+    name: inf.name,
+    email: inf.email,
+    phone: inf.phone ?? "",
+    city: inf.city ?? "",
+    country: inf.country ?? "",
+    niche: inf.niche ?? "",
+    referralCode: inf.referralCode,
+    commissionRate: String(inf.commissionRate),
+    cookieDays: String(inf.cookieDays),
+    instagramUrl: ig?.url ?? "",
+    instagramFollowers: ig?.followers != null ? String(ig.followers) : "",
+    youtubeUrl: yt?.url ?? "",
+    youtubeFollowers: yt?.followers != null ? String(yt.followers) : "",
+    notes: inf.notes ?? "",
+  };
+}
+
+/** Instagram and YouTube are edited here; other platforms on the record are kept. */
+function buildProfiles(form: FormState, existing: SocialProfile[]): SocialProfile[] {
+  const others = existing.filter((p) => p.platform !== "INSTAGRAM" && p.platform !== "YOUTUBE");
+  const out: SocialProfile[] = others.map(({ platform, url, handle, followers }) => ({
+    platform,
+    url,
+    handle,
+    followers,
+  }));
+  const add = (platform: SocialPlatform, url: string, followers: string) => {
+    if (!url.trim()) return;
+    out.push({
+      platform,
+      url: url.trim(),
+      handle: null,
+      followers: followers.trim() ? Math.max(0, Math.round(Number(followers))) : null,
+    });
+  };
+  add("INSTAGRAM", form.instagramUrl, form.instagramFollowers);
+  add("YOUTUBE", form.youtubeUrl, form.youtubeFollowers);
+  return out;
+}
 
 export function AddInfluencerDialog({
   open,
   onClose,
   editing,
+  onSaved,
 }: {
   open: boolean;
   onClose: () => void;
-  editing?: Influencer | null;
+  editing: Influencer | null;
+  onSaved?: (influencer: Influencer) => void;
 }) {
-  const { addInfluencer, updateInfluencer } = useAffiliateStore();
-
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [instagramUrl, setInstagramUrl] = useState("");
-  const [youtubeUrl, setYoutubeUrl] = useState("");
-  const [referralCode, setReferralCode] = useState("");
-  const [codeEdited, setCodeEdited] = useState(false);
-  const [commissionRate, setCommissionRate] = useState("12");
-  const [status, setStatus] = useState<InfluencerStatus>("Active");
-  const [city, setCity] = useState("Mumbai, MH");
-  const [niche, setNiche] = useState("Automotive & Lifestyle");
-  const [notes, setNotes] = useState("");
+  const { notify } = useAffiliateStore();
+  const [form, setForm] = useState<FormState>(EMPTY);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    if (editing) {
-      setName(editing.name);
-      setEmail(editing.email);
-      setPhone(editing.phone);
-      setInstagramUrl(editing.instagramUrl);
-      setYoutubeUrl(editing.youtubeUrl);
-      setReferralCode(editing.referralCode);
-      setCodeEdited(true);
-      setCommissionRate(String(editing.commissionRate));
-      setStatus(editing.status);
-      setCity(editing.city);
-      setNiche(editing.niche);
-      setNotes(editing.notes);
-    } else {
-      setName("");
-      setEmail("");
-      setPhone("");
-      setInstagramUrl("");
-      setYoutubeUrl("");
-      setReferralCode(generateReferralCode(""));
-      setCodeEdited(false);
-      setCommissionRate("12");
-      setStatus("Active");
-      setCity("Mumbai, MH");
-      setNiche("Automotive & Lifestyle");
-      setNotes("");
-    }
+    setForm(editing ? fromInfluencer(editing) : EMPTY);
+    setError(null);
   }, [open, editing]);
 
-  const handleNameChange = (val: string) => {
-    setName(val);
-    if (!codeEdited && !editing) {
-      setReferralCode(generateReferralCode(val));
-    }
-  };
+  const set = (key: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    setForm((f) => ({ ...f, [key]: e.target.value }));
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const codeChanged = Boolean(editing && form.referralCode.trim().toUpperCase() !== editing.referralCode);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const payload = {
-      name: name.trim(),
-      email: email.trim(),
-      phone: phone.trim(),
-      instagramUrl: instagramUrl.trim(),
-      youtubeUrl: youtubeUrl.trim(),
-      referralCode: referralCode.trim().toUpperCase(),
-      commissionRate: Math.max(1, Math.min(50, Number(commissionRate) || 10)),
-      status,
-      city: city.trim() || "India",
-      niche: niche.trim() || "Lifestyle",
-      notes: notes.trim(),
+    setError(null);
+    const rate = Number(form.commissionRate);
+    const cookieDays = Number(form.cookieDays);
+    if (!form.name.trim() || !form.email.trim()) return setError("Name and email are required.");
+    if (!Number.isFinite(rate) || rate < 0 || rate > 100) return setError("Commission rate must be 0–100%.");
+    if (!Number.isInteger(cookieDays) || cookieDays < 1 || cookieDays > 365)
+      return setError("Attribution window must be 1–365 days.");
+
+    const body: InfluencerInput = {
+      name: form.name.trim(),
+      email: form.email.trim(),
+      phone: form.phone.trim() || null,
+      city: form.city.trim() || null,
+      country: form.country.trim() || null,
+      niche: form.niche.trim() || null,
+      notes: form.notes.trim() || null,
+      commissionRate: rate,
+      cookieDays,
+      socialProfiles: buildProfiles(form, editing?.socialProfiles ?? []),
     };
 
-    if (editing) {
-      updateInfluencer(editing.id, payload);
-    } else {
-      addInfluencer(payload);
+    setSaving(true);
+    try {
+      let saved: Influencer;
+      if (editing) {
+        const { referralCode: _unused, ...rest } = body;
+        saved = await updateInfluencer(editing.id, {
+          ...rest,
+          ...(codeChanged ? { referralCode: form.referralCode.trim() } : {}),
+        });
+        notify(`${saved.name} updated.`);
+      } else {
+        saved = await createInfluencer({ ...body, referralCode: form.referralCode.trim() || null });
+        notify(`${saved.name} added with code ${saved.referralCode}.`);
+      }
+      onSaved?.(saved);
+      onClose();
+    } catch (err) {
+      setError(errorText(err, "Could not save the influencer."));
+    } finally {
+      setSaving(false);
     }
-    onClose();
   };
 
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title={editing ? "Edit Influencer" : "Add Influencer"}
-      description="Create or update a D-Zone creator partner profile and commission rate."
-      maxWidth="max-w-xl"
+      title={editing ? `Edit ${editing.name}` : "Add Influencer"}
+      description="Commission is earned on referred orders from every storefront: subtotal after discount, shipping excluded."
+      maxWidth="max-w-2xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
-              Full Name *
-            </label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field label="Full name *">
+            <Input value={form.name} onChange={set("name")} maxLength={120} required />
+          </Field>
+          <Field label="Email *">
+            <Input type="email" value={form.email} onChange={set("email")} maxLength={200} required />
+          </Field>
+          <Field label="Phone">
+            <Input value={form.phone} onChange={set("phone")} maxLength={30} />
+          </Field>
+          <Field label="Niche">
+            <Input value={form.niche} onChange={set("niche")} maxLength={100} placeholder="Moto vlogs, home decor…" />
+          </Field>
+          <Field label="City">
+            <Input value={form.city} onChange={set("city")} maxLength={100} />
+          </Field>
+          <Field label="Country">
+            <Input value={form.country} onChange={set("country")} maxLength={100} />
+          </Field>
+          <Field
+            label="Referral code"
+            hint={
+              editing
+                ? codeChanged
+                  ? "Links already shared with the old code will stop working."
+                  : "Used in ?ref= links."
+                : "Leave blank to generate one from the name (DZ-NAME)."
+            }
+          >
             <Input
-              required
-              value={name}
-              onChange={(e) => handleNameChange(e.target.value)}
-              placeholder="e.g. Aarav Deshmukh"
+              value={form.referralCode}
+              onChange={set("referralCode")}
+              maxLength={24}
+              className="font-mono uppercase"
+              placeholder="DZ-AARAV"
             />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Commission %">
+              <Input type="number" min={0} max={100} step="0.01" value={form.commissionRate} onChange={set("commissionRate")} />
+            </Field>
+            <Field label="Window (days)" hint="Link attribution">
+              <Input type="number" min={1} max={365} value={form.cookieDays} onChange={set("cookieDays")} />
+            </Field>
           </div>
-          <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
-              Email Address *
-            </label>
-            <Input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="creator@example.in"
-            />
-          </div>
+          <Field label="Instagram URL">
+            <Input value={form.instagramUrl} onChange={set("instagramUrl")} placeholder="https://instagram.com/…" />
+          </Field>
+          <Field label="Instagram followers">
+            <Input type="number" min={0} value={form.instagramFollowers} onChange={set("instagramFollowers")} />
+          </Field>
+          <Field label="YouTube URL">
+            <Input value={form.youtubeUrl} onChange={set("youtubeUrl")} placeholder="https://youtube.com/@…" />
+          </Field>
+          <Field label="YouTube subscribers">
+            <Input type="number" min={0} value={form.youtubeFollowers} onChange={set("youtubeFollowers")} />
+          </Field>
         </div>
+        <Field label="Internal notes">
+          <Textarea value={form.notes} onChange={set("notes")} rows={3} maxLength={2000} />
+        </Field>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
-              Phone Number *
-            </label>
-            <Input
-              required
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+91 98200 00000"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
-              Referral Code (Auto-generated, Editable) *
-            </label>
-            <div className="flex gap-1.5">
-              <Input
-                required
-                value={referralCode}
-                onChange={(e) => {
-                  setCodeEdited(true);
-                  setReferralCode(e.target.value.toUpperCase());
-                }}
-                className="font-mono uppercase"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setCodeEdited(false);
-                  setReferralCode(generateReferralCode(name));
-                }}
-                title="Regenerate code"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-              </Button>
-            </div>
-          </div>
-        </div>
+        {error && <p className="text-sm text-red-600">{error}</p>}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
-              Instagram Profile URL
-            </label>
-            <Input
-              type="url"
-              value={instagramUrl}
-              onChange={(e) => setInstagramUrl(e.target.value)}
-              placeholder="https://instagram.com/..."
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
-              YouTube Channel URL
-            </label>
-            <Input
-              type="url"
-              value={youtubeUrl}
-              onChange={(e) => setYoutubeUrl(e.target.value)}
-              placeholder="https://youtube.com/@..."
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
-              Commission Percentage (%) *
-            </label>
-            <Input
-              type="number"
-              min={1}
-              max={50}
-              required
-              value={commissionRate}
-              onChange={(e) => setCommissionRate(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
-              Status *
-            </label>
-            <Select
-              value={status}
-              onChange={(e) => setStatus(e.target.value as InfluencerStatus)}
-            >
-              <option value="Active">Active</option>
-              <option value="Inactive">Inactive</option>
-              <option value="Suspended">Suspended</option>
-            </Select>
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-xs font-medium text-[#374151] mb-1">
-            Internal Notes
-          </label>
-          <Textarea
-            rows={2}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Campaign focus, category preferences, or payout terms..."
-          />
-        </div>
-
-        <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#E5E7EB]">
-          <Button variant="outline" onClick={onClose}>
+        <div className="flex items-center justify-end gap-2.5 pt-1">
+          <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary">
-            {editing ? "Save Changes" : "Create Influencer"}
+          <Button type="submit" variant="primary" disabled={saving}>
+            {saving ? "Saving…" : editing ? "Save changes" : "Add influencer"}
           </Button>
         </div>
       </form>

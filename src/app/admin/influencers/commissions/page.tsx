@@ -1,333 +1,292 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  CheckCircle2,
-  Clock,
-  Eye,
-  IndianRupee,
-  PauseCircle,
-  RotateCcw,
-  Search,
-} from "lucide-react";
-import { CommissionDetailsDialog } from "@/components/admin/CommissionDetailsDialog";
+import { CheckCircle2, Clock, Search, Undo2 } from "lucide-react";
+import { ErrorBanner, Field, Pager, errorText, fmtDate, storeLabel } from "@/components/admin/affiliate/shared";
 import { DataTable, type ColumnDef } from "@/components/admin/DataTable";
-import { StatCard } from "@/components/admin/StatCard";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { Button, ConfirmDialog, Input, Select, Textarea } from "@/components/admin/ui/primitives";
+import { useAdminBrand } from "@/context/AdminBrandContext";
 import { useAffiliateStore } from "@/context/AffiliateStoreContext";
+import {
+  approveCommission,
+  approveDueCommissions,
+  listCommissions,
+  rangeToQuery,
+  reverseCommission,
+  type PageMeta,
+} from "@/lib/adminAffiliateApi";
 import { formatINR } from "@/lib/utils";
-import type { Commission } from "@/types/affiliate";
+import { label, type Commission, type CommissionStatus } from "@/types/affiliate";
 
-export default function CommissionManagementPage() {
-  const { commissions, influencers, updateCommissionStatus, globalSearch } = useAffiliateStore();
+const LIMIT = 25;
+const EMPTY_META: PageMeta = { page: 1, limit: LIMIT, total: 0, totalPages: 1 };
 
+/** Why a pending commission is not payable yet. */
+function pendingNote(c: Commission): string | null {
+  if (c.status !== "PENDING") return null;
+  if (c.orderStatus === "CANCELLED") return "Order cancelled";
+  if (c.orderStatus !== "DELIVERED") return "Waiting for delivery";
+  if (!["PAID", "PARTIALLY_REFUNDED"].includes(c.paymentStatus)) return "Waiting for payment";
+  if (c.lockUntil && new Date(c.lockUntil).getTime() > Date.now())
+    return `Return window until ${fmtDate(c.lockUntil)}`;
+  return "Due for approval";
+}
+
+export default function CommissionsPage() {
+  const { notify, dateRange } = useAffiliateStore();
+  const { storeQuery, can } = useAdminBrand();
+  const canWrite = can("influencers.write");
+
+  const [rows, setRows] = useState<Commission[]>([]);
+  const [meta, setMeta] = useState<PageMeta>(EMPTY_META);
+  const [page, setPage] = useState(1);
+  const [status, setStatus] = useState<"" | CommissionStatus>("");
+  const [searchDraft, setSearchDraft] = useState("");
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
-  const [selected, setSelected] = useState<Commission | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [reversing, setReversing] = useState<Commission | null>(null);
+  const [reason, setReason] = useState("");
 
-  const [confirmAction, setConfirmAction] = useState<{
-    commission: Commission;
-    type: "Approved" | "On Hold" | "Reversed";
-  } | null>(null);
-  const [reversalReason, setReversalReason] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearch(searchDraft.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchDraft]);
+  useEffect(() => setPage(1), [status, storeQuery, dateRange]);
 
-  const infMap = useMemo(
-    () => Object.fromEntries(influencers.map((i) => [i.id, i])),
-    [influencers]
-  );
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await listCommissions({
+        ...rangeToQuery(dateRange),
+        status: status || undefined,
+        store: storeQuery,
+        search: search || undefined,
+        page,
+        limit: LIMIT,
+      });
+      setRows(res.data);
+      setMeta(res.meta);
+    } catch (err) {
+      setError(errorText(err, "Could not load commissions."));
+    } finally {
+      setLoading(false);
+    }
+  }, [dateRange, status, storeQuery, search, page]);
 
-  const totals = useMemo(() => {
-    const sumBy = (status: string) =>
-      commissions
-        .filter((c) => c.status === status)
-        .reduce((s, c) => s + c.commissionAmount, 0);
-    const pending = sumBy("Pending") + sumBy("On Hold");
-    const approved = sumBy("Approved");
-    const paid = sumBy("Paid");
-    const reversed = sumBy("Reversed");
-    return {
-      total: pending + approved + paid,
-      pending,
-      approved,
-      paid,
-      reversed,
-    };
-  }, [commissions]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-  const q = (search || globalSearch).trim().toLowerCase();
+  const replace = (c: Commission) => setRows((prev) => prev.map((r) => (r.id === c.id ? c : r)));
 
-  const filtered = useMemo(() => {
-    return commissions.filter((c) => {
-      if (statusFilter !== "All" && c.status !== statusFilter) return false;
-      if (!q) return true;
-      const infName = infMap[c.influencerId]?.name.toLowerCase() || "";
-      return (
-        c.id.toLowerCase().includes(q) ||
-        c.orderNumber.toLowerCase().includes(q) ||
-        infName.includes(q)
-      );
-    });
-  }, [commissions, statusFilter, q, infMap]);
-
-  const openConfirm = (commission: Commission, type: "Approved" | "On Hold" | "Reversed") => {
-    setReversalReason("");
-    setConfirmAction({ commission, type });
+  const approve = async (c: Commission) => {
+    setBusy(c.id);
+    try {
+      replace(await approveCommission(c.id));
+      notify(`Commission on ${c.orderNumber} approved.`);
+    } catch (err) {
+      notify(errorText(err, "Could not approve."), "error");
+    } finally {
+      setBusy(null);
+    }
   };
 
-  const executeConfirm = () => {
-    if (!confirmAction) return;
-    updateCommissionStatus(
-      confirmAction.commission.id,
-      confirmAction.type,
-      confirmAction.type === "Reversed" ? reversalReason.trim() : undefined
-    );
-    setConfirmAction(null);
-    setSelected(null);
+  const confirmReverse = async () => {
+    if (!reversing) return;
+    setBusy(reversing.id);
+    try {
+      replace(await reverseCommission(reversing.id, reason.trim()));
+      notify(`Commission on ${reversing.orderNumber} reversed.`);
+      setReversing(null);
+    } catch (err) {
+      notify(errorText(err, "Could not reverse."), "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const runApproval = async () => {
+    setBusy("job");
+    try {
+      const n = await approveDueCommissions();
+      notify(n ? `${n} commission${n === 1 ? "" : "s"} approved.` : "Nothing was due for approval.");
+      if (n) void load();
+    } catch (err) {
+      notify(errorText(err, "Could not run the approval."), "error");
+    } finally {
+      setBusy(null);
+    }
   };
 
   const columns: ColumnDef<Commission>[] = [
     {
-      key: "id",
-      header: "Commission ID",
-      render: (row) => <span className="font-mono text-xs font-semibold">{row.id}</span>,
+      key: "order",
+      header: "Order",
+      render: (c) => (
+        <div>
+          <div className="font-mono text-xs font-semibold">{c.orderNumber}</div>
+          <div className="text-[11px] text-[#6B7280]">
+            {fmtDate(c.createdAt)} · {storeLabel(c.store)}
+          </div>
+        </div>
+      ),
     },
     {
       key: "influencer",
       header: "Influencer",
-      render: (row) => {
-        const inf = infMap[row.influencerId];
-        return inf ? (
-          <Link
-            href={`/admin/influencers/${inf.id}`}
-            className="font-medium text-[#111111] hover:text-[#ED1F24]"
-          >
-            {inf.name}
-          </Link>
-        ) : (
-          "—"
-        );
-      },
+      render: (c) => (
+        <Link href={`/admin/influencers/${c.influencerId}`} className="hover:text-[#ED1F24]">
+          <div className="text-sm font-medium">{c.influencerName}</div>
+          <div className="text-[11px] text-[#6B7280]">
+            {c.source === "COUPON" ? `Coupon ${c.couponCode ?? ""}` : "Referral link"}
+          </div>
+        </Link>
+      ),
     },
     {
-      key: "orderNumber",
-      header: "Order #",
-      render: (row) => (
-        <div>
-          <div className="font-mono text-xs font-medium">{row.orderNumber}</div>
-          <div className="text-[11px] text-[#6B7280]">{row.storefront}</div>
+      key: "base",
+      header: "Base",
+      align: "right",
+      render: (c) => (
+        <div className="tabular-nums text-sm">
+          {formatINR(c.baseAmount)}
+          {c.refundedAmount > 0 && (
+            <div className="text-[11px] text-red-600">Refunded {formatINR(c.refundedAmount)}</div>
+          )}
         </div>
       ),
     },
+    { key: "rate", header: "Rate", align: "right", render: (c) => <span className="tabular-nums">{c.rate}%</span> },
     {
-      key: "orderAmount",
-      header: "Order Amount",
-      align: "right",
-      sortable: true,
-      sortValue: (row) => row.orderAmount,
-      render: (row) => <span className="tabular-nums">{formatINR(row.orderAmount)}</span>,
-    },
-    {
-      key: "rate",
-      header: "Rate",
-      align: "right",
-      render: (row) => <span className="tabular-nums text-[#6B7280]">{row.commissionRate}%</span>,
-    },
-    {
-      key: "commissionAmount",
+      key: "amount",
       header: "Commission",
       align: "right",
       sortable: true,
-      sortValue: (row) => row.commissionAmount,
-      render: (row) => (
-        <span className="font-semibold text-[#111111] tabular-nums">
-          {formatINR(row.commissionAmount)}
-        </span>
-      ),
-    },
-    {
-      key: "createdDate",
-      header: "Created Date",
-      sortable: true,
-      sortValue: (row) => row.createdDate,
-      render: (row) => <span className="text-xs text-[#6B7280] tabular-nums">{row.createdDate}</span>,
+      sortValue: (c) => c.amount,
+      render: (c) => <span className="font-semibold tabular-nums text-[#ED1F24]">{formatINR(c.amount)}</span>,
     },
     {
       key: "status",
       header: "Status",
-      render: (row) => <StatusBadge status={row.status} />,
+      render: (c) => (
+        <div className="space-y-0.5">
+          <StatusBadge status={label(c.status)} />
+          {pendingNote(c) && <div className="text-[11px] text-[#6B7280]">{pendingNote(c)}</div>}
+          {c.status === "REVERSED" && c.reversedReason && (
+            <div className="text-[11px] text-red-600 max-w-[200px]">{c.reversedReason}</div>
+          )}
+          {c.payoutReference && <div className="text-[11px] font-mono text-[#4B5563]">{c.payoutReference}</div>}
+        </div>
+      ),
     },
     {
       key: "actions",
-      header: "Actions",
+      header: "",
       align: "right",
-      render: (row) => (
-        <div className="inline-flex items-center gap-1">
-          <Button size="sm" variant="outline" onClick={() => setSelected(row)}>
-            <Eye className="w-3.5 h-3.5" />
-            Details
-          </Button>
-          {row.status === "Pending" && (
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => openConfirm(row, "Approved")}
-              title="Approve commission"
-            >
-              Approve
-            </Button>
-          )}
-          {(row.status === "Pending" || row.status === "Approved") && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => openConfirm(row, "On Hold")}
-              title="Put on hold"
-            >
-              Hold
-            </Button>
-          )}
-          {row.status !== "Reversed" && row.status !== "Paid" && (
+      render: (c) =>
+        canWrite && (c.status === "PENDING" || c.status === "APPROVED") ? (
+          <div className="inline-flex gap-1.5">
+            {c.status === "PENDING" && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy === c.id}
+                onClick={() => approve(c)}
+                title="Approve now, without waiting for the return window"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Approve
+              </Button>
+            )}
             <Button
               size="sm"
               variant="ghost"
-              className="text-red-600 hover:text-red-700 hover:bg-red-50"
-              onClick={() => openConfirm(row, "Reversed")}
-              title="Reverse commission"
+              disabled={busy === c.id}
+              onClick={() => {
+                setReason("");
+                setReversing(c);
+              }}
             >
+              <Undo2 className="w-3.5 h-3.5" />
               Reverse
             </Button>
-          )}
-        </div>
-      ),
+          </div>
+        ) : null,
     },
   ];
 
   return (
     <div className="space-y-5">
-      {/* 5 Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <StatCard
-          title="Total Commission"
-          value={formatINR(totals.total)}
-          icon={IndianRupee}
-          subtitle="Active ledger"
-          highlight
-        />
-        <StatCard
-          title="Pending"
-          value={formatINR(totals.pending)}
-          icon={Clock}
-          subtitle="Pending + On Hold"
-        />
-        <StatCard
-          title="Approved"
-          value={formatINR(totals.approved)}
-          icon={CheckCircle2}
-          subtitle="Eligible for payout"
-        />
-        <StatCard
-          title="Paid"
-          value={formatINR(totals.paid)}
-          icon={IndianRupee}
-          subtitle="Settled"
-        />
-        <StatCard
-          title="Reversed"
-          value={formatINR(totals.reversed)}
-          icon={RotateCcw}
-          subtitle="Cancelled / Returned"
-        />
-      </div>
-
-      {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-2.5 pointer-events-none" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search Commission ID, Order #, Influencer..."
-            className="pl-9"
-          />
-        </div>
-        <Select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="w-full sm:w-44"
-        >
-          <option value="All">All Statuses</option>
-          <option value="Pending">Pending</option>
-          <option value="Approved">Approved</option>
-          <option value="Paid">Paid</option>
-          <option value="On Hold">On Hold</option>
-          <option value="Reversed">Reversed</option>
-        </Select>
-      </div>
-
-      <DataTable
-        data={filtered}
-        columns={columns}
-        rowKey={(row) => row.id}
-        pageSize={8}
-        emptyTitle="No commissions found"
-        emptyDescription="No commission entries match the selected filter."
-      />
-
-      <CommissionDetailsDialog
-        commission={selected}
-        influencer={selected ? infMap[selected.influencerId] : undefined}
-        onClose={() => setSelected(null)}
-        onApprove={(c) => openConfirm(c, "Approved")}
-        onHold={(c) => openConfirm(c, "On Hold")}
-        onReverse={(c) => openConfirm(c, "Reversed")}
-      />
-
-      <ConfirmDialog
-        open={!!confirmAction}
-        onClose={() => setConfirmAction(null)}
-        onConfirm={executeConfirm}
-        title={
-          confirmAction?.type === "Approved"
-            ? `Approve ${confirmAction.commission.id}?`
-            : confirmAction?.type === "On Hold"
-            ? `Put ${confirmAction.commission.id} On Hold?`
-            : `Reverse ${confirmAction?.commission.id}?`
-        }
-        description={
-          confirmAction?.type === "Approved"
-            ? `This will approve ${formatINR(confirmAction.commission.commissionAmount)} for payout eligibility.`
-            : confirmAction?.type === "On Hold"
-            ? "This commission will be excluded from payout batches until reviewed."
-            : "Reversing deducts this commission permanently. Please enter a mandatory audit reason."
-        }
-        confirmLabel={
-          confirmAction?.type === "Approved"
-            ? "Confirm Approval"
-            : confirmAction?.type === "On Hold"
-            ? "Put On Hold"
-            : "Confirm Reversal"
-        }
-        confirmVariant={confirmAction?.type === "Reversed" ? "danger" : "primary"}
-        confirmDisabled={
-          confirmAction?.type === "Reversed" && reversalReason.trim().length < 5
-        }
-      >
-        {confirmAction?.type === "Reversed" && (
-          <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">
-              Reversal Reason (Required) *
-            </label>
-            <Textarea
-              rows={3}
-              required
-              value={reversalReason}
-              onChange={(e) => setReversalReason(e.target.value)}
-              placeholder="e.g. Order returned by customer / Coupon policy violation..."
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
+          <div className="relative w-full sm:w-72">
+            <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-2.5 pointer-events-none" />
+            <Input
+              value={searchDraft}
+              onChange={(e) => setSearchDraft(e.target.value)}
+              placeholder="Order number, influencer or code..."
+              className="pl-9"
             />
           </div>
+          <Select
+            value={status}
+            onChange={(e) => setStatus(e.target.value as "" | CommissionStatus)}
+            className="w-full sm:w-40"
+          >
+            <option value="">All statuses</option>
+            <option value="PENDING">Pending</option>
+            <option value="APPROVED">Approved</option>
+            <option value="PAID">Paid</option>
+            <option value="REVERSED">Reversed</option>
+          </Select>
+        </div>
+        {canWrite && (
+          <Button variant="outline" onClick={runApproval} disabled={busy === "job"}>
+            <Clock className="w-4 h-4" />
+            Approve due now
+          </Button>
         )}
+      </div>
+
+      <p className="text-xs text-[#6B7280]">
+        Commissions stay pending until the order is delivered and paid and the return window has passed; an
+        hourly job then approves them. Cancelled orders reverse the commission and refunds reduce it.
+      </p>
+
+      {error && <ErrorBanner message={error} onRetry={load} />}
+
+      <DataTable
+        data={rows}
+        columns={columns}
+        rowKey={(c) => c.id}
+        pageSize={LIMIT}
+        loading={loading}
+        emptyTitle="No commissions in this period"
+        emptyDescription="Commissions are created when a referred order is placed."
+      />
+      <Pager meta={meta} onPage={setPage} />
+
+      <ConfirmDialog
+        open={reversing !== null}
+        onClose={() => setReversing(null)}
+        onConfirm={confirmReverse}
+        title={`Reverse commission on ${reversing?.orderNumber ?? ""}`}
+        description="The influencer will not be paid for this order. If it is in a pending payout it is taken out."
+        confirmLabel="Reverse"
+        confirmVariant="danger"
+        confirmDisabled={reason.trim().length < 3 || busy === reversing?.id}
+      >
+        <Field label="Reason *">
+          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={300} />
+        </Field>
       </ConfirmDialog>
     </div>
   );

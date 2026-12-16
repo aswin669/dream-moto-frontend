@@ -1,282 +1,230 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  CheckCircle2,
-  Clock,
-  Download,
-  IndianRupee,
-  Plus,
-  Search,
-  Wallet,
-} from "lucide-react";
+import { Plus } from "lucide-react";
+import { ErrorBanner, Field, Pager, errorText, fmtDate } from "@/components/admin/affiliate/shared";
 import { DataTable, type ColumnDef } from "@/components/admin/DataTable";
 import { PayoutDialog } from "@/components/admin/PayoutDialog";
-import { StatCard } from "@/components/admin/StatCard";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { Button, ConfirmDialog, Input, Select } from "@/components/admin/ui/primitives";
+import { useAdminBrand } from "@/context/AdminBrandContext";
 import { useAffiliateStore } from "@/context/AffiliateStoreContext";
-import { exportToCsv, formatINR, formatNumber } from "@/lib/utils";
-import type { Payout } from "@/types/affiliate";
+import { cancelPayout, listPayouts, markPayoutPaid, type PageMeta } from "@/lib/adminAffiliateApi";
+import { formatINR } from "@/lib/utils";
+import { label, type Payout, type PayoutStatus } from "@/types/affiliate";
 
-export default function PayoutManagementPage() {
-  const { payouts, influencers, completePayout, globalSearch, notify } = useAffiliateStore();
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
-  const [createOpen, setCreateOpen] = useState(false);
-  const [pendingToComplete, setPendingToComplete] = useState<Payout | null>(null);
-  const [utrInput, setUtrInput] = useState("");
+const LIMIT = 25;
+const EMPTY_META: PageMeta = { page: 1, limit: LIMIT, total: 0, totalPages: 1 };
 
-  const infMap = useMemo(
-    () => Object.fromEntries(influencers.map((i) => [i.id, i])),
-    [influencers]
-  );
+export default function PayoutsPage() {
+  const { notify } = useAffiliateStore();
+  const { can } = useAdminBrand();
+  const canPay = can("affiliate.payouts");
 
-  const summary = useMemo(() => {
-    const totalPayouts = payouts.length;
-    const pendingCount = payouts.filter((p) => p.status === "Pending").length;
-    const completedCount = payouts.filter((p) => p.status === "Completed").length;
-    const totalAmountPaid = payouts
-      .filter((p) => p.status === "Completed")
-      .reduce((s, p) => s + p.totalAmount, 0);
-    return { totalPayouts, pendingCount, completedCount, totalAmountPaid };
-  }, [payouts]);
+  const [rows, setRows] = useState<Payout[]>([]);
+  const [meta, setMeta] = useState<PageMeta>(EMPTY_META);
+  const [page, setPage] = useState(1);
+  const [status, setStatus] = useState<"" | PayoutStatus>("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [paying, setPaying] = useState<Payout | null>(null);
+  const [cancelling, setCancelling] = useState<Payout | null>(null);
+  const [utr, setUtr] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const q = (search || globalSearch).trim().toLowerCase();
+  useEffect(() => setPage(1), [status]);
 
-  const filtered = useMemo(() => {
-    return payouts.filter((p) => {
-      if (statusFilter !== "All" && p.status !== statusFilter) return false;
-      if (!q) return true;
-      const infName = infMap[p.influencerId]?.name.toLowerCase() || "";
-      return (
-        p.reference.toLowerCase().includes(q) ||
-        p.paymentReference.toLowerCase().includes(q) ||
-        infName.includes(q)
-      );
-    });
-  }, [payouts, statusFilter, q, infMap]);
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await listPayouts({ status: status || undefined, page, limit: LIMIT });
+      setRows(res.data);
+      setMeta(res.meta);
+    } catch (err) {
+      setError(errorText(err, "Could not load payouts."));
+    } finally {
+      setLoading(false);
+    }
+  }, [status, page]);
 
-  const handleDownloadReport = () => {
-    exportToCsv(
-      "dzone-payouts-report.csv",
-      [
-        "Payout Reference",
-        "Influencer",
-        "Commissions Count",
-        "Total Amount (INR)",
-        "Payment Method",
-        "Payment Reference (UTR)",
-        "Payout Date",
-        "Status",
-      ],
-      filtered.map((p) => [
-        p.reference,
-        infMap[p.influencerId]?.name || "Unknown",
-        p.commissionIds.length,
-        p.totalAmount,
-        p.paymentMethod,
-        p.paymentReference,
-        p.payoutDate,
-        p.status,
-      ])
-    );
-    notify("Downloaded payout history CSV report.");
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const replace = (p: Payout) => setRows((prev) => prev.map((r) => (r.id === p.id ? p : r)));
+
+  const confirmPaid = async () => {
+    if (!paying) return;
+    setBusy(true);
+    try {
+      replace(await markPayoutPaid(paying.id, utr.trim()));
+      notify(`${paying.reference} marked as paid.`);
+      setPaying(null);
+    } catch (err) {
+      notify(errorText(err, "Could not update the payout."), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmCancel = async () => {
+    if (!cancelling) return;
+    setBusy(true);
+    try {
+      replace(await cancelPayout(cancelling.id));
+      notify(`${cancelling.reference} cancelled; its commissions can be paid again.`);
+      setCancelling(null);
+    } catch (err) {
+      notify(errorText(err, "Could not cancel the payout."), "error");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const columns: ColumnDef<Payout>[] = [
     {
-      key: "reference",
-      header: "Payout Reference",
-      render: (row) => <span className="font-mono text-xs font-semibold">{row.reference}</span>,
+      key: "ref",
+      header: "Payout",
+      render: (p) => (
+        <div>
+          <div className="font-mono text-xs font-semibold">{p.reference}</div>
+          <div className="text-[11px] text-[#6B7280]">{fmtDate(p.createdAt)}</div>
+        </div>
+      ),
     },
     {
       key: "influencer",
       header: "Influencer",
-      render: (row) => {
-        const inf = infMap[row.influencerId];
-        return inf ? (
-          <Link
-            href={`/admin/influencers/${inf.id}`}
-            className="font-medium text-[#111111] hover:text-[#ED1F24]"
-          >
-            {inf.name}
-          </Link>
-        ) : (
-          "—"
-        );
-      },
-    },
-    {
-      key: "commissions",
-      header: "Commissions",
-      align: "center",
-      render: (row) => (
-        <span className="tabular-nums text-xs font-medium">
-          {row.commissionIds.length || 1}
-        </span>
+      render: (p) => (
+        <Link href={`/admin/influencers/${p.influencerId}`} className="text-sm hover:text-[#ED1F24]">
+          {p.influencerName}
+        </Link>
       ),
     },
     {
-      key: "totalAmount",
-      header: "Total Amount",
+      key: "amount",
+      header: "Amount",
       align: "right",
       sortable: true,
-      sortValue: (row) => row.totalAmount,
-      render: (row) => (
-        <span className="font-semibold text-[#111111] tabular-nums">
-          {formatINR(row.totalAmount)}
-        </span>
+      sortValue: (p) => p.amount,
+      render: (p) => (
+        <div className="text-right">
+          <div className="font-semibold tabular-nums">{formatINR(p.amount)}</div>
+          <div className="text-[11px] text-[#6B7280]">
+            {p.commissionIds.length} commission{p.commissionIds.length === 1 ? "" : "s"}
+          </div>
+        </div>
       ),
     },
     {
-      key: "paymentMethod",
-      header: "Payment Method",
-      render: (row) => <span className="text-xs">{row.paymentMethod}</span>,
-    },
-    {
-      key: "paymentReference",
-      header: "Payment Reference",
-      render: (row) => (
-        <span className="font-mono text-xs text-[#4B5563]">{row.paymentReference}</span>
+      key: "method",
+      header: "Method",
+      render: (p) => (
+        <div>
+          <div className="text-sm">{label(p.method)}</div>
+          {p.transactionRef && <div className="font-mono text-[11px] text-[#4B5563]">{p.transactionRef}</div>}
+        </div>
       ),
-    },
-    {
-      key: "payoutDate",
-      header: "Payout Date",
-      sortable: true,
-      sortValue: (row) => row.payoutDate,
-      render: (row) => <span className="text-xs text-[#6B7280] tabular-nums">{row.payoutDate}</span>,
     },
     {
       key: "status",
       header: "Status",
-      render: (row) => <StatusBadge status={row.status} />,
+      render: (p) => (
+        <div className="space-y-0.5">
+          <StatusBadge status={p.status === "CANCELLED" ? "Reversed" : label(p.status)} />
+          {p.paidAt && <div className="text-[11px] text-[#6B7280]">Paid {fmtDate(p.paidAt)}</div>}
+          {p.notes && <div className="text-[11px] text-[#6B7280] max-w-[220px]">{p.notes}</div>}
+        </div>
+      ),
     },
     {
       key: "actions",
-      header: "Actions",
+      header: "",
       align: "right",
-      render: (row) =>
-        row.status === "Pending" ? (
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => {
-              setUtrInput("");
-              setPendingToComplete(row);
-            }}
-          >
-            Mark as Paid
-          </Button>
-        ) : (
-          <span className="text-xs text-[#6B7280]">Settled</span>
-        ),
+      render: (p) =>
+        canPay && p.status === "PENDING" ? (
+          <div className="inline-flex gap-1.5">
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => {
+                setUtr(p.transactionRef ?? "");
+                setPaying(p);
+              }}
+            >
+              Mark paid
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setCancelling(p)}>
+              Cancel
+            </Button>
+          </div>
+        ) : null,
     },
   ];
 
   return (
     <div className="space-y-5">
-      {/* 4 Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title="Total Payouts"
-          value={formatNumber(summary.totalPayouts)}
-          icon={Wallet}
-          subtitle="All settlement batches"
-        />
-        <StatCard
-          title="Pending Payouts"
-          value={formatNumber(summary.pendingCount)}
-          icon={Clock}
-          subtitle="Awaiting UTR confirmation"
-        />
-        <StatCard
-          title="Completed Payouts"
-          value={formatNumber(summary.completedCount)}
-          icon={CheckCircle2}
-          subtitle="Settled via UPI / NEFT"
-        />
-        <StatCard
-          title="Total Amount Paid"
-          value={formatINR(summary.totalAmountPaid)}
-          icon={IndianRupee}
-          subtitle="Manual admin settlements"
-          highlight
-        />
-      </div>
-
-      {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
-          <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-2.5 pointer-events-none" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search Payout Ref, UTR, Influencer..."
-              className="pl-9"
-            />
-          </div>
-          <Select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full sm:w-40"
-          >
-            <option value="All">All Statuses</option>
-            <option value="Completed">Completed</option>
-            <option value="Pending">Pending</option>
-          </Select>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <Button variant="outline" onClick={handleDownloadReport}>
-            <Download className="w-4 h-4" />
-            Download Report
-          </Button>
-          <Button variant="primary" onClick={() => setCreateOpen(true)}>
+        <Select
+          value={status}
+          onChange={(e) => setStatus(e.target.value as "" | PayoutStatus)}
+          className="w-full sm:w-44"
+        >
+          <option value="">All payouts</option>
+          <option value="PENDING">Pending</option>
+          <option value="PAID">Paid</option>
+          <option value="CANCELLED">Cancelled</option>
+        </Select>
+        {canPay && (
+          <Button variant="primary" onClick={() => setDialogOpen(true)}>
             <Plus className="w-4 h-4" />
-            Create Payout
+            New Payout
           </Button>
-        </div>
+        )}
       </div>
+
+      {error && <ErrorBanner message={error} onRetry={load} />}
 
       <DataTable
-        data={filtered}
+        data={rows}
         columns={columns}
-        rowKey={(row) => row.id}
-        pageSize={8}
-        emptyTitle="No payouts recorded"
-        emptyDescription="Create a manual payout batch from approved commissions."
+        rowKey={(p) => p.id}
+        pageSize={LIMIT}
+        loading={loading}
+        emptyTitle="No payouts yet"
+        emptyDescription="Pay approved commissions from here."
       />
+      <Pager meta={meta} onPage={setPage} />
 
-      <PayoutDialog open={createOpen} onClose={() => setCreateOpen(false)} />
+      <PayoutDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onSaved={() => void load()} />
 
       <ConfirmDialog
-        open={!!pendingToComplete}
-        onClose={() => setPendingToComplete(null)}
-        onConfirm={() => {
-          if (!pendingToComplete) return;
-          completePayout(pendingToComplete.id, utrInput);
-          setPendingToComplete(null);
-        }}
-        title={`Mark ${pendingToComplete?.reference} as Completed?`}
-        description={`Confirm that ${formatINR(pendingToComplete?.totalAmount || 0)} has been manually transferred via ${pendingToComplete?.paymentMethod}.`}
-        confirmLabel="Mark as Paid"
-        confirmVariant="primary"
+        open={paying !== null}
+        onClose={() => setPaying(null)}
+        onConfirm={confirmPaid}
+        title={`Mark ${paying?.reference ?? ""} as paid`}
+        description={`Confirm that ${formatINR(paying?.amount ?? 0)} was sent to ${paying?.influencerName ?? ""}.`}
+        confirmLabel="Mark paid"
+        confirmDisabled={busy || utr.trim().length < 3}
       >
-        <div>
-          <label className="block text-xs font-medium text-[#374151] mb-1">
-            Payment Reference / UTR Number
-          </label>
-          <Input
-            value={utrInput}
-            onChange={(e) => setUtrInput(e.target.value)}
-            placeholder="e.g. NEFT-ICIC2612080012"
-          />
-        </div>
+        <Field label="UTR / transaction reference *">
+          <Input value={utr} onChange={(e) => setUtr(e.target.value)} maxLength={120} />
+        </Field>
       </ConfirmDialog>
+
+      <ConfirmDialog
+        open={cancelling !== null}
+        onClose={() => setCancelling(null)}
+        onConfirm={confirmCancel}
+        title={`Cancel ${cancelling?.reference ?? ""}?`}
+        description="The commissions in it go back to approved and can be paid in another payout."
+        confirmLabel="Cancel payout"
+        confirmVariant="danger"
+        confirmDisabled={busy}
+      />
     </div>
   );
 }

@@ -1074,6 +1074,76 @@
 
   // 8. Order Confirmation Page Rendering (Real API + recent checkout)
   // Online payments (Razorpay). The backend decides whether they are enabled.
+  // --- Influencer referrals (?ref=CODE) -----------------------------------
+  // Same storage keys as the D-Zone storefront (src/lib/affiliateRef.ts), so a
+  // referral opened on any storefront counts at every checkout on this site.
+  const REF_KEY = 'dz_ref';
+  const VISITOR_KEY = 'dz_vid';
+
+  function referralVisitorId() {
+    let id = localStorage.getItem(VISITOR_KEY);
+    if (!id) {
+      id = (window.crypto && window.crypto.randomUUID)
+        ? window.crypto.randomUUID()
+        : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+      localStorage.setItem(VISITOR_KEY, id);
+    }
+    return id;
+  }
+
+  async function captureReferral() {
+    try {
+      let code = new URLSearchParams(window.location.search).get('ref');
+      if (!code) {
+        const hashQuery = window.location.hash.split('?')[1];
+        if (hashQuery) code = new URLSearchParams(hashQuery).get('ref');
+      }
+      code = code ? code.trim() : '';
+      if (!code || code.length > 40) return;
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('ref')) {
+        url.searchParams.delete('ref');
+        window.history.replaceState(window.history.state, '', url.toString());
+      }
+      const res = await fetch(API_BASE_URL + '/api/affiliate/click', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code,
+          store: STORE_SLUG,
+          visitorId: referralVisitorId(),
+          landingPath: window.location.pathname + window.location.hash.split('?')[0],
+          referrer: document.referrer || null
+        })
+      });
+      if (res.status !== 200) return;
+      const json = await res.json();
+      if (!json || !json.data) return;
+      localStorage.setItem(REF_KEY, JSON.stringify({
+        code: json.data.code,
+        clickId: json.data.clickId,
+        expiresAt: Date.now() + json.data.cookieDays * 86400000
+      }));
+    } catch (e) {
+      // tracking must never break the storefront
+    }
+  }
+
+  function currentReferral() {
+    try {
+      const raw = localStorage.getItem(REF_KEY);
+      if (!raw) return null;
+      const ref = JSON.parse(raw);
+      if (!ref || !ref.code || !ref.clickId || ref.expiresAt < Date.now()) {
+        localStorage.removeItem(REF_KEY);
+        return null;
+      }
+      return { code: ref.code, clickId: ref.clickId };
+    } catch (e) {
+      return null;
+    }
+  }
+
   function selectedPaymentMethod() {
     const sel = document.querySelector('.payment-method-option.selected');
     return sel && /cash on delivery/i.test(sel.textContent || '') ? 'COD' : 'ONLINE';
@@ -2332,6 +2402,7 @@
             },
             paymentMethod,
             couponCode: State.appliedCoupon && State.appliedCoupon.code ? State.appliedCoupon.code : undefined,
+            affiliate: currentReferral(),
             items: State.cart.map(line => ({
               productId: String(line.id),
               size: line.size,
@@ -2557,6 +2628,7 @@
 
   // Initialize Application
   function init() {
+    captureReferral();
     syncAdminIndicators();
     updateHeaderCounts();
     setupEventListeners();

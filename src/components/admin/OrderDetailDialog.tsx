@@ -346,6 +346,24 @@ export function OrderDetailDialog({
             </div>
           </div>
 
+          {order.affiliate && (
+            <div className="rounded-lg border border-[#E5E7EB] p-3 text-sm flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="text-xs font-semibold text-[#6B7280]">Referred by </span>
+                <a href={`/admin/influencers/${order.affiliate.influencerId}`} className="font-medium text-[#111111] hover:text-[#ED1F24]">
+                  {order.affiliate.influencerName}
+                </a>
+                <span className="text-xs text-[#6B7280]">
+                  {" "}
+                  ({order.affiliate.source === "COUPON" ? `coupon ${order.affiliate.couponCode ?? ""}` : `link ${order.affiliate.referralCode}`})
+                </span>
+              </div>
+              <span className="text-xs text-[#4B5563]">
+                Commission {money(order.affiliate.amount)} · {order.affiliate.status.charAt(0) + order.affiliate.status.slice(1).toLowerCase()}
+              </span>
+            </div>
+          )}
+
           {/* Items */}
           <div className="rounded-lg border border-[#E5E7EB] overflow-hidden">
             <table className="w-full text-sm">
