@@ -22,6 +22,10 @@ const STATUS_STYLES: Record<string, string> = {
   Expired: "bg-gray-100 text-gray-600 border-gray-200",
   Suspended: "bg-red-50 text-red-700 border-red-200",
   Reversed: "bg-red-50 text-red-700 border-red-200",
+  "Under Review": "bg-indigo-50 text-indigo-700 border-indigo-200",
+  "Info Requested": "bg-orange-50 text-orange-700 border-orange-200",
+  Rejected: "bg-red-50 text-red-700 border-red-200",
+  Withdrawn: "bg-gray-100 text-gray-600 border-gray-200",
 };
 
 const DOT_STYLES: Record<string, string> = {
@@ -44,6 +48,10 @@ const DOT_STYLES: Record<string, string> = {
   Expired: "bg-gray-400",
   Suspended: "bg-red-500",
   Reversed: "bg-red-500",
+  "Under Review": "bg-indigo-500",
+  "Info Requested": "bg-orange-500",
+  Rejected: "bg-red-500",
+  Withdrawn: "bg-gray-400",
 };
 
 export function StatusBadge({ status }: { status: string }) {

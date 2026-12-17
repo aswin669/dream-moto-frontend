@@ -81,6 +81,10 @@ const ROUTE_TITLES: Record<string, { title: string; crumbs: Array<{ label: strin
     title: "Commission Management",
     crumbs: [{ label: "Admin", href: "/admin" }, { label: "Influencer Management" }, { label: "Commissions" }],
   },
+  "/admin/influencers/applications": {
+    title: "Partner Applications",
+    crumbs: [{ label: "Admin", href: "/admin" }, { label: "Influencer Management" }, { label: "Applications" }],
+  },
   "/admin/influencers/payouts": {
     title: "Payout Management",
     crumbs: [{ label: "Admin", href: "/admin" }, { label: "Influencer Management" }, { label: "Payouts" }],
@@ -147,7 +151,14 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
   const unreadApiCount = notifications.filter((n) => !n.isRead).length;
   const pendingCount = unreadApiCount;
 
-  const meta = ROUTE_TITLES[pathname] || {
+  const meta = ROUTE_TITLES[pathname] || (pathname.startsWith("/admin/influencers/applications/") ? {
+    title: "Partner Application",
+    crumbs: [
+      { label: "Admin", href: "/admin" },
+      { label: "Applications", href: "/admin/influencers/applications" },
+      { label: "Review" },
+    ],
+  } : null) || {
     title: pathname.startsWith("/admin/influencers/") ? "Influencer Profile" : "Admin Workspace",
     crumbs: [
       { label: "Admin", href: "/admin" },

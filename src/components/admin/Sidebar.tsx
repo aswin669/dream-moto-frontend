@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3,
   Boxes,
   ChevronDown,
+  ClipboardList,
   ExternalLink,
   FolderTree,
   LayoutDashboard,
@@ -23,6 +24,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useAdminBrand } from "@/context/AdminBrandContext";
+import { adminApplicationsApi } from "@/lib/adminApplicationsApi";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -67,6 +69,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: "Overview", href: "/admin/influencers/overview", icon: BarChart3, permission: "influencers.read" },
       { label: "Influencers", href: "/admin/influencers", icon: UserCheck, permission: "influencers.read" },
+      { label: "Applications", href: "/admin/influencers/applications", icon: ClipboardList, permission: "influencers.applications.review" },
       { label: "Referral Tracking", href: "/admin/influencers/referrals", icon: Link2, permission: "influencers.read" },
       { label: "Coupon Codes", href: "/admin/influencers/coupons", icon: Ticket, permission: "influencers.read" },
       { label: "Commissions", href: "/admin/influencers/commissions", icon: Percent, permission: "influencers.read" },
@@ -103,6 +106,28 @@ export function Sidebar({
   const pathname = usePathname();
   const { can } = useAdminBrand();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const canReview = can("influencers.applications.review");
+  const [pendingApplications, setPendingApplications] = useState(0);
+
+  // Pending partner applications; refreshed on navigation and every 2 minutes.
+  useEffect(() => {
+    if (!canReview) return;
+    let alive = true;
+    const refresh = () =>
+      adminApplicationsApi
+        .pendingCount()
+        .then((n) => alive && setPendingApplications(n))
+        .catch(() => {});
+    void refresh();
+    const t = setInterval(refresh, 120_000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [canReview, pathname]);
+
+  const badgeFor = (href: string) =>
+    href === "/admin/influencers/applications" ? pendingApplications : 0;
 
   const isActive = (href: string) => {
     if (href === "/admin") return pathname === "/admin";
@@ -148,6 +173,14 @@ export function Sidebar({
           )}
         />
         <span>{item.label}</span>
+        {badgeFor(item.href) > 0 && (
+          <span
+            className="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-[#ED1F24] text-white text-[11px] font-semibold inline-flex items-center justify-center tabular-nums"
+            title={`${badgeFor(item.href)} pending`}
+          >
+            {badgeFor(item.href) > 99 ? "99+" : badgeFor(item.href)}
+          </span>
+        )}
       </Link>
     );
   };

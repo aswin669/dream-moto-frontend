@@ -913,6 +913,7 @@ export default function DzoneHome() {
               <a href="#business" onClick={(e) => { e.preventDefault(); setModalMode({ type: 'enquiry', title: 'Distributors Application' }); }}>Distributors</a>
               <a href="#business" onClick={(e) => { e.preventDefault(); setModalMode({ type: 'enquiry', title: 'Bulk Orders Quote' }); }}>Bulk orders</a>
               <a href="#business" onClick={(e) => { e.preventDefault(); setModalMode({ type: 'enquiry', title: 'Partner With D-Zone' }); }}>Partner with us</a>
+              <a href="/affiliate">Creator partner programme</a>
             </div>
 
             <div className="dz-footer-col">
