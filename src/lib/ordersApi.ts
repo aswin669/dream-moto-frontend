@@ -81,3 +81,21 @@ export async function cancelMyOrder(id: string, reason: string): Promise<Order> 
     true
   );
 }
+
+export interface PincodeCheck {
+  pincode: string;
+  deliverable: boolean;
+  codAvailable: boolean;
+  etaDays: number | null;
+  /** False when couriers could not be asked; the order is then accepted. */
+  checked: boolean;
+}
+
+/** Whether we deliver to a pincode, and whether cash on delivery is offered there. */
+export async function checkPincode(pincode: string): Promise<PincodeCheck> {
+  return orderRequest<PincodeCheck>(
+    `/api/shipping/serviceability?pincode=${encodeURIComponent(pincode)}`,
+    { method: "GET" },
+    false
+  );
+}

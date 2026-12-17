@@ -75,6 +75,8 @@ export default function AdminSettingsPage() {
     socialLinks: { instagram: "" },
   });
   const [loadingSettings, setLoadingSettings] = useState(false);
+  // Default courier package, as typed (all four filled, or all empty).
+  const [pkgDraft, setPkgDraft] = useState({ weightGrams: "", lengthCm: "", widthCm: "", heightCm: "" });
   const [savingSettings, setSavingSettings] = useState(false);
 
   const [roles, setRoles] = useState<AdminRole[]>([]);
@@ -129,6 +131,13 @@ export default function AdminSettingsPage() {
           store,
           gateways: data.gateways || { razorpay: true, upi: true, cod: true },
           socialLinks: data.socialLinks || { instagram: "" },
+        });
+        const pkg = data.shippingConfig?.defaultPackage;
+        setPkgDraft({
+          weightGrams: pkg ? String(pkg.weightGrams) : "",
+          lengthCm: pkg ? String(pkg.lengthCm) : "",
+          widthCm: pkg ? String(pkg.widthCm) : "",
+          heightCm: pkg ? String(pkg.heightCm) : "",
         });
       }
     } catch (err) {
@@ -186,9 +195,31 @@ export default function AdminSettingsPage() {
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
+    const pkgValues = Object.values(pkgDraft).map((v) => v.trim());
+    const pkgFilled = pkgValues.filter(Boolean).length;
+    if (pkgFilled > 0 && pkgFilled < 4) {
+      notify("Fill in all four default package fields, or leave them all empty.", "error");
+      return;
+    }
+    const { defaultPackage: _oldPackage, ...otherShipping } = settings.shippingConfig ?? {};
+    void _oldPackage;
+    const shippingConfig =
+      pkgFilled === 4
+        ? {
+            ...otherShipping,
+            defaultPackage: {
+              weightGrams: Math.round(Number(pkgDraft.weightGrams)),
+              lengthCm: Number(pkgDraft.lengthCm),
+              widthCm: Number(pkgDraft.widthCm),
+              heightCm: Number(pkgDraft.heightCm),
+            },
+          }
+        : Object.keys(otherShipping).length
+          ? otherShipping
+          : null;
     setSavingSettings(true);
     try {
-      const updated = await updateAdminSettings(store, settings);
+      const updated = await updateAdminSettings(store, { ...settings, shippingConfig });
       setSettings({ ...settings, ...updated });
       notify(`Saved ${store} settings.`);
     } catch (err) {
@@ -468,6 +499,40 @@ export default function AdminSettingsPage() {
                         setSettings({ ...settings, gstin: e.target.value })
                       }
                     />
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold text-[#111827] mb-1">
+                    Default courier package
+                  </p>
+                  <p className="text-[11px] text-[#6B7280] mb-2">
+                    Used when booking a courier for products without their own packed weight or box size.
+                    Leave empty to use 500 g in a 20 × 15 × 10 cm box.
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    {(
+                      [
+                        ["weightGrams", "Weight (g)", "500", 1],
+                        ["lengthCm", "Length (cm)", "20", 0.1],
+                        ["widthCm", "Width (cm)", "15", 0.1],
+                        ["heightCm", "Height (cm)", "10", 0.1],
+                      ] as const
+                    ).map(([key, label, placeholder, step]) => (
+                      <div key={key}>
+                        <label className="block text-xs font-medium text-[#374151] mb-1">
+                          {label}
+                        </label>
+                        <Input
+                          type="number"
+                          min={step}
+                          step={step}
+                          placeholder={placeholder}
+                          value={pkgDraft[key]}
+                          onChange={(e) => setPkgDraft({ ...pkgDraft, [key]: e.target.value })}
+                        />
+                      </div>
+                    ))}
                   </div>
                 </div>
 

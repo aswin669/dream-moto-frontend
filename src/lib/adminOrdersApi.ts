@@ -1,7 +1,15 @@
 import { adminFetch } from "@/lib/adminHttp";
 import { buildApiError, type ApiErrorPayload } from "@/lib/apiError";
 import type { CategoryStore } from "@/types/category";
-import type { AdminOrderDetail, Order, OrderRefund } from "@/types/order";
+import type {
+  AdminOrderDetail,
+  BulkShipResult,
+  CourierOption,
+  Order,
+  OrderRefund,
+  PackageSize,
+  ShipmentView,
+} from "@/types/order";
 import type { ProductListMeta } from "@/types/product";
 
 async function adminOrderRequest<T>(
@@ -165,6 +173,76 @@ export async function rejectOrderRefund(
     { method: "POST", body: JSON.stringify(note ? { note } : {}) }
   );
   return res.data;
+}
+
+// --- Shipping (Shiprocket) ---------------------------------------------------
+
+const shipPath = (orderId: string, rest = "") =>
+  `/api/admin/orders/${encodeURIComponent(orderId)}/shipment${rest}`;
+
+export async function getShippingStatus(): Promise<{ enabled: boolean; pickupPincode: string | null }> {
+  return (await adminOrderRequest<{ enabled: boolean; pickupPincode: string | null }>("/api/admin/orders/shipping/status")).data;
+}
+
+export async function getOrderShipment(orderId: string): Promise<ShipmentView> {
+  return (await adminOrderRequest<ShipmentView>(shipPath(orderId))).data;
+}
+
+/** Books the order with Shiprocket (no courier yet) and lists couriers for it. */
+export async function createOrderShipment(
+  orderId: string,
+  pkg?: PackageSize
+): Promise<{ view: ShipmentView; couriers: CourierOption[] }> {
+  return (
+    await adminOrderRequest<{ view: ShipmentView; couriers: CourierOption[] }>(shipPath(orderId), {
+      method: "POST",
+      body: JSON.stringify(pkg ? { package: pkg } : {}),
+    })
+  ).data;
+}
+
+export async function listShipmentCouriers(orderId: string): Promise<CourierOption[]> {
+  return (await adminOrderRequest<CourierOption[]>(shipPath(orderId, "/couriers"))).data;
+}
+
+/** Assigns the courier (null = Shiprocket's recommendation), requests pickup and the label. */
+export async function assignShipmentCourier(
+  orderId: string,
+  courierId: number | null
+): Promise<ShipmentView & { warnings: string[] }> {
+  return (
+    await adminOrderRequest<ShipmentView & { warnings: string[] }>(shipPath(orderId, "/assign"), {
+      method: "POST",
+      body: JSON.stringify(courierId ? { courierId } : {}),
+    })
+  ).data;
+}
+
+export async function cancelOrderShipment(orderId: string): Promise<ShipmentView> {
+  return (await adminOrderRequest<ShipmentView>(shipPath(orderId, "/cancel"), { method: "POST", body: "{}" })).data;
+}
+
+export async function refreshOrderShipment(orderId: string): Promise<ShipmentView> {
+  return (await adminOrderRequest<ShipmentView>(shipPath(orderId, "/refresh"), { method: "POST", body: "{}" })).data;
+}
+
+export async function getShipmentDocument(
+  orderId: string,
+  kind: "label" | "manifest" | "invoice"
+): Promise<string> {
+  return (
+    await adminOrderRequest<{ url: string }>(shipPath(orderId, `/documents/${kind}`), { method: "POST", body: "{}" })
+  ).data.url;
+}
+
+/** Books several orders with the default package and recommended courier. */
+export async function bulkShipOrders(orderIds: string[]): Promise<BulkShipResult> {
+  return (
+    await adminOrderRequest<BulkShipResult>("/api/admin/orders/shipments/bulk", {
+      method: "POST",
+      body: JSON.stringify({ orderIds }),
+    })
+  ).data;
 }
 
 /** Saves a Blob through a temporary link. */

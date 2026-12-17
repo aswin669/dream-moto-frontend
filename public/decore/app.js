@@ -1070,6 +1070,7 @@
       if ($('#chkState')) $('#chkState').value = defaultAddr.state;
       if ($('#chkPincode')) $('#chkPincode').value = defaultAddr.pincode;
     }
+    checkCheckoutPincode();
   }
 
   // 8. Order Confirmation Page Rendering (Real API + recent checkout)
@@ -1142,6 +1143,83 @@
     } catch (e) {
       return null;
     }
+  }
+
+  // --- Delivery check for the checkout pincode -----------------------------
+  let pinCheckSeq = 0;
+  let pinCheckState = null; // { pincode, deliverable, codAvailable, etaDays, checked } or null
+
+  function codOption() {
+    return Array.from(document.querySelectorAll('.payment-method-option'))
+      .find(o => /cash on delivery/i.test(o.textContent || ''));
+  }
+
+  function applyPincodeResult() {
+    const input = document.getElementById('chkPincode');
+    if (!input) return;
+    let hint = document.getElementById('chkPincodeHint');
+    if (!hint) {
+      hint = document.createElement('div');
+      hint.id = 'chkPincodeHint';
+      hint.setAttribute('role', 'status');
+      hint.style.cssText = 'font-size:12px; margin-top:6px;';
+      input.insertAdjacentElement('afterend', hint);
+    }
+    const r = pinCheckState;
+    const blocked = !!(r && !r.loading && r.checked && !r.deliverable);
+    const noCod = !!(r && !r.loading && r.checked && !r.codAvailable);
+    if (!r) {
+      hint.textContent = '';
+    } else if (r.loading) {
+      hint.textContent = 'Checking delivery to ' + r.pincode + '…';
+      hint.style.color = '#888';
+    } else if (blocked) {
+      hint.textContent = "Sorry, we don't deliver to " + r.pincode + ' yet.';
+      hint.style.color = '#ef4444';
+    } else if (r.checked) {
+      hint.textContent = 'We deliver here' +
+        (r.etaDays ? ' in about ' + r.etaDays + ' day' + (r.etaDays === 1 ? '' : 's') : '') +
+        (noCod ? '. Cash on delivery is not available here; please pay online.' : '.');
+      hint.style.color = '#4ade80';
+    } else {
+      hint.textContent = '';
+    }
+
+    const options = Array.from(document.querySelectorAll('.payment-method-option'));
+    const cod = codOption();
+    if (cod) {
+      cod.classList.toggle('disabled', noCod);
+      cod.style.opacity = noCod ? '0.45' : '';
+      cod.style.pointerEvents = noCod ? 'none' : '';
+      cod.setAttribute('aria-disabled', noCod ? 'true' : 'false');
+      if (noCod && cod.classList.contains('selected')) {
+        const other = options.find(o => o !== cod);
+        options.forEach(o => o.classList.toggle('selected', o === other));
+      }
+    }
+    const submit = document.querySelector('#fullCheckoutForm button[type="submit"]');
+    if (submit) submit.disabled = blocked;
+  }
+
+  function checkCheckoutPincode() {
+    const input = document.getElementById('chkPincode');
+    if (!input) return;
+    const pin = input.value.replace(/\s/g, '');
+    const seq = ++pinCheckSeq;
+    if (!/^[1-9]\d{5}$/.test(pin)) {
+      pinCheckState = null;
+      applyPincodeResult();
+      return;
+    }
+    if (pinCheckState && pinCheckState.pincode === pin && !pinCheckState.loading) {
+      applyPincodeResult();
+      return;
+    }
+    pinCheckState = { pincode: pin, loading: true };
+    applyPincodeResult();
+    publicApiFetch('/api/shipping/serviceability?pincode=' + encodeURIComponent(pin))
+      .then(r => { if (seq === pinCheckSeq) { pinCheckState = r; applyPincodeResult(); } })
+      .catch(() => { if (seq === pinCheckSeq) { pinCheckState = null; applyPincodeResult(); } });
   }
 
   function selectedPaymentMethod() {
@@ -1284,20 +1362,64 @@
     }
   }
 
+  function trackEsc(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function stageTime(value) {
+    if (!value) return '-';
+    if (/^\d{4}-\d{2}-\d{2}T/.test(value)) {
+      const d = new Date(value);
+      if (!isNaN(d.getTime())) return d.toLocaleString();
+    }
+    return value;
+  }
+
+  // Courier, AWB and stages as recorded by the shop (from Shiprocket); without
+  // a booking yet, stages are worked out from the order status.
+  function trackingFor(order, statusText) {
+    const stages = Array.isArray(order.trackingStages) && order.trackingStages.length
+      ? order.trackingStages
+      : (order.tracking && Array.isArray(order.tracking.stages) ? order.tracking.stages : null);
+    const shipped = statusText === 'SHIPPED' || statusText === 'DELIVERED';
+    const fallbackStages = [
+      { name: 'Order Placed', time: order.createdAt || 'Confirmed', done: true, desc: 'Order confirmed.' },
+      { name: 'Packed', time: 'Pending', done: statusText === 'PROCESSING' || shipped, desc: 'Being packed.' },
+      { name: 'In Transit', time: 'Pending', done: shipped, desc: 'On the way.' },
+      { name: 'Out for Delivery', time: 'Pending', done: statusText === 'DELIVERED', desc: 'With the delivery agent.' },
+      { name: 'Delivered', time: 'Pending', done: statusText === 'DELIVERED', desc: 'Delivered.' }
+    ];
+    const list = stages || fallbackStages;
+    const lastDone = list.reduce((n, st, i) => (st.done ? i + 1 : n), 1);
+    const current = Number(order.currentStage) ||
+      (statusText === 'DELIVERED' ? list.length : Math.min(list.length, lastDone + 1));
+    return {
+      courier: order.courier || (order.tracking && order.tracking.courier) || null,
+      awb: order.awb || (order.tracking && order.tracking.awb) || null,
+      trackingUrl: /^https:\/\//.test(order.trackingUrl || '') ? order.trackingUrl : null,
+      currentStage: statusText === 'CANCELLED' ? 0 : current,
+      stages: list
+    };
+  }
+
   // 9. Order Tracking Page Rendering (Real API)
   async function renderTrackOrderPage(orderId) {
     const card = $('#trackingDetailsCard');
     if (!card) return;
 
     const targetId = (orderId || '').trim();
-    let order = targetId
+    const cachedOrder = targetId
       ? ((State.lastCheckout && Array.isArray(State.lastCheckout.orders) && State.lastCheckout.orders.find(o => o.id === targetId || o.orderNumber === targetId)) || DB.getOrder(targetId))
       : null;
+    let order = null;
 
-    if (!order && targetId) {
+    if (targetId) {
+      const lookup = (cachedOrder && cachedOrder.orderNumber) || targetId;
       card.innerHTML = '<div style="padding:24px; color:#aaa;">Loading order details...</div>';
       try {
-        order = await publicApiFetch(`/api/orders/track/${encodeURIComponent(targetId)}`);
+        order = await publicApiFetch(`/api/orders/track/${encodeURIComponent(lookup)}`);
       } catch {
         order = null;
       }
@@ -1310,10 +1432,12 @@
       }
     }
 
+    if (!order) order = cachedOrder;
+
     if (!order) {
       card.innerHTML = `
         <div class="empty-state">
-          <h3>No order found matching "${targetId}"</h3>
+          <h3>No order found matching "${trackEsc(targetId)}"</h3>
           <p>Enter a valid Order Number (e.g., DD-48291-A1) to view live order tracking.</p>
         </div>
       `;
@@ -1329,25 +1453,15 @@
 
     if ($('#trackInput')) $('#trackInput').value = order.id;
 
-    const tracking = order.tracking || {
-      courier: 'BlueDart Express',
-      awb: 'DZN-' + String(orderNum).replace(/[^A-Z0-9]/g, ''),
-      currentStage: statusText === 'DELIVERED' ? 5 : 2,
-      stages: [
-        { name: 'Order Placed', time: order.createdAt ? new Date(order.createdAt).toLocaleString() : 'Confirmed', done: true, desc: 'Order verified.' },
-        { name: 'Confirmed & Packing', time: statusText, done: true, desc: 'Dispatched to warehouse.' },
-        { name: 'In Transit', time: 'Pending', done: statusText === 'SHIPPED' || statusText === 'DELIVERED', desc: 'In transit to local facility.' },
-        { name: 'Out for Delivery', time: 'Pending', done: statusText === 'DELIVERED', desc: 'Assigned to courier.' },
-        { name: 'Delivered', time: 'Pending', done: statusText === 'DELIVERED', desc: 'Package delivery.' }
-      ]
-    };
+    const tracking = trackingFor(order, statusText);
 
     card.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:start; border-bottom:1px solid #282828; padding-bottom:20px; flex-wrap:wrap; gap:14px;">
         <div>
           <span class="status-pill status-${statusText.toLowerCase()}">${statusText}</span>
           <h3 style="font:800 28px var(--display); margin:8px 0 4px;">ORDER #${orderNum}</h3>
-          <span style="font-size:12px; color:#aaa;">Carrier: <strong>${tracking.courier}</strong> • Payment: <strong style="color:var(--red);">${order.paymentStatus || 'PAID'}</strong></span>
+          <span style="font-size:12px; color:#aaa;">Carrier: <strong>${trackEsc(tracking.courier || (statusText === 'CANCELLED' ? '—' : 'Assigned when your order ships'))}</strong>${tracking.awb ? ` • AWB: <strong>${trackEsc(tracking.awb)}</strong>` : ''} • Payment: <strong style="color:var(--red);">${trackEsc(order.paymentStatus || 'PENDING')}</strong></span>
+          ${tracking.trackingUrl ? `<div style="margin-top:8px;"><a href="${trackEsc(tracking.trackingUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--red); font-weight:700;">Track with the courier ↗</a></div>` : ''}
         </div>
         <div style="text-align:right;">
           <b style="font-size:18px; color:#fff; display:block;">${money(order.total)}</b>
@@ -1367,9 +1481,9 @@
             <div class="timeline-stage ${stageClass}">
               <div class="stage-dot">${isDone ? '✓' : idx + 1}</div>
               <div class="stage-info">
-                <h4>${stage.name}</h4>
-                <p>${stage.desc || ''}</p>
-                <div class="stage-time">${stage.time || '-'}</div>
+                <h4>${trackEsc(stage.name)}</h4>
+                <p>${trackEsc(stage.desc || '')}</p>
+                <div class="stage-time">${trackEsc(stageTime(stage.time))}</div>
               </div>
             </div>
           `;
@@ -2341,8 +2455,11 @@
       }
     };
 
+    // Delivery check as the pincode changes
+    if ($('#chkPincode')) $('#chkPincode').addEventListener('input', checkCheckoutPincode);
+
     // Payment method choice
-    $$('.payment-method-option').forEach(opt => {
+    $('.payment-method-option').forEach(opt => {
       opt.addEventListener('click', () => {
         $$('.payment-method-option').forEach(o => o.classList.toggle('selected', o === opt));
       });

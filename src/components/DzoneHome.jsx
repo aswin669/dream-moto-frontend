@@ -10,7 +10,7 @@ import {
   loginCustomer,
   registerCustomer,
 } from '@/lib/customerAuth';
-import { createOrder, getMyOrders } from '@/lib/ordersApi';
+import { checkPincode, createOrder, getMyOrders } from '@/lib/ordersApi';
 import { payCheckoutOnline } from '@/lib/paymentsApi';
 import { captureReferral, getReferral } from '@/lib/affiliateRef';
 import {
@@ -51,6 +51,30 @@ export default function DzoneHome() {
   const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
   const [checkoutResult, setCheckoutResult] = useState(null);
+  const [payMethod, setPayMethod] = useState('ONLINE');
+  // Courier check for the typed pincode: null until six digits are entered.
+  const [pinCheck, setPinCheck] = useState(null);
+  const pinSeq = useRef(0);
+  const onPincodeChange = (value) => {
+    const pin = value.replace(/\s/g, '');
+    const seq = ++pinSeq.current;
+    if (!/^[1-9]\d{5}$/.test(pin)) {
+      setPinCheck(null);
+      return;
+    }
+    setPinCheck({ pincode: pin, loading: true });
+    checkPincode(pin)
+      .then((r) => {
+        if (seq !== pinSeq.current) return;
+        setPinCheck(r);
+        if (!r.codAvailable) setPayMethod('ONLINE');
+      })
+      .catch(() => {
+        if (seq === pinSeq.current) setPinCheck(null);
+      });
+  };
+  const pinBlocked = !!pinCheck && !pinCheck.loading && pinCheck.checked && !pinCheck.deliverable;
+  const codBlocked = !!pinCheck && !pinCheck.loading && pinCheck.checked && !pinCheck.codAvailable;
   const [paying, setPaying] = useState(false);
 
   // Opens the payment gateway for an ONLINE checkout and records the outcome
@@ -1473,17 +1497,46 @@ export default function DzoneHome() {
                     </div>
                     <div className="dz-form-field">
                       <label>PINCODE *</label>
-                      <input name="postalCode" required placeholder="560001" />
+                      <input
+                        name="postalCode"
+                        required
+                        inputMode="numeric"
+                        maxLength={6}
+                        placeholder="560001"
+                        onChange={(e) => onPincodeChange(e.target.value)}
+                      />
                     </div>
                   </div>
+                  {pinCheck && (
+                    <div
+                      role="status"
+                      style={{
+                        fontSize: 12,
+                        margin: '-4px 0 10px',
+                        color: pinCheck.loading ? '#aaa' : pinBlocked ? '#ff8b8e' : '#7ddc9b',
+                      }}
+                    >
+                      {pinCheck.loading
+                        ? 'Checking delivery to ' + pinCheck.pincode + '…'
+                        : pinBlocked
+                          ? "Sorry, we don't deliver to " + pinCheck.pincode + ' yet.'
+                          : pinCheck.checked
+                            ? 'We deliver here' +
+                              (pinCheck.etaDays ? ' in about ' + pinCheck.etaDays + ' day' + (pinCheck.etaDays === 1 ? '' : 's') : '') +
+                              (codBlocked ? '. Cash on delivery is not available; please pay online.' : '.')
+                            : null}
+                    </div>
+                  )}
                   <div className="dz-form-field">
                     <label>PAYMENT METHOD</label>
-                    <select name="paymentMethod" defaultValue="ONLINE">
+                    <select name="paymentMethod" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
                       <option value="ONLINE">ONLINE</option>
-                      <option value="COD">COD</option>
+                      <option value="COD" disabled={codBlocked}>
+                        {codBlocked ? 'COD (not available here)' : 'COD'}
+                      </option>
                     </select>
                   </div>
-                  <button type="submit" disabled={checkoutSubmitting} className="dz-btn-primary" style={{ width: '100%', justifyContent: 'center', border: 0 }}>
+                  <button type="submit" disabled={checkoutSubmitting || pinBlocked} className="dz-btn-primary" style={{ width: '100%', justifyContent: 'center', border: 0 }}>
                     <span>{checkoutSubmitting ? 'Placing Order...' : `Place Order (${money(cartSubtotal)})`}</span>
                   </button>
                 </form>

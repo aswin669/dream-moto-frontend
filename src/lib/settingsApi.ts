@@ -2,6 +2,13 @@ import { adminFetch } from "@/lib/adminHttp";
 import { buildApiError, type ApiErrorPayload } from "@/lib/apiError";
 import type { CategoryStore } from "@/types/category";
 
+export interface PackageSize {
+  weightGrams: number;
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+}
+
 export interface StoreSettings {
   store: CategoryStore;
   storeName: string;
@@ -16,6 +23,10 @@ export interface StoreSettings {
     cod?: boolean;
     [key: string]: boolean | undefined;
   };
+  /** Courier booking defaults (Shiprocket). */
+  shippingConfig?: {
+    defaultPackage?: PackageSize;
+  } | null;
   socialLinks?: {
     instagram?: string;
     youtube?: string;

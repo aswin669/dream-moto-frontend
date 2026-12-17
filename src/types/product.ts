@@ -53,6 +53,12 @@ export interface Product {
   colors?: string[];
   weight?: string | null;
   dimensions?: ProductDimensions | null;
+  /** Packed weight for courier booking, in grams. */
+  shippingWeightGrams?: number | null;
+  /** Packed box size for courier booking, in cm. */
+  packageLengthCm?: number | null;
+  packageWidthCm?: number | null;
+  packageHeightCm?: number | null;
   seoTitle?: string | null;
   seoDescription?: string | null;
   rating?: number;
@@ -87,6 +93,12 @@ export interface ProductPayload {
   colors?: string[];
   weight?: string | null;
   dimensions?: ProductDimensions | null;
+  /** Packed weight for courier booking, in grams. */
+  shippingWeightGrams?: number | null;
+  /** Packed box size for courier booking, in cm. */
+  packageLengthCm?: number | null;
+  packageWidthCm?: number | null;
+  packageHeightCm?: number | null;
   seoTitle?: string | null;
   seoDescription?: string | null;
   stock?: number;

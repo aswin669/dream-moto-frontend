@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FileText, RefreshCw, RotateCcw } from "lucide-react";
+import { ShipmentPanel } from "@/components/admin/ShipmentPanel";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { Button, Dialog, Input, Select } from "@/components/admin/ui/primitives";
 import { useAdminBrand } from "@/context/AdminBrandContext";
@@ -425,6 +426,17 @@ export function OrderDetailDialog({
             </table>
           </div>
 
+          {/* Courier booking */}
+          <ShipmentPanel
+            order={order}
+            canUpdate={canUpdate}
+            notify={notify}
+            onChanged={async () => {
+              await load();
+              onChanged();
+            }}
+          />
+
           {/* Fulfilment */}
           {canUpdate && (
             <form onSubmit={saveFulfilment} className="rounded-lg border border-[#E5E7EB] p-4 space-y-3">
@@ -476,7 +488,7 @@ export function OrderDetailDialog({
                 </label>
                 <label className="text-xs text-[#374151]">
                   Courier
-                  <Input value={courier} onChange={(e) => setCourier(e.target.value)} className="mt-1" placeholder="BlueDart Express" />
+                  <Input value={courier} onChange={(e) => setCourier(e.target.value)} className="mt-1" placeholder="Set automatically when booked above" />
                 </label>
                 <label className="text-xs text-[#374151]">
                   AWB / tracking number
@@ -536,6 +548,20 @@ export function OrderDetailDialog({
                   <span className="font-semibold text-[#111111]">{money(r.amount)}</span>
                   <StatusBadge status={r.status} />
                   {r.method && <span className="text-xs text-[#6B7280]">{label(r.method).toLowerCase()}</span>}
+                  {r.gatewayStatus && (
+                    <span
+                      className={`text-[11px] px-1.5 py-0.5 rounded border ${
+                        r.gatewayStatus === "failed"
+                          ? "bg-red-50 text-red-700 border-red-200"
+                          : r.gatewayStatus === "processed"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-amber-50 text-amber-700 border-amber-200"
+                      }`}
+                      title={r.gatewayStatusAt ? `Razorpay update ${when(r.gatewayStatusAt)}` : undefined}
+                    >
+                      Razorpay: {r.gatewayStatus === "failed" ? "refund failed, pay manually" : r.gatewayStatus}
+                    </span>
+                  )}
                   <span className="text-xs text-[#6B7280] ml-auto">{when(r.createdAt)}</span>
                 </div>
                 <div className="text-[#374151]">{r.reason}</div>

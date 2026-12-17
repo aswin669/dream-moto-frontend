@@ -9,6 +9,7 @@ import {
   LogOut,
   RefreshCw,
   Search,
+  Truck,
 } from "lucide-react";
 import { AdminLoginDialog } from "@/components/admin/AdminLoginDialog";
 import { DataTable, type ColumnDef } from "@/components/admin/DataTable";
@@ -24,10 +25,23 @@ import {
   type AdminLoginResponse,
   type AdminUser,
 } from "@/lib/adminAuth";
-import { exportAdminOrdersCsv, listAdminOrders, saveBlob } from "@/lib/adminOrdersApi";
+import {
+  bulkShipOrders,
+  exportAdminOrdersCsv,
+  getShippingStatus,
+  listAdminOrders,
+  saveBlob,
+} from "@/lib/adminOrdersApi";
 import { ApiError } from "@/lib/apiError";
 import { STOREFRONT_OPTIONS, type CategoryStore } from "@/types/category";
-import type { Order } from "@/types/order";
+import type { BulkShipResult, Order } from "@/types/order";
+
+/** Orders that can still be handed to a courier in bulk. */
+const shippable = (o: Order) =>
+  ["CONFIRMED", "PROCESSING"].includes(o.orderStatus) &&
+  !o.awb &&
+  (o.paymentMethod === "COD" || o.paymentStatus === "PAID");
+const BULK_LIMIT = 50;
 import type { ProductListMeta } from "@/types/product";
 
 const ORDER_STATUSES = [
@@ -45,7 +59,12 @@ const label = (s: string) => s.replace(/_/g, " ");
 
 export default function AdminOrdersPage() {
   const { notify } = useAffiliateStore();
-  const { selectedBrand, brandOptions } = useAdminBrand();
+  const { selectedBrand, brandOptions, can } = useAdminBrand();
+  const [shippingEnabled, setShippingEnabled] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkResult, setBulkResult] = useState<BulkShipResult | null>(null);
+  const canShip = shippingEnabled && can("orders.update");
 
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [hasToken, setHasToken] = useState(false);
@@ -91,6 +110,47 @@ export default function AdminOrdersPage() {
     setAdminUser(null);
     setLoginOpen(true);
   }, []);
+
+  useEffect(() => {
+    if (!hasToken) return;
+    getShippingStatus()
+      .then((st) => setShippingEnabled(st.enabled))
+      .catch(() => setShippingEnabled(false));
+  }, [hasToken]);
+
+  const toggleSelected = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else if (next.size < BULK_LIMIT) next.add(id);
+      return next;
+    });
+
+  const handleBulkShip = async () => {
+    const ids = [...selected];
+    if (!ids.length) return;
+    // Open the label tab now: browsers block pop-ups opened after an await.
+    const tab = window.open("", "_blank");
+    setBulkBusy(true);
+    try {
+      const res = await bulkShipOrders(ids);
+      setBulkResult(res);
+      const ok = res.results.filter((r) => r.ok).length;
+      notify(
+        `Booked ${ok} of ${res.results.length} order${res.results.length === 1 ? "" : "s"}.`,
+        ok === res.results.length ? "success" : "error"
+      );
+      if (res.labelUrl && tab) tab.location.href = res.labelUrl;
+      else tab?.close();
+      setSelected(new Set());
+      fetchOrders();
+    } catch (err) {
+      tab?.close();
+      notify(err instanceof Error ? err.message : "Bulk booking failed.", "error");
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const fetchOrders = useCallback(async () => {
     if (!getAdminToken()) {
@@ -164,6 +224,23 @@ export default function AdminOrdersPage() {
   };
 
   const columns: ColumnDef<Order>[] = [
+    ...(canShip
+      ? [
+          {
+            key: "select",
+            header: "",
+            render: (row: Order) =>
+              shippable(row) ? (
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${row.orderNumber} for shipping`}
+                  checked={selected.has(row.id)}
+                  onChange={() => toggleSelected(row.id)}
+                />
+              ) : null,
+          } as ColumnDef<Order>,
+        ]
+      : []),
     {
       key: "orderNumber",
       header: "Order",
@@ -408,6 +485,51 @@ export default function AdminOrdersPage() {
                 Retry
               </Button>
             </div>
+          )}
+
+          {canShip && (selected.size > 0 || bulkResult) && (
+            <Card className="p-3 space-y-2">
+              {selected.size > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="font-medium text-[#111111]">
+                    {selected.size} order{selected.size === 1 ? "" : "s"} selected
+                  </span>
+                  <span className="text-xs text-[#6B7280]">
+                    Books each with its suggested package and Shiprocket&apos;s recommended courier, then opens one label PDF.
+                    Up to {BULK_LIMIT} at a time.
+                  </span>
+                  <div className="ml-auto flex gap-2">
+                    <Button size="sm" variant="outline" onClick={() => setSelected(new Set())} disabled={bulkBusy}>
+                      Clear
+                    </Button>
+                    <Button size="sm" variant="primary" onClick={handleBulkShip} disabled={bulkBusy}>
+                      <Truck className="w-4 h-4" />
+                      {bulkBusy ? "Booking…" : "Ship selected"}
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {bulkResult && bulkResult.results.some((r) => !r.ok) && (
+                <div className="text-xs space-y-1">
+                  <div className="font-medium text-red-700">Not booked:</div>
+                  {bulkResult.results
+                    .filter((r) => !r.ok)
+                    .map((r) => (
+                      <div key={r.orderId} className="text-[#374151]">
+                        {orders.find((o) => o.id === r.orderId)?.orderNumber ?? r.orderId}: {r.error}
+                      </div>
+                    ))}
+                  <button type="button" className="text-[11px] text-[#ED1F24]" onClick={() => setBulkResult(null)}>
+                    Dismiss
+                  </button>
+                </div>
+              )}
+              {bulkResult && bulkResult.labelUrl && (
+                <a href={bulkResult.labelUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-[#ED1F24] font-medium">
+                  Open the combined label PDF ↗
+                </a>
+              )}
+            </Card>
           )}
 
           <DataTable

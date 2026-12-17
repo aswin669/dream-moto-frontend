@@ -125,6 +125,10 @@ export function ProductFormDialog({
   const [dimLength, setDimLength] = useState("");
   const [dimWidth, setDimWidth] = useState("");
   const [dimHeight, setDimHeight] = useState("");
+  const [shipGrams, setShipGrams] = useState("");
+  const [boxLength, setBoxLength] = useState("");
+  const [boxWidth, setBoxWidth] = useState("");
+  const [boxHeight, setBoxHeight] = useState("");
   const [seoTitle, setSeoTitle] = useState("");
   const [seoDescription, setSeoDescription] = useState("");
   const [specsRows, setSpecsRows] = useState<SpecRow[]>([]);
@@ -204,6 +208,10 @@ export function ProductFormDialog({
       setDimLength(editing.dimensions?.length != null ? String(editing.dimensions.length) : "");
       setDimWidth(editing.dimensions?.width != null ? String(editing.dimensions.width) : "");
       setDimHeight(editing.dimensions?.height != null ? String(editing.dimensions.height) : "");
+      setShipGrams(editing.shippingWeightGrams != null ? String(editing.shippingWeightGrams) : "");
+      setBoxLength(editing.packageLengthCm != null ? String(editing.packageLengthCm) : "");
+      setBoxWidth(editing.packageWidthCm != null ? String(editing.packageWidthCm) : "");
+      setBoxHeight(editing.packageHeightCm != null ? String(editing.packageHeightCm) : "");
       setSeoTitle(editing.seoTitle || "");
       setSeoDescription(editing.seoDescription || "");
       const specEntries = editing.specs ? Object.entries(editing.specs) : [];
@@ -244,6 +252,10 @@ export function ProductFormDialog({
       setDimLength("");
       setDimWidth("");
       setDimHeight("");
+      setShipGrams("");
+      setBoxLength("");
+      setBoxWidth("");
+      setBoxHeight("");
       setSeoTitle("");
       setSeoDescription("");
       setSpecsRows([]);
@@ -408,6 +420,10 @@ export function ProductFormDialog({
             },
           }
         : {}),
+      shippingWeightGrams: shipGrams.trim() ? Math.round(Number(shipGrams)) : null,
+      packageLengthCm: boxLength.trim() ? Number(boxLength) : null,
+      packageWidthCm: boxWidth.trim() ? Number(boxWidth) : null,
+      packageHeightCm: boxHeight.trim() ? Number(boxHeight) : null,
       seoTitle: seoTitle.trim() || undefined,
       seoDescription: seoDescription.trim() || undefined,
       ...(cleanedVariants.length > 0
@@ -843,6 +859,72 @@ export function ProductFormDialog({
               value={dimHeight}
               onChange={(e) => setDimHeight(e.target.value)}
             />
+          </div>
+        </div>
+
+        {/* Shipping: used when booking the courier */}
+        <div>
+          <p className="text-xs font-semibold text-[#111827] mb-1">Shipping (courier)</p>
+          <p className="text-[11px] text-[#6B7280] mb-2">
+            Packed weight and box size, used to book the courier. Leave empty to use the store&apos;s default package.
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[#374151] mb-1">
+                Packed weight (g)
+              </label>
+              <Input
+                type="number"
+                min={1}
+                max={100000}
+                step={1}
+                placeholder="1500"
+                value={shipGrams}
+                onChange={(e) => setShipGrams(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#374151] mb-1">
+                Box length (cm)
+              </label>
+              <Input
+                type="number"
+                min={0.1}
+                max={500}
+                step={0.1}
+                placeholder="35"
+                value={boxLength}
+                onChange={(e) => setBoxLength(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#374151] mb-1">
+                Box width (cm)
+              </label>
+              <Input
+                type="number"
+                min={0.1}
+                max={500}
+                step={0.1}
+                placeholder="30"
+                value={boxWidth}
+                onChange={(e) => setBoxWidth(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#374151] mb-1">
+                Box height (cm)
+              </label>
+              <Input
+                type="number"
+                min={0.1}
+                max={500}
+                step={0.1}
+                placeholder="25"
+                value={boxHeight}
+                onChange={(e) => setBoxHeight(e.target.value)}
+              />
+            </div>
           </div>
         </div>
 
