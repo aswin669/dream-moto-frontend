@@ -225,7 +225,8 @@ In the category list, click **Add subcategory** (the + button) on the parent cat
 
 ### Edit or delete
 - Use the row's edit button to change any field.
-- **Deleting a category also deletes its subcategories.** Products are not deleted, but they lose that category, so move them to another category first.
+- **A category that still has products cannot be deleted.** Move those products to another category first (a product counts if it is filed under the category on any store). Deleting an empty category also deletes its subcategories.
+- Each store has its own categories. Tick only the store the category belongs to (for example a D-Zone category ticks D-Zone only).
 
 ---
 
@@ -238,7 +239,7 @@ Click **Add product** and fill in the form.
 
 **Where it shows**
 - **Storefront visibility:** tick each store that should sell it (D-Zone, Dream Moto, Decore Dreams). Stock is shared: selling one on any store reduces the same count.
-- **Category** and **subcategory:** the list shows categories for the stores you ticked.
+- **Category** and **subcategory, per store:** each ticked store gets its own category and subcategory pickers, listing only that store's categories. The same product can sit in *Helmets* on Dream Moto and in *Gifts* on D-Zone. A product shows on a store only when you tick that store.
 
 **Basics**
 - **Name**. The **slug** (the product's address) and **SKU** (your stock code) are filled in for you; you can change them. SKUs must be unique.
@@ -441,3 +442,9 @@ Courier booking is manual until the Shiprocket settings are on the backend.
 | First page load is very slow | The Render free plan was asleep. It wakes in about a minute. |
 
 For anything else, check the backend logs in Render (service → **Logs**) and the guides in `dzone-backend/docs/04-implementation-guides/`.
+
+---
+
+## D-Zone shop
+
+On the D-Zone home page, the **All Products in One Place** banner, the **Shop on D-Zone** button and the **Shop** menu link open a simple shop: D-Zone's own categories on the left, a product grid, search and sorting, product details and **Add to Cart**. It uses the same cart and checkout as the rest of D-Zone. Only products you ticked for D-Zone, and filed under a D-Zone category, appear there.

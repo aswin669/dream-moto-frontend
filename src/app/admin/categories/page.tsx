@@ -610,7 +610,7 @@ export default function AdminCategoriesPage() {
         }}
         editing={editing}
         parentCategory={parentForNew}
-        defaultStore={storeFilter === "All" ? "dream-moto" : storeFilter}
+        defaultStore={storeFilter === "All" ? undefined : storeFilter}
         onAuthError={handleAuthFailure}
         onSaved={(saved, isEdit) => {
           // Saving can change subcategories and inherited storefronts, so

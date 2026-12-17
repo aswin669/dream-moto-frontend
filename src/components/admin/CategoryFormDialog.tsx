@@ -41,7 +41,7 @@ export function CategoryFormDialog({
   onClose,
   editing,
   parentCategory,
-  defaultStore = "dream-moto",
+  defaultStore,
   onSaved,
   onAuthError,
 }: {
@@ -56,7 +56,7 @@ export function CategoryFormDialog({
 }) {
   // Subcategories inherit storefronts and cannot nest further.
   const isSubcategory = Boolean(editing?.parentId) || (!editing && Boolean(parentCategory));
-  const [stores, setStores] = useState<CategoryStore[]>([defaultStore]);
+  const [stores, setStores] = useState<CategoryStore[]>(defaultStore ? [defaultStore] : []);
   const [seoTitle, setSeoTitle] = useState("");
   const [seoDescription, setSeoDescription] = useState("");
   // Set when the server asks to confirm removing storefronts (409).
@@ -101,7 +101,7 @@ export function CategoryFormDialog({
       setIsVisible(editing.isVisible ?? true);
       setSortOrder(String(editing.sortOrder ?? 1));
     } else {
-      setStores(parentCategory ? storesOf(parentCategory) : [defaultStore]);
+      setStores(parentCategory ? storesOf(parentCategory) : defaultStore ? [defaultStore] : []);
       setSeoTitle("");
       setSeoDescription("");
       setName("");

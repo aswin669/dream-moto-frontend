@@ -25,6 +25,21 @@ export interface ProductVariant {
   stock: number;
 }
 
+/** The category a product is filed under on one storefront. */
+export interface ProductPlacement {
+  store: CategoryStore;
+  categoryId: string;
+  subcategoryId?: string | null;
+  category?: { id: string; name: string; slug: string } | null;
+  subcategory?: { id: string; name: string; slug: string } | null;
+}
+
+export interface ProductPlacementInput {
+  store: CategoryStore;
+  categoryId: string;
+  subcategoryId?: string | null;
+}
+
 export interface Product {
   id: string;
   store: CategoryStore | null;
@@ -33,6 +48,8 @@ export interface Product {
   category?: ProductCategorySummary | null;
   subcategory?: string;
   subcategoryId?: string | null;
+  /** Category per storefront; falls back to categoryId where absent. */
+  placements?: ProductPlacement[];
   name: string;
   slug: string;
   sku: string;
@@ -75,6 +92,8 @@ export interface ProductPayload {
   subcategory?: string;
   /** Subcategory row id; null clears it. Takes precedence over `subcategory`. */
   subcategoryId?: string | null;
+  /** Category per ticked storefront. */
+  placements?: ProductPlacementInput[];
   name: string;
   slug: string;
   sku: string;

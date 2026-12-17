@@ -29,6 +29,7 @@ import {
 } from '@/lib/wishlistApi';
 import { submitContactForm } from '@/lib/analyticsAndContactApi';
 import { getFeaturedReviews } from '@/lib/reviewsApi';
+import DzoneShop from './DzoneShop';
 
 const money = (n) => {
   const num = Number(n || 0);
@@ -108,6 +109,7 @@ export default function DzoneHome() {
   const [wishlist, setWishlist] = useState([]);
   const [cart, setCart] = useState([]);
   const [showAllProducts, setShowAllProducts] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
   const [testimonialOffset, setTestimonialOffset] = useState(0);
   const [testimonials, setTestimonials] = useState(TESTIMONIALS);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -360,9 +362,15 @@ export default function DzoneHome() {
     });
   };
 
-  const addToCart = async (product) => {
+  const addToCart = async (product, opts = {}) => {
     try {
-      const updated = await addCartItem({ productId: String(product.id), qty: 1, store: 'd-zone' });
+      const updated = await addCartItem({
+        productId: String(product.id),
+        qty: 1,
+        store: 'd-zone',
+        ...(opts.size ? { size: opts.size } : {}),
+        ...(opts.color ? { color: opts.color } : {}),
+      });
       syncServerCart(updated);
       showToast(`Added "${product.name}" to D-Zone Cart`);
     } catch (err) {
@@ -447,6 +455,7 @@ export default function DzoneHome() {
 
           <nav className={`dz-nav ${mobileMenuOpen ? 'open' : ''}`}>
             <a href="#top" className="active" onClick={() => setMobileMenuOpen(false)}>Home</a>
+            <a href="#shop" onClick={(e) => { e.preventDefault(); setMobileMenuOpen(false); setShopOpen(true); }}>Shop</a>
             <a href="#brands" onClick={() => setMobileMenuOpen(false)}>Our Brands</a>
             <a href="#manufacturing" onClick={() => setMobileMenuOpen(false)}>Manufacturing</a>
             <a href="#business" onClick={() => setMobileMenuOpen(false)}>Business (B2B)</a>
@@ -515,7 +524,11 @@ export default function DzoneHome() {
             From automotive accessories to home essentials thoughtfully designed, manufactured and delivered for modern India.
           </p>
           <div className="dz-hero-ctas">
-            <a href="#featured" className="dz-btn-primary">
+            <a
+              href="#shop"
+              className="dz-btn-primary"
+              onClick={(e) => { e.preventDefault(); setShopOpen(true); }}
+            >
               <span>Shop on D-Zone</span>
               <img src="/assets/icon-arrow.png" alt="" className="dz-arrow-icon" />
             </a>
@@ -668,9 +681,9 @@ export default function DzoneHome() {
 
           <div className="dz-stores-bento">
             <a
-              href="#featured"
+              href="#shop"
               className="dz-store-card dz-store-large"
-              onClick={() => setShowAllProducts(true)}
+              onClick={(e) => { e.preventDefault(); setShopOpen(true); }}
             >
               <img src="/assets/store-all-dzone.png" alt="All Products in One Place" className="dz-store-bg" />
               <div className="dz-store-shade-left" />
@@ -996,6 +1009,23 @@ export default function DzoneHome() {
         </div>
       </footer>
 
+      {shopOpen && (
+        <DzoneShop
+          onClose={() => setShopOpen(false)}
+          onAdd={addToCart}
+          onOpenCart={() => setCartOpen(true)}
+          cartCount={totalCartItems}
+          wishlist={wishlist}
+          onToggleWishlist={toggleWishlist}
+          user={customerUser}
+          onSignIn={() => {
+            setAuthError('');
+            setAuthTab('login');
+            setModalMode({ type: 'auth' });
+          }}
+        />
+      )}
+
       {/* OVERLAY */}
       <div
         className={`dz-overlay ${cartOpen || modalMode ? 'show' : ''}`}
@@ -1061,7 +1091,7 @@ export default function DzoneHome() {
               href="#featured"
               className="dz-btn-primary"
               style={{ width: '100%', justifyContent: 'center' }}
-              onClick={closeOverlays}
+              onClick={() => { closeOverlays(); setShopOpen(false); }}
             >
               <span>Browse Bestsellers</span>
               <img src="/assets/icon-arrow.png" alt="" className="dz-arrow-icon" />
@@ -1072,6 +1102,28 @@ export default function DzoneHome() {
                 <span>Subtotal</span>
                 <span>{money(cartSubtotal)}</span>
               </div>
+              {!customerUser ? (
+                <>
+                  <p style={{ margin: '0 0 10px', fontSize: 12.5, color: '#aaa', textAlign: 'center' }}>
+                    Only signed-in customers can check out.
+                  </p>
+                  <button
+                    type="button"
+                    className="dz-btn-primary"
+                    style={{ width: '100%', justifyContent: 'center', border: 0 }}
+                    onClick={() => {
+                      setPendingCheckout(true);
+                      setAuthTab('login');
+                      setAuthError('');
+                      setModalMode({ type: 'auth' });
+                    }}
+                  >
+                    <span>Sign In to Checkout</span>
+                    <img src="/assets/icon-arrow.png" alt="" className="dz-arrow-icon" />
+                  </button>
+                </>
+              ) : (
+                <>
               <button
                 type="button"
                 className="dz-btn-primary"
@@ -1104,6 +1156,8 @@ export default function DzoneHome() {
                   <img src="/assets/icon-arrow.png" alt="" className="dz-arrow-icon" />
                 </a>
               </div>
+                </>
+              )}
             </>
           )}
         </div>

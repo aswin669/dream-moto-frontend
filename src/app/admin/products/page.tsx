@@ -854,7 +854,7 @@ export default function AdminProductsPage() {
           p.sku,
           ...((p.variants || []).map((v) => v.sku).filter(Boolean)),
         ])}
-        defaultStore={storeFilter === "All" ? "dream-moto" : storeFilter}
+        defaultStore={storeFilter === "All" ? undefined : storeFilter}
         onAuthError={handleAuthFailure}
         onSaved={(saved, isEdit) => {
           if (isEdit) {
