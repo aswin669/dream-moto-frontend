@@ -1838,9 +1838,6 @@
             <input id="loginPassword" type="password" required placeholder="••••••••">
           </div>
           <button class="btn btn-red" type="submit" id="authLoginSubmitBtn" style="margin-top:6px;">LOG IN TO YOUR ACCOUNT ↗</button>
-          <div style="text-align:center; margin-top:10px; font-size:11px; color:#888;">
-            Want to operate the store? <a href="#/admin" style="color:#fff; text-decoration:underline;">Admin Panel ↗</a>
-          </div>
         </form>
       ` : State.authTab === 'register' ? `
         <div id="authFormError" style="display:none; background:rgba(237,31,36,0.12); border:1px solid #ED1F24; color:#ff8b8e; padding:10px 12px; border-radius:6px; font-size:12px; margin-bottom:12px;"></div>
