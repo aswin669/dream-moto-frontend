@@ -45,6 +45,7 @@ export default function DzoneShop({
   user,
   onSignIn,
   initialCategory = '',
+  initialProduct = null,
 }) {
   const [categories, setCategories] = useState([]);
   const [category, setCategory] = useState(initialCategory);
@@ -115,6 +116,12 @@ export default function DzoneShop({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [detail, onClose]);
+
+  // Opened from a home-page card: go straight to that product.
+  useEffect(() => {
+    if (initialProduct) openDetail(initialProduct);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialProduct]);
 
   const pickCategory = (slug) => {
     setCategory(slug);

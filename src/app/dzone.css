@@ -1256,3 +1256,46 @@ html { scroll-behavior: smooth; }
   .az-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
   .az-card-img { height: 150px; }
 }
+
+/* ---------- D-Zone track & cancel order ---------- */
+.dzo { padding-top: 6px; }
+.dzo-eyebrow { color: #ff4d57; font-size: 10px; font-weight: 800; letter-spacing: 1.5px; }
+.dzo-title { margin: 6px 0 10px; font-size: 22px; }
+.dzo-muted { color: #9a9a9a; font-size: 12px; }
+.dzo-error { color: #ff8b8e; font-size: 12.5px; margin: 8px 0 0; }
+.dzo-form { display: flex; gap: 8px; margin: 12px 0 4px; }
+.dzo-form input { flex: 1; min-width: 0; background: #0a0a0a; border: 1px solid #333; color: #fff; padding: 10px 12px; border-radius: 5px; outline: 0; text-transform: uppercase; }
+.dzo-form input:focus { border-color: var(--red); }
+.dzo-form .dz-btn-primary { border: 0; }
+.dzo-list { display: flex; flex-direction: column; gap: 10px; }
+.dzo-card { border: 1px solid #2b2b2b; border-radius: 8px; padding: 12px; background: #141414; }
+.dzo-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; font-size: 13px; }
+.dzo-pill { flex-shrink: 0; border: 1px solid; border-radius: 999px; padding: 2px 9px; font-size: 10px; font-weight: 800; letter-spacing: .6px; }
+.dzo-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.dzo-btn { background: transparent; color: #fff; border: 1px solid #3a3a3a; border-radius: 4px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; transition: .2s; }
+.dzo-btn:hover:not(:disabled) { border-color: #fff; }
+.dzo-btn:disabled { opacity: .5; cursor: default; }
+.dzo-btn-danger { border-color: rgba(237,31,36,.6); color: #ff8b8e; }
+.dzo-btn-danger:hover:not(:disabled) { background: var(--red); border-color: var(--red); color: #fff; }
+.dzo-cancel { margin-top: 10px; padding: 10px; border: 1px solid rgba(237,31,36,.35); border-radius: 6px; background: rgba(237,31,36,.06); font-size: 12.5px; }
+.dzo-cancel p { margin: 0 0 8px; }
+.dzo-cancel textarea { width: 100%; box-sizing: border-box; background: #0a0a0a; border: 1px solid #333; color: #fff; padding: 8px 10px; border-radius: 5px; font: inherit; font-size: 12.5px; resize: vertical; }
+.dzo-track { margin-top: 12px; display: flex; flex-direction: column; gap: 12px; }
+.dzo-box { border: 1px solid #2b2b2b; border-radius: 6px; padding: 10px; font-size: 12.5px; display: flex; flex-direction: column; gap: 3px; }
+.dzo-link { color: #ff4d57; font-weight: 700; margin-top: 4px; }
+.dzo-cancelled { color: #ff8b8e; font-size: 13px; margin: 0; }
+.dzo-steps { list-style: none; margin: 0; padding: 0; }
+.dzo-steps li { position: relative; display: flex; gap: 10px; padding: 0 0 14px 0; font-size: 12.5px; color: #8a8a8a; }
+.dzo-steps li::before { content: ''; position: absolute; left: 5px; top: 14px; bottom: 0; width: 2px; background: #2b2b2b; }
+.dzo-steps li:last-child::before { display: none; }
+.dzo-steps li.done { color: #fff; }
+.dzo-steps li.done::before { background: var(--red); }
+.dzo-dot { flex-shrink: 0; width: 12px; height: 12px; margin-top: 2px; border-radius: 50%; border: 2px solid #444; background: #121212; position: relative; z-index: 1; }
+.dzo-steps li.done .dzo-dot { border-color: var(--red); background: var(--red); }
+.dzo-items { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #2b2b2b; padding-top: 10px; }
+.dzo-item { display: flex; gap: 10px; align-items: center; font-size: 12.5px; }
+.dzo-item img, .dzo-noimg { width: 40px; height: 40px; border-radius: 4px; object-fit: cover; background: #222; flex-shrink: 0; }
+
+.dz-card-link { cursor: pointer; }
+.dz-card-link:hover .dz-prod-title { text-decoration: underline; }
+.dz-card-link:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }

@@ -30,6 +30,7 @@ import {
 import { submitContactForm } from '@/lib/analyticsAndContactApi';
 import { getFeaturedReviews } from '@/lib/reviewsApi';
 import DzoneShop from './DzoneShop';
+import { DzoneMyOrders, DzoneTrackOrder } from './DzoneOrders';
 
 const money = (n) => {
   const num = Number(n || 0);
@@ -110,6 +111,11 @@ export default function DzoneHome() {
   const [cart, setCart] = useState([]);
   const [showAllProducts, setShowAllProducts] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
+  const [shopProduct, setShopProduct] = useState(null);
+  const openShop = (product = null) => {
+    setShopProduct(product);
+    setShopOpen(true);
+  };
   const [testimonialOffset, setTestimonialOffset] = useState(0);
   const [testimonials, setTestimonials] = useState(TESTIMONIALS);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -136,21 +142,10 @@ export default function DzoneHome() {
           : oldPrice > price
             ? Math.round((1 - price / oldPrice) * 100)
             : 0;
-      const stores = Array.isArray(p.stores) && p.stores.length ? p.stores : [p.store].filter(Boolean);
-      const primaryStore = p.store || stores[0] || 'dream-moto';
-      const targetStore =
-        primaryStore === 'd-zone'
-          ? stores.find((s) => s === 'dream-decore' || s === 'dream-moto') || 'dream-moto'
-          : primaryStore;
-      const isDecore = targetStore === 'dream-decore';
       return {
         id: p.id,
-        brand: stores.includes('d-zone')
-          ? 'D-ZONE'
-          : isDecore
-            ? 'DREAMS DECORE'
-            : 'DREAM MOTO',
-        storeUrl: `/${isDecore ? 'dream-decore' : 'dream-moto-store'}/#/product/${encodeURIComponent(p.slug || p.id)}`,
+        brand: p.category?.name ? String(p.category.name).toUpperCase() : 'D-ZONE',
+        raw: p,
         name: p.name,
         price,
         oldPrice,
@@ -159,14 +154,15 @@ export default function DzoneHome() {
       };
     };
 
-    getPublicBestsellers({ limit: 8 })
+    // Only D-Zone's own products here; clicks open them in the D-Zone shop.
+    getPublicBestsellers({ store: 'd-zone', limit: 8 })
       .then(async (items) => {
         if (!active) return;
         if (Array.isArray(items) && items.length > 0) {
           setBestsellers(items.map(mapProduct));
           return;
         }
-        const fallback = await getPublicProducts({ limit: 8 });
+        const fallback = await getPublicProducts({ store: 'd-zone', limit: 8 });
         if (!active) return;
         setBestsellers((fallback.data || []).map(mapProduct));
       })
@@ -362,6 +358,14 @@ export default function DzoneHome() {
     });
   };
 
+  const loadMyOrders = () => {
+    setOrdersLoading(true);
+    getMyOrders()
+      .then((list) => setMyOrders(list))
+      .catch((err) => showToast(err.message || 'Failed to load orders'))
+      .finally(() => setOrdersLoading(false));
+  };
+
   const addToCart = async (product, opts = {}) => {
     try {
       const updated = await addCartItem({
@@ -455,7 +459,7 @@ export default function DzoneHome() {
 
           <nav className={`dz-nav ${mobileMenuOpen ? 'open' : ''}`}>
             <a href="#top" className="active" onClick={() => setMobileMenuOpen(false)}>Home</a>
-            <a href="#shop" onClick={(e) => { e.preventDefault(); setMobileMenuOpen(false); setShopOpen(true); }}>Shop</a>
+            <a href="#shop" onClick={(e) => { e.preventDefault(); setMobileMenuOpen(false); openShop(); }}>Shop</a>
             <a href="#brands" onClick={() => setMobileMenuOpen(false)}>Our Brands</a>
             <a href="#manufacturing" onClick={() => setMobileMenuOpen(false)}>Manufacturing</a>
             <a href="#business" onClick={() => setMobileMenuOpen(false)}>Business (B2B)</a>
@@ -479,16 +483,22 @@ export default function DzoneHome() {
                   setAuthError('');
                   setModalMode({ type: 'auth' });
                 } else {
-                  setOrdersLoading(true);
                   setModalMode({ type: 'orders' });
-                  getMyOrders()
-                    .then((list) => setMyOrders(list))
-                    .catch((err) => showToast(err.message || 'Failed to load orders'))
-                    .finally(() => setOrdersLoading(false));
+                  loadMyOrders();
                 }
               }}
             >
               My Orders
+            </a>
+            <a
+              href="#track"
+              onClick={(e) => {
+                e.preventDefault();
+                setMobileMenuOpen(false);
+                setModalMode({ type: 'track' });
+              }}
+            >
+              Track Order
             </a>
             <a
               href="#account"
@@ -527,7 +537,7 @@ export default function DzoneHome() {
             <a
               href="#shop"
               className="dz-btn-primary"
-              onClick={(e) => { e.preventDefault(); setShopOpen(true); }}
+              onClick={(e) => { e.preventDefault(); openShop(); }}
             >
               <span>Shop on D-Zone</span>
               <img src="/assets/icon-arrow.png" alt="" className="dz-arrow-icon" />
@@ -598,9 +608,9 @@ export default function DzoneHome() {
             <button
               type="button"
               className="dz-view-all-btn"
-              onClick={() => setShowAllProducts((v) => !v)}
+              onClick={() => openShop()}
             >
-              <span>{showAllProducts ? 'Show Top 4' : 'View All Products'}</span>
+              <span>View All Products</span>
               <span className="dz-red-sq-btn">
                 <img src="/assets/icon-arrow.png" alt="" className="dz-arrow-icon" />
               </span>
@@ -620,15 +630,20 @@ export default function DzoneHome() {
               displayedProducts.map((p) => {
               const saved = wishlist.includes(p.id);
               return (
-                <article key={p.id} className="dz-product-card">
+                <article
+                  key={p.id}
+                  className="dz-product-card dz-card-link"
+                  role="link"
+                  tabIndex={0}
+                  onClick={() => openShop(p.raw)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') openShop(p.raw); }}
+                >
                   <div className="dz-prod-media">
-                    <a href={p.storeUrl}>
-                      <img src={p.image} alt={p.name} loading="lazy" />
-                    </a>
+                    <img src={p.image} alt={p.name} loading="lazy" />
                     <button
                       type="button"
                       className={`dz-wish-btn ${saved ? 'saved' : ''}`}
-                      onClick={() => toggleWishlist(p.id)}
+                      onClick={(e) => { e.stopPropagation(); toggleWishlist(p.id); }}
                       aria-label={`Save ${p.name} to wishlist`}
                     >
                       {saved ? '♥' : '♡'}
@@ -637,19 +652,24 @@ export default function DzoneHome() {
                   <div className="dz-prod-body">
                     <span className="dz-prod-brand">{p.brand}</span>
                     <h3 className="dz-prod-title">
-                      <a href={p.storeUrl}>{p.name}</a>
+                      {p.name}
                     </h3>
                     <div className="dz-prod-price-row">
                       <span className="dz-price">{money(p.price)}</span>
-                      <span className="dz-old-price">{money(p.oldPrice)}</span>
-                      <span className="dz-discount-pill">{p.discount}% OFF</span>
+                      {p.oldPrice > p.price && <span className="dz-old-price">{money(p.oldPrice)}</span>}
+                      {p.discount > 0 && <span className="dz-discount-pill">{p.discount}% OFF</span>}
                     </div>
                     <button
                       type="button"
                       className="dz-add-cart-btn"
-                      onClick={() => addToCart(p)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        // Products with sizes or colours need a choice first.
+                        if (p.raw?.sizes?.length || p.raw?.colors?.length) openShop(p.raw);
+                        else addToCart(p);
+                      }}
                     >
-                      Add to Cart
+                      {p.raw?.sizes?.length || p.raw?.colors?.length ? 'Choose Options' : 'Add to Cart'}
                     </button>
                   </div>
                 </article>
@@ -683,7 +703,7 @@ export default function DzoneHome() {
             <a
               href="#shop"
               className="dz-store-card dz-store-large"
-              onClick={(e) => { e.preventDefault(); setShopOpen(true); }}
+              onClick={(e) => { e.preventDefault(); openShop(); }}
             >
               <img src="/assets/store-all-dzone.png" alt="All Products in One Place" className="dz-store-bg" />
               <div className="dz-store-shade-left" />
@@ -958,6 +978,7 @@ export default function DzoneHome() {
               <a href="/dream-moto-store/#/faq">FAQs</a>
               <a href="/dream-moto-store/#/shipping">Shipping &amp; Delivery</a>
               <a href="/dream-moto-store/#/returns">Returns &amp; Refunds</a>
+              <a href="#track" onClick={(e) => { e.preventDefault(); setModalMode({ type: 'track' }); }}>Track your order</a>
               <a href="#warranty" onClick={(e) => { e.preventDefault(); setModalMode({ type: 'info', key: 'warranty' }); }}>Warranty</a>
               <a href="#care" onClick={(e) => { e.preventDefault(); setModalMode({ type: 'info', key: 'care' }); }}>Product care</a>
             </div>
@@ -1011,7 +1032,8 @@ export default function DzoneHome() {
 
       {shopOpen && (
         <DzoneShop
-          onClose={() => setShopOpen(false)}
+          initialProduct={shopProduct}
+          onClose={() => { setShopOpen(false); setShopProduct(null); }}
           onAdd={addToCart}
           onOpenCart={() => setCartOpen(true)}
           cartCount={totalCartItems}
@@ -1411,32 +1433,15 @@ export default function DzoneHome() {
         )}
 
         {modalMode?.type === 'orders' && (
-          <div style={{ paddingTop: 6 }}>
-            <small style={{ color: '#ff4d57', fontSize: 10, fontWeight: 800, letterSpacing: '1.5px' }}>
-              D-ZONE UNIFIED ORDERS
-            </small>
-            <h2 style={{ margin: '6px 0 12px', fontSize: 22 }}>My Orders (All Stores)</h2>
-            {ordersLoading ? (
-              <p style={{ color: '#aaa', fontSize: 13 }}>Loading orders...</p>
-            ) : myOrders.length === 0 ? (
-              <p style={{ color: '#aaa', fontSize: 13 }}>No orders placed yet.</p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 340, overflowY: 'auto' }}>
-                {myOrders.map((ord) => (
-                  <div key={ord.id} style={{ border: '1px solid #2b2b2b', borderRadius: 8, padding: 12, background: '#141414' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700 }}>
-                      <span>{ord.orderNumber}</span>
-                      <span>{money(ord.total)}</span>
-                    </div>
-                    <div style={{ fontSize: 11, color: '#aaa', marginTop: 4 }}>
-                      Store: {ord.store} • Status: {ord.orderStatus} • Payment: {ord.paymentStatus}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <DzoneMyOrders
+            orders={myOrders}
+            loading={ordersLoading}
+            onChanged={loadMyOrders}
+            notify={showToast}
+          />
         )}
+
+        {modalMode?.type === 'track' && <DzoneTrackOrder initialNumber={modalMode.orderNumber || ''} />}
 
         {modalMode?.type === 'checkout' && (
           <div style={{ paddingTop: 6 }}>
@@ -1455,6 +1460,14 @@ export default function DzoneHome() {
                     <div key={ord.id} style={{ border: '1px solid #2b2b2b', borderRadius: 8, padding: 10, background: '#141414', fontSize: 12 }}>
                       <strong>{ord.orderNumber}</strong> ({ord.store}) — {money(ord.total)} • {ord.orderStatus} •{' '}
                       {ord.paymentMethod} {String(ord.paymentStatus || '').toLowerCase()}
+                      <button
+                        type="button"
+                        className="dzo-btn"
+                        style={{ marginLeft: 8 }}
+                        onClick={() => setModalMode({ type: 'track', orderNumber: ord.orderNumber })}
+                      >
+                        Track
+                      </button>
                     </div>
                   ))}
                 </div>
