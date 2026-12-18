@@ -84,7 +84,7 @@
     localStorage.setItem(CUSTOMER_TOKEN_KEY, data.accessToken);
     localStorage.setItem(CUSTOMER_USER_KEY, JSON.stringify(data.user || null));
     State.user = data.user || State.user;
-    localStorage.setItem('dd-user', JSON.stringify(State.user));
+    writeJSON('dd-user', State.user);
   }
 
   function clearCustomerSession() {
@@ -258,13 +258,30 @@
     rerenderCurrentView();
   }
 
+  // Saved values can be missing, "undefined" or broken; fall back instead of crashing.
+  function readJSON(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw === null || raw === '' || raw === 'undefined') return fallback;
+      const v = JSON.parse(raw);
+      return v === undefined ? fallback : v;
+    } catch (_) {
+      return fallback;
+    }
+  }
+  function writeJSON(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value === undefined ? null : value));
+    } catch (_) {}
+  }
+
   // Application State
   const State = {
-    cart: JSON.parse(localStorage.getItem('dd-cart') || '[]'),
-    wishlist: JSON.parse(localStorage.getItem('dd-wish') || '[]'),
-    appliedCoupon: JSON.parse(localStorage.getItem('dd-coupon') || 'null'),
-    user: JSON.parse(localStorage.getItem('dd-user') || JSON.stringify((window.DB && window.DB.currentUser) ? window.DB.currentUser : { id: 101, name: 'Meera Nair', email: 'meera.interiors@gmail.com', phone: '+91 98801 44556', role: 'customer' })),
-    adminUser: JSON.parse(localStorage.getItem(ADMIN_USER_KEY) || 'null'),
+    cart: readJSON('dd-cart', []),
+    wishlist: readJSON('dd-wish', []),
+    appliedCoupon: readJSON('dd-coupon', null),
+    user: readJSON('dd-user', null) || ((window.DB && window.DB.currentUser) ? window.DB.currentUser : { id: 101, name: 'Meera Nair', email: 'meera.interiors@gmail.com', phone: '+91 98801 44556', role: 'customer' }),
+    adminUser: readJSON(ADMIN_USER_KEY, null),
     currentRoute: '',
     selectedDetailSize: null,
     selectedDetailColor: null,
@@ -292,10 +309,10 @@
 
   // Persistence
   function persistState() {
-    localStorage.setItem('dd-cart', JSON.stringify(State.cart));
-    localStorage.setItem('dd-wish', JSON.stringify(State.wishlist));
-    localStorage.setItem('dd-coupon', JSON.stringify(State.appliedCoupon));
-    localStorage.setItem('dd-user', JSON.stringify(State.user));
+    writeJSON('dd-cart', State.cart);
+    writeJSON('dd-wish', State.wishlist);
+    writeJSON('dd-coupon', State.appliedCoupon);
+    writeJSON('dd-user', State.user);
     updateHeaderCounts();
   }
 
@@ -1587,7 +1604,7 @@
           const me = await customerApiFetch('/api/account/me', {}, true);
           if (me) {
             State.user = Object.assign({}, State.user, me);
-            localStorage.setItem(CUSTOMER_USER_KEY, JSON.stringify(State.user));
+            writeJSON(CUSTOMER_USER_KEY, State.user);
           }
         } catch {
           /* fallback to cached user */
@@ -1629,7 +1646,7 @@
             })
           }, true);
           State.user = Object.assign({}, State.user, updated);
-          localStorage.setItem(CUSTOMER_USER_KEY, JSON.stringify(State.user));
+          writeJSON(CUSTOMER_USER_KEY, State.user);
           persistState();
           toast('Profile updated successfully!');
           if ($('#accGreetName')) $('#accGreetName').textContent = State.user.name;
