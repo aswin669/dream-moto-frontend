@@ -138,6 +138,50 @@ export async function getPublicBestsellers(query?: {
   return Array.isArray(res.data) ? res.data : [];
 }
 
+export interface HomeBanner {
+  id: string;
+  title: string;
+  subtitle?: string | null;
+  ctaText?: string | null;
+  ctaUrl?: string | null;
+  desktopImage: string;
+  mobileImage?: string | null;
+}
+
+export interface HomeCategory {
+  id: string;
+  name: string;
+  slug: string;
+  icon: string | null;
+  image: string | null;
+  productCount: number;
+}
+
+/** Everything a storefront's home page shows (GET /api/home). */
+export interface StorefrontHome {
+  store: CategoryStore;
+  banners: HomeBanner[];
+  categories: HomeCategory[];
+  /** Priced below their old price, biggest saving first. */
+  deals: Product[];
+  topPicks: Product[];
+  bestsellers: Product[];
+  newArrivals: Product[];
+  /** "Under ₹max" tiles; only bands that have products. */
+  priceBands: Array<{ max: number; productCount: number }>;
+  categoryRows: Array<{
+    category: { id: string; name: string; slug: string };
+    products: Product[];
+  }>;
+}
+
+export async function getStorefrontHome(store: CategoryStore): Promise<StorefrontHome> {
+  const res = await publicRequest<StorefrontHome>(
+    `/api/home?store=${encodeURIComponent(store)}`
+  );
+  return res.data;
+}
+
 export async function getPublicProduct(
   idOrSlug: string,
   store?: CategoryStore
