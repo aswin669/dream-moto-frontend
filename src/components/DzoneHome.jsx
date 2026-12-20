@@ -10,8 +10,8 @@ import {
   loginCustomer,
   registerCustomer,
 } from '@/lib/customerAuth';
-import { checkPincode, createOrder, getMyOrders } from '@/lib/ordersApi';
-import { payCheckoutOnline } from '@/lib/paymentsApi';
+import { checkPincode, createOrder, getMyOrders, quoteShipping } from '@/lib/ordersApi';
+import { lastPaymentFailure, payCheckoutOnline } from '@/lib/paymentsApi';
 import { captureReferral, getReferral } from '@/lib/affiliateRef';
 import {
   addCartItem,
@@ -31,12 +31,46 @@ import { submitContactForm } from '@/lib/analyticsAndContactApi';
 import { getFeaturedReviews } from '@/lib/reviewsApi';
 import DzoneFooter from './DzoneFooter';
 import DzoneShop from './DzoneShop';
-import { DzoneMyOrders, DzoneTrackOrder } from './DzoneOrders';
+import DzoneAccount from './DzoneAccount';
+import { listAddresses } from '@/lib/accountApi';
+import { AwaitingPaymentNote, DzoneTrackOrder, isAwaitingPayment, payByText, statusLabel } from './DzoneOrders';
 
 const money = (n) => {
   const num = Number(n || 0);
   return '₹' + (num >= 10000 ? num.toLocaleString('en-IN') : String(num));
 };
+
+/** Images and icons exported from the Figma home design. */
+const HOME = '/assets/home';
+
+const TRUST = [
+  ['icon-factory', 'In-house', 'Manufacturing'],
+  ['icon-award', 'Quality', 'Assured'],
+  ['icon-truck', 'Reliable', 'Delivery'],
+  ['icon-shield', 'Made in', 'India'],
+];
+
+const PILLARS = [
+  ['icon-design', ['Thoughtful', 'Product Design'], 'Practical, user-friendly products designed for everyday needs.'],
+  ['icon-manufacturing', ['Reliable', 'Manufacturing'], 'Quality craftsmanship and durable products you can trust.'],
+  ['icon-everyone', ['For Everyone', '(D2C & B2B)'], 'Serving individuals and businesses with solutions for every need.'],
+];
+
+function Eyebrow({ children, light = false, bold = false }) {
+  return (
+    <div className={`dh-eyebrow${light ? ' dh-eyebrow-light' : ''}${bold ? ' dh-eyebrow-bold' : ''}`}>
+      <span>{children}</span>
+      <span className="dh-line" />
+    </div>
+  );
+}
+
+/** The design's star rows for 5 and 4 stars; other ratings fall back to text stars. */
+function Stars({ count }) {
+  if (count === 5) return <img src={`${HOME}/stars-5.svg`} width="128.009" height="24" alt="5 out of 5 stars" className="dh-stars" />;
+  if (count === 4) return <img src={`${HOME}/stars-4.svg`} width="102.007" height="24" alt="4 out of 5 stars" className="dh-stars" />;
+  return <span className="dh-stars dh-stars-text" aria-label={`${count} out of 5 stars`}>{'★'.repeat(count)}</span>;
+}
 
 export default function DzoneHome() {
   const [bestsellers, setBestsellers] = useState([]);
@@ -58,13 +92,17 @@ export default function DzoneHome() {
   // Courier check for the typed pincode: null until six digits are entered.
   const [pinCheck, setPinCheck] = useState(null);
   const pinSeq = useRef(0);
+  // The pincode typed at checkout, once it is a valid one; drives the delivery quote.
+  const [quotePin, setQuotePin] = useState('');
   const onPincodeChange = (value) => {
     const pin = value.replace(/\s/g, '');
     const seq = ++pinSeq.current;
     if (!/^[1-9]\d{5}$/.test(pin)) {
       setPinCheck(null);
+      setQuotePin('');
       return;
     }
+    setQuotePin(pin);
     setPinCheck({ pincode: pin, loading: true });
     checkPincode(pin)
       .then((r) => {
@@ -79,27 +117,35 @@ export default function DzoneHome() {
   const pinBlocked = !!pinCheck && !pinCheck.loading && pinCheck.checked && !pinCheck.deliverable;
   const codBlocked = !!pinCheck && !pinCheck.loading && pinCheck.checked && !pinCheck.codAvailable;
   const [paying, setPaying] = useState(false);
+  // Why the last payment attempt for the shown checkout failed.
+  const [payFailure, setPayFailure] = useState('');
 
   // Opens the payment gateway for an ONLINE checkout and records the outcome
-  // on the confirmation shown to the shopper.
+  // on the confirmation shown to the shopper. Paying confirms the orders.
   const payForCheckout = async (result) => {
     setPaying(true);
     try {
       const outcome = await payCheckoutOnline(result.checkoutId, 'D-Zone');
       if (outcome === 'paid') {
+        setPayFailure('');
         setCheckoutResult((prev) =>
           prev && prev.checkoutId === result.checkoutId
             ? {
                 ...prev,
                 orders: (prev.orders || []).map((o) =>
-                  o.paymentMethod === 'ONLINE' ? { ...o, paymentStatus: 'PAID' } : o
+                  o.paymentMethod === 'ONLINE'
+                    ? { ...o, paymentStatus: 'PAID', orderStatus: o.orderStatus === 'PENDING' ? 'CONFIRMED' : o.orderStatus, awaitingPayment: null }
+                    : o
                 ),
               }
             : prev
         );
-        showToast('Payment received. Thank you!');
+        showToast('Payment received. Your order is confirmed!');
       } else if (outcome === 'dismissed') {
-        showToast('Payment was not completed. You can pay from this screen.');
+        const why = lastPaymentFailure();
+        setPayFailure(why);
+        const by = payByText((result.orders || [])[0]);
+        showToast(`Payment not completed${why ? `: ${why}` : ''}.${by ? ` Your order is held until ${by}.` : ''} You can retry payment.`);
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Payment could not be completed.');
@@ -239,15 +285,15 @@ export default function DzoneHome() {
   }, []);
 
   useEffect(() => {
-    const HEADER_H = 76;
+    const HEADER_H = 80;
     const getStops = () => {
       const selectors = [
         '#top',
         '#featured',
         '#brands',
         '#about',
-        '.dz-why-block',
-        '.dz-light-gray-section',
+        '.dh-why',
+        '.dh-voices-section',
         '#contact'
       ];
       const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
@@ -269,21 +315,19 @@ export default function DzoneHome() {
       if (!stops.length) return;
 
       const y = window.scrollY;
-      let currentIdx = 0;
-      let minDist = Infinity;
-      stops.forEach((stopY, idx) => {
-        const dist = Math.abs(stopY - y);
-        if (dist < minDist) {
-          minDist = dist;
-          currentIdx = idx;
-        }
-      });
+      const sorted = [...new Set(stops)].sort((a, b) => a - b);
+      const next = dir > 0
+        ? sorted.find((s) => s > y + 8)
+        : [...sorted].reverse().find((s) => s < y - 8);
+      if (next === undefined) return;
 
-      const targetIdx = Math.max(0, Math.min(stops.length - 1, currentIdx + dir));
-      if (targetIdx === currentIdx && Math.abs(stops[targetIdx] - y) < 8) return;
+      // Sections taller than the screen are paged through before moving on,
+      // so no part of them is skipped.
+      const page = Math.round((window.innerHeight - HEADER_H) * 0.85);
+      const target = Math.abs(next - y) > window.innerHeight - HEADER_H ? y + dir * page : next;
 
       scrollLockRef.current = true;
-      window.scrollTo({ top: stops[targetIdx], behavior: 'smooth' });
+      window.scrollTo({ top: target, behavior: 'smooth' });
       clearTimeout(scrollTimerRef.current);
       scrollTimerRef.current = setTimeout(() => {
         scrollLockRef.current = false;
@@ -366,6 +410,49 @@ export default function DzoneHome() {
       .finally(() => setOrdersLoading(false));
   };
 
+  // The account dashboard (orders, profile, addresses, wishlist); asks to sign in first.
+  const openAccount = (tab = 'orders') => {
+    setMobileMenuOpen(false);
+    if (!getCustomerToken()) {
+      setAuthError('');
+      setAuthTab('login');
+      setModalMode({ type: 'auth' });
+      return;
+    }
+    setModalMode({ type: 'account', tab });
+    if (tab === 'orders') loadMyOrders();
+  };
+
+  const signOut = () => {
+    clearCustomerSession();
+    setCustomerUser(null);
+    setMyOrders([]);
+    closeOverlays();
+    showToast('Signed out.');
+  };
+
+  // At checkout, fill in the signed-in customer's default saved address.
+  const [checkoutAddr, setCheckoutAddr] = useState(null);
+  const checkoutOpen = modalMode?.type === 'checkout';
+  useEffect(() => {
+    if (!checkoutOpen || !getCustomerToken()) return;
+    let active = true;
+    listAddresses()
+      .then((list) => {
+        if (!active || !Array.isArray(list) || !list.length) return;
+        const addr = list.find((a) => a.isDefault) || list[0];
+        setCheckoutAddr(addr);
+        if (addr.postalCode) onPincodeChange(addr.postalCode);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      setCheckoutAddr(null);
+    };
+    // Runs each time checkout opens; onPincodeChange only reads refs and setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkoutOpen]);
+
   const addToCart = async (product, opts = {}) => {
     try {
       const updated = await addCartItem({
@@ -379,6 +466,30 @@ export default function DzoneHome() {
       showToast(`Added "${product.name}" to D-Zone Cart`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to add to cart');
+    }
+  };
+
+  const buyAgain = async (ord) => {
+    let added = 0;
+    for (const it of ord.items || []) {
+      try {
+        const updated = await addCartItem({
+          productId: String(it.productId),
+          qty: Number(it.qty || 1),
+          store: 'd-zone',
+          ...(it.size ? { size: it.size } : {}),
+          ...(it.color ? { color: it.color } : {}),
+        });
+        syncServerCart(updated);
+        added += 1;
+      } catch {
+        // skip items that are no longer sold
+      }
+    }
+    showToast(added ? 'Items added to your D-Zone cart.' : 'These items are no longer available.');
+    if (added) {
+      setModalMode(null);
+      setCartOpen(true);
     }
   };
 
@@ -408,6 +519,10 @@ export default function DzoneHome() {
   const closeOverlays = () => {
     setCartOpen(false);
     setModalMode(null);
+    // The checkout form's pincode box starts empty next time, so forget its quote.
+    pinSeq.current++;
+    setPinCheck(null);
+    setQuotePin('');
   };
 
   const totalCartItems = cart.reduce((sum, item) => sum + item.qty, 0);
@@ -419,6 +534,39 @@ export default function DzoneHome() {
           const price = line.unitPrice ?? (p ? p.price : 0);
           return sum + price * line.qty;
         }, 0);
+
+  // Exact delivery charge for the cart and pincode, as the order will charge it.
+  const [shipQuote, setShipQuote] = useState(null); // { key, loading } | { key, fee } | { key, failed }
+  const quoteSeq = useRef(0);
+  const quoteItems = cart.map((line) => ({ productId: String(line.id), qty: Number(line.qty || 1), originStore: 'd-zone' }));
+  const quoteKey = quotePin && quoteItems.length ? [quotePin, payMethod, JSON.stringify(quoteItems)].join('|') : '';
+  useEffect(() => {
+    const seq = ++quoteSeq.current;
+    if (!quoteKey) {
+      setShipQuote(null);
+      return;
+    }
+    const [pincode, paymentMethod, items] = quoteKey.split('|');
+    setShipQuote({ key: quoteKey, loading: true });
+    quoteShipping({ pincode, paymentMethod, originStore: 'd-zone', items: JSON.parse(items) })
+      .then((r) => {
+        if (seq === quoteSeq.current) setShipQuote({ key: quoteKey, fee: Number(r.shippingFee) || 0 });
+      })
+      .catch(() => {
+        if (seq === quoteSeq.current) setShipQuote({ key: quoteKey, failed: true });
+      });
+  }, [quoteKey]);
+  const shipFee = shipQuote && !shipQuote.loading && !shipQuote.failed ? shipQuote.fee : null;
+  const shipLabel = !shipQuote
+    ? 'Enter pincode'
+    : shipQuote.loading
+      ? 'Calculating…'
+      : shipQuote.failed
+        ? 'Added when you order'
+        : shipFee === 0
+          ? 'FREE'
+          : money(shipFee);
+  const checkoutTotal = cartSubtotal + (shipFee || 0);
 
   const displayedProducts = showAllProducts ? bestsellers : bestsellers.slice(0, 4);
   const maxTestimonialOffset = Math.max(0, testimonials.length - 2);
@@ -442,468 +590,379 @@ export default function DzoneHome() {
       </button>
 
       {/* HEADER */}
-      <header className="dz-header" id="dzHeader">
-        <div className="dz-container dz-header-inner">
-          <a href="#top" className="dz-logo-link" aria-label="D-ZONE Home">
-            <img src="/assets/dzone-logo.png" alt="D-ZONE Logo" className="dz-logo-img" />
+      <header className="dh-header" id="dzHeader">
+        <div className="dh-wrap dh-header-inner">
+          <a href="#top" className="dh-logo" aria-label="D-ZONE Home">
+            <img src={`${HOME}/logo-header.svg`} width="176" height="32" alt="D-ZONE" />
           </a>
 
           <button
             type="button"
-            className="dz-mobile-toggle"
+            className="dh-menu-toggle"
             onClick={() => setMobileMenuOpen((v) => !v)}
             aria-label="Toggle Menu"
+            aria-expanded={mobileMenuOpen}
           >
             ☰
           </button>
 
-          <nav className={`dz-nav ${mobileMenuOpen ? 'open' : ''}`}>
-            <a href="#top" className="active" onClick={() => setMobileMenuOpen(false)}>Home</a>
-            <a href="#shop" onClick={(e) => { e.preventDefault(); setMobileMenuOpen(false); openShop(); }}>Shop</a>
-            <a href="#brands" onClick={() => setMobileMenuOpen(false)}>Our Brands</a>
-            <a href="#manufacturing" onClick={() => setMobileMenuOpen(false)}>Manufacturing</a>
-            <a href="#business" onClick={() => setMobileMenuOpen(false)}>Business (B2B)</a>
-            <a href="#about" onClick={() => setMobileMenuOpen(false)}>About Us</a>
-            <a
-              href="#contact"
-              onClick={(e) => {
-                e.preventDefault();
-                setMobileMenuOpen(false);
-                setModalMode({ type: 'enquiry', title: 'Contact Us' });
-              }}
-            >
-              Contact
-            </a>
-            <a
-              href="#orders"
-              onClick={(e) => {
-                e.preventDefault();
-                setMobileMenuOpen(false);
-                if (!getCustomerToken()) {
-                  setAuthError('');
-                  setModalMode({ type: 'auth' });
-                } else {
-                  setModalMode({ type: 'orders' });
-                  loadMyOrders();
-                }
-              }}
-            >
-              My Orders
-            </a>
-            <a
-              href="#track"
-              onClick={(e) => {
-                e.preventDefault();
-                setMobileMenuOpen(false);
-                setModalMode({ type: 'track' });
-              }}
-            >
-              Track Order
-            </a>
-            <a
-              href="#account"
-              onClick={(e) => {
-                e.preventDefault();
-                setMobileMenuOpen(false);
-                setAuthError('');
-                setModalMode({ type: 'auth' });
-              }}
-            >
-              {customerUser ? customerUser.name.split(' ')[0] : 'Sign In'}
-            </a>
+          <nav className={`dh-nav ${mobileMenuOpen ? 'open' : ''}`}>
+            <div className="dh-nav-main">
+              <a href="#top" onClick={() => setMobileMenuOpen(false)}>Home</a>
+              <a href="#brands" onClick={() => setMobileMenuOpen(false)}>Our Brands</a>
+              <a href="#manufacturing" onClick={() => setMobileMenuOpen(false)}>Manufacturing</a>
+              <a href="#business" onClick={() => setMobileMenuOpen(false)}>Business (B2B)</a>
+              <a href="#about" onClick={() => setMobileMenuOpen(false)}>About Us</a>
+              <a
+                href="#contact"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setMobileMenuOpen(false);
+                  setModalMode({ type: 'enquiry', title: 'Contact Us' });
+                }}
+              >
+                Contact
+              </a>
+            </div>
+            <div className="dh-nav-account">
+              <a
+                href="#orders"
+                onClick={(e) => {
+                  e.preventDefault();
+                  openAccount('orders');
+                }}
+              >
+                My Orders
+              </a>
+              <a
+                href="#track"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setMobileMenuOpen(false);
+                  setModalMode({ type: 'track' });
+                }}
+              >
+                Track Order
+              </a>
+              <a
+                href="#account"
+                title={customerUser ? 'My Account' : undefined}
+                onClick={(e) => {
+                  e.preventDefault();
+                  openAccount(customerUser ? 'profile' : 'orders');
+                }}
+              >
+                {customerUser ? customerUser.name.split(' ')[0] : 'Sign In'}
+              </a>
+            </div>
           </nav>
         </div>
       </header>
 
       {/* SECTION 1: HERO */}
-      <section className="dz-hero" id="top">
+      <section className="dh-hero" id="top">
         <img
           src="/assets/hero-showcase.png"
           alt="D-ZONE Motorcycle Gear and Home Essentials Showcase"
-          className="dz-hero-bg"
+          className="dh-hero-bg"
         />
-        <div className="dz-hero-overlay" />
-
-        <div className="dz-container dz-hero-content">
-          <h1 className="dz-hero-title">
-            EVERYDAY PRODUCTS
-            <br />
-            <em className="serif-italic">for a better lifestyle</em>
+        <div className="dh-wrap dh-hero-content">
+          <h1 className="dh-hero-title">
+            <span>Everyday Products</span>
+            <em>for a better lifestyle</em>
           </h1>
-          <p className="dz-hero-subtitle">
-            From automotive accessories to home essentials thoughtfully designed, manufactured and delivered for modern India.
+          <p className="dh-hero-sub">
+            From automotive accessories to home essentials{' '}
+            <br />
+            thoughtfully designed, manufactured and delivered for modern India.
           </p>
-          <div className="dz-hero-ctas">
+          <div className="dh-hero-ctas">
             <a
               href="#shop"
-              className="dz-btn-primary"
+              className="dh-btn dh-btn-red"
               onClick={(e) => { e.preventDefault(); openShop(); }}
             >
               <span>Shop on D-Zone</span>
-              <img src="/assets/icon-arrow.png" alt="" className="dz-arrow-icon" />
+              <img src={`${HOME}/icon-arrow-white.svg`} width="24" height="24" alt="" />
             </a>
             <button
               type="button"
-              className="dz-btn-ghost"
+              className="dh-btn dh-btn-outline"
               onClick={() => setModalMode({ type: 'story' })}
             >
               <span>Watch Our Story</span>
-              <span className="dz-play-circle">▶</span>
+              <img src={`${HOME}/icon-play.svg`} width="24" height="24" alt="" />
             </button>
           </div>
         </div>
 
-        {/* Trust Row Directly Over Concrete Floor */}
-        <div className="dz-trust-strip">
-          <div className="dz-container dz-trust-grid">
-            <div className="dz-trust-item">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-                <path d="M2 20h20M4 20V9l5 3V9l5 3V4h6v16" />
-                <path d="M8 16h2m4 0h2" />
-              </svg>
-              <span>In-house<br />Manufacturing</span>
+        <div className="dh-wrap dh-trust">
+          {TRUST.map(([icon, a, b]) => (
+            <div className="dh-trust-item" key={icon}>
+              <img src={`${HOME}/${icon}.svg`} width="32" height="32" alt="" />
+              <span>{a}<br />{b}</span>
             </div>
-            <div className="dz-trust-item">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-                <circle cx="12" cy="9" r="6" />
-                <path d="M9 14.5L7 22l5-2.5L17 22l-2-7.5" />
-                <path d="M9.5 9l1.8 1.8L15 7" />
-              </svg>
-              <span>Quality<br />Assured</span>
-            </div>
-            <div className="dz-trust-item">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-                <rect x="1" y="5" width="14" height="11" rx="1" />
-                <path d="M15 9h4l3 3v4h-7V9z" />
-                <circle cx="5.5" cy="18.5" r="2" />
-                <circle cx="18.5" cy="18.5" r="2" />
-              </svg>
-              <span>Reliable<br />Delivery</span>
-            </div>
-            <div className="dz-trust-item">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                <path d="M9 12l2 2 4-4" />
-              </svg>
-              <span>Made in<br />India</span>
-            </div>
-          </div>
+          ))}
         </div>
       </section>
 
       {/* SECTION 2: FEATURED PRODUCTS */}
-      <section className="dz-section dz-white-section" id="featured">
-        <div className="dz-container">
-          <div className="dz-eyebrow-row">
-            <span className="dz-eyebrow-text">FEATURED PRODUCTS</span>
-            <span className="dz-red-line" />
-          </div>
-
-          <div className="dz-section-head">
-            <h2 className="dz-section-title">
-              DISCOVER OUR
-              <br />
-              <em className="serif-italic">bestsellers</em>
+      <section className="dh-section dh-featured" id="featured">
+        <div className="dh-wrap">
+          <Eyebrow>FEATURED PRODUCTS</Eyebrow>
+          <div className="dh-head">
+            <h2 className="dh-title">
+              <span>Discover our</span>
+              <em>bestsellers</em>
             </h2>
-            <button
-              type="button"
-              className="dz-view-all-btn"
-              onClick={() => openShop()}
-            >
+            <button type="button" className="dh-viewall" onClick={() => openShop()}>
               <span>View All Products</span>
-              <span className="dz-red-sq-btn">
-                <img src="/assets/icon-arrow.png" alt="" className="dz-arrow-icon" />
+              <span className="dh-sq dh-sq-red">
+                <img src={`${HOME}/icon-arrow-red.svg`} width="24" height="24" alt="" />
               </span>
             </button>
           </div>
 
-          <div className="dz-products-grid">
+          <div className="dh-products">
             {loadingBestsellers && displayedProducts.length === 0 ? (
-              <p style={{ gridColumn: '1 / -1', textAlign: 'center', color: '#6b7280', padding: '32px 0' }}>
-                Loading bestsellers...
-              </p>
+              <p className="dh-products-note">Loading bestsellers...</p>
             ) : displayedProducts.length === 0 ? (
-              <p style={{ gridColumn: '1 / -1', textAlign: 'center', color: '#6b7280', padding: '32px 0' }}>
-                No bestsellers available yet.
-              </p>
+              <p className="dh-products-note">No bestsellers available yet.</p>
             ) : (
               displayedProducts.map((p) => {
-              const saved = wishlist.includes(p.id);
-              return (
-                <article
-                  key={p.id}
-                  className="dz-product-card dz-card-link"
-                  role="link"
-                  tabIndex={0}
-                  onClick={() => openShop(p.raw)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') openShop(p.raw); }}
-                >
-                  <div className="dz-prod-media">
-                    <img src={p.image} alt={p.name} loading="lazy" />
-                    <button
-                      type="button"
-                      className={`dz-wish-btn ${saved ? 'saved' : ''}`}
-                      onClick={(e) => { e.stopPropagation(); toggleWishlist(p.id); }}
-                      aria-label={`Save ${p.name} to wishlist`}
-                    >
-                      {saved ? '♥' : '♡'}
-                    </button>
-                  </div>
-                  <div className="dz-prod-body">
-                    <span className="dz-prod-brand">{p.brand}</span>
-                    <h3 className="dz-prod-title">
-                      {p.name}
-                    </h3>
-                    <div className="dz-prod-price-row">
-                      <span className="dz-price">{money(p.price)}</span>
-                      {p.oldPrice > p.price && <span className="dz-old-price">{money(p.oldPrice)}</span>}
-                      {p.discount > 0 && <span className="dz-discount-pill">{p.discount}% OFF</span>}
+                const saved = wishlist.includes(p.id);
+                const needsChoice = p.raw?.sizes?.length || p.raw?.colors?.length;
+                return (
+                  <article
+                    key={p.id}
+                    className="dh-card"
+                    role="link"
+                    tabIndex={0}
+                    onClick={() => openShop(p.raw)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') openShop(p.raw); }}
+                  >
+                    <div className="dh-card-media">
+                      <img src={p.image} alt={p.name} loading="lazy" />
+                      <button
+                        type="button"
+                        className="dh-wish"
+                        onClick={(e) => { e.stopPropagation(); toggleWishlist(p.id); }}
+                        aria-label={`${saved ? 'Remove' : 'Save'} ${p.name} ${saved ? 'from' : 'to'} wishlist`}
+                        aria-pressed={saved}
+                      >
+                        <img
+                          src={`${HOME}/${saved ? 'icon-wishlist-active' : 'icon-wishlist'}.svg`}
+                          width="32"
+                          height="32"
+                          alt=""
+                        />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      className="dz-add-cart-btn"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        // Products with sizes or colours need a choice first.
-                        if (p.raw?.sizes?.length || p.raw?.colors?.length) openShop(p.raw);
-                        else addToCart(p);
-                      }}
-                    >
-                      {p.raw?.sizes?.length || p.raw?.colors?.length ? 'Choose Options' : 'Add to Cart'}
-                    </button>
-                  </div>
-                </article>
-              );
-            })
+                    <div className="dh-card-body">
+                      <span className="dh-card-brand">{p.brand}</span>
+                      <h3 className="dh-card-name" title={p.name}>{p.name}</h3>
+                      <div className="dh-card-price">
+                        <span className="dh-price">{money(p.price)}</span>
+                        {p.oldPrice > p.price && <s className="dh-old-price">{money(p.oldPrice)}</s>}
+                        {p.discount > 0 && <span className="dh-off">{p.discount}% OFF</span>}
+                      </div>
+                      <button
+                        type="button"
+                        className="dh-card-cart"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          // Products with sizes or colours need a choice first.
+                          if (needsChoice) openShop(p.raw);
+                          else addToCart(p);
+                        }}
+                      >
+                        {needsChoice ? 'Choose Options' : 'Add to Cart'}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })
             )}
           </div>
         </div>
       </section>
 
       {/* SECTION 3: EXPLORE OUR STORE */}
-      <section className="dz-section dz-white-section" id="brands">
-        <div className="dz-container">
-          <div className="dz-eyebrow-row">
-            <span className="dz-eyebrow-text">EXPLORE OUR STORE</span>
-            <span className="dz-red-line" />
-          </div>
-
-          <div className="dz-split-head">
-            <h2 className="dz-section-title">
-              THREE STORES
-              <br />
-              <em className="serif-italic">one family</em>
+      <section className="dh-section dh-stores-section" id="brands">
+        <div className="dh-wrap">
+          <Eyebrow>EXPLORE OUR STORE</Eyebrow>
+          <div className="dh-head dh-head-split">
+            <h2 className="dh-title">
+              <span>Three stores</span>
+              <em>one family</em>
             </h2>
-            <p className="dz-split-desc">
+            <p className="dh-desc dh-desc-stores">
               Choose the shopping experience that fits your needs, or explore everything on the D-Zone main store.
             </p>
           </div>
 
-          <div className="dz-stores-bento">
+          <div className="dh-stores">
             <a
               href="#shop"
-              className="dz-store-card dz-store-large"
+              className="dh-store dh-store-all"
               onClick={(e) => { e.preventDefault(); openShop(); }}
             >
-              <img src="/assets/store-all-dzone.png" alt="All Products in One Place" className="dz-store-bg" />
-              <div className="dz-store-shade-left" />
-              <div className="dz-store-content-top">
-                <img src="/assets/dzone-card-logo.png" alt="D-ZONE" className="dz-card-logo-dzone" />
-              </div>
-              <div className="dz-store-content-mid">
-                <h3>All Products in<br />One Place</h3>
-              </div>
-              <div className="dz-store-content-bottom">
-                <p>Explore the complete range of products, including Dream Moto, Decore Dreams and more.</p>
-                <span className="dz-white-sq-btn"><img src="/assets/icon-arrow.png" alt="" className="dz-arrow-icon" /></span>
-              </div>
+              <img src={`${HOME}/store-all.png`} alt="" className="dh-store-bg" />
+              <span className="dh-store-shade" />
+              <img src={`${HOME}/logo-header.svg`} width="176" height="32" alt="D-ZONE" className="dh-store-logo" />
+              <h3>All Products in<br />One Place</h3>
+              <p>
+                Explore the complete range of products, including{' '}
+                <br />
+                Dream Moto, Decore Dreams and more.
+              </p>
+              <span className="dh-sq dh-sq-white">
+                <img src={`${HOME}/icon-arrow-black.svg`} width="24" height="24" alt="" />
+              </span>
             </a>
 
-            <div className="dz-stores-right-col">
-              <a href="/dream-moto-store" className="dz-store-card dz-store-small">
-                <img src="/assets/store-dream-moto.png" alt="Dream Moto Motorcycle & Automotive Accessories" className="dz-store-bg" />
-                <div className="dz-store-shade-bottom" />
-                <div className="dz-store-content-top">
-                  <img src="/assets/dream-moto-logo.png" alt="Dream Moto Accessories" className="dz-card-logo-child" />
-                </div>
-                <div className="dz-store-content-bottom">
-                  <h4>Motorcycle &amp; Automotive<br />Accessories</h4>
-                  <span className="dz-white-sq-btn"><img src="/assets/icon-arrow.png" alt="" className="dz-arrow-icon" /></span>
-                </div>
+            <div className="dh-stores-col">
+              <a href="/dream-moto-store" className="dh-store dh-store-small">
+                <img src={`${HOME}/store-moto.png`} alt="" className="dh-store-bg" />
+                <span className="dh-store-shade" />
+                <img
+                  src={`${HOME}/logo-dream-moto.svg`}
+                  width="230"
+                  height="36.2958"
+                  alt="Dream Moto"
+                  className="dh-store-logo dh-logo-moto"
+                />
+                <h4>Motorcycle &amp; Automotive Accessories</h4>
+                <span className="dh-sq dh-sq-white">
+                  <img src={`${HOME}/icon-arrow-black.svg`} width="24" height="24" alt="" />
+                </span>
               </a>
 
-              <a href="/dream-decore" className="dz-store-card dz-store-small">
-                <img src="/assets/store-dream-decore.png" alt="Decore Dreams Home Decor & Lifestyle Products" className="dz-store-bg" />
-                <div className="dz-store-shade-bottom" />
-                <div className="dz-store-content-top">
-                  <img src="/assets/dream-decore-logo.png" alt="Decore Dreams" className="dz-card-logo-child decore-logo-size" />
-                </div>
-                <div className="dz-store-content-bottom">
-                  <h4>Home Decor, Organisers &amp;<br />Lifestyle Products</h4>
-                  <span className="dz-white-sq-btn"><img src="/assets/icon-arrow.png" alt="" className="dz-arrow-icon" /></span>
-                </div>
+              <a href="/dream-decore" className="dh-store dh-store-small">
+                <img src={`${HOME}/store-decore.png`} alt="" className="dh-store-bg" />
+                <span className="dh-store-shade" />
+                <img
+                  src={`${HOME}/logo-decore-dreams.svg`}
+                  width="115.217"
+                  height="51.4482"
+                  alt="Decore Dreams"
+                  className="dh-store-logo dh-logo-decore"
+                />
+                <h4>Home Decor, Organisers &amp; Lifestyle Products</h4>
+                <span className="dh-sq dh-sq-white">
+                  <img src={`${HOME}/icon-arrow-black.svg`} width="24" height="24" alt="" />
+                </span>
               </a>
             </div>
           </div>
         </div>
       </section>
 
-      {/* SECTION 4 & 5: ABOUT US, MANUFACTURING & WHY D-ZONE (CONTINUOUS LINEAR GRADIENT) */}
-      <section className="dz-section dz-about-why-section" id="about">
-        <div className="dz-container">
-          <div className="dz-about-screen">
-            <div className="dz-eyebrow-row">
-              <span className="dz-eyebrow-text dz-text-white">ABOUT US</span>
-              <span className="dz-red-line" />
-            </div>
-
-            <div className="dz-split-head" id="manufacturing">
-              <h2 className="dz-section-title dz-text-white">
-                A MULTI-CATEGORY
-                <br />
-                <em className="serif-italic">lifestyle store</em>
-              </h2>
-              <p className="dz-split-desc dz-text-light">
-                D-Zone is an Indian multi-category consumer products company focused on making everyday life better through thoughtful design, practical innovation and reliable quality.
-              </p>
-            </div>
-
-            <div className="dz-manufacturing-card">
-              <div className="dz-mfg-photo">
-                <img src="/assets/manufacturing-dream-plastics.png" alt="Dream Plastics In-house Manufacturing Facility" />
-              </div>
-              <div className="dz-mfg-panel">
-                <img src="/assets/dzone-watermark.png" alt="" className="dz-mfg-watermark" aria-hidden="true" />
-                <div className="dz-mfg-body">
-                  <span className="dz-mfg-eyebrow">OUR MANUFACTURING</span>
-                  <h3>
-                    Made with
-                    <br />
-                    Precision
-                    <br />
-                    <em className="serif-italic">Built for Quality.</em>
-                  </h3>
-                  <p>
-                    Dream Plastics is the in-house manufacturing backbone of D-Zone, specialising in plastic product manufacturing and development. With a focus on precision, consistent quality and practical innovation, we support the creation of reliable products designed for everyday needs across our growing family of brands.
-                  </p>
-                </div>
-                <div className="dz-mfg-footer">
-                  <span>About Us</span>
-                  <button
-                    type="button"
-                    className="dz-white-sq-btn"
-                    onClick={() => setModalMode({ type: 'story' })}
-                    aria-label="Read About D-Zone"
-                  >
-                    <img src="/assets/icon-arrow.png" alt="" className="dz-arrow-icon" />
-                  </button>
-                </div>
-              </div>
-            </div>
+      {/* SECTION 4 & 5: ABOUT US, MANUFACTURING & WHY D-ZONE (ONE GRADIENT) */}
+      <section className="dh-about" id="about">
+        <div className="dh-wrap">
+          <Eyebrow light>ABOUT US</Eyebrow>
+          <div className="dh-head dh-head-split" id="manufacturing">
+            <h2 className="dh-title dh-title-light">
+              <span>A multi-category</span>
+              <em>lifestyle store</em>
+            </h2>
+            <p className="dh-desc dh-desc-about">
+              D-Zone is an Indian multi-category consumer products company focused on making everyday life better through thoughtful design, practical innovation and reliable quality.
+            </p>
           </div>
 
-          {/* WHY D-ZONE BLOCK INSIDE SAME GRADIENT */}
-          <div className="dz-why-block">
-            <div className="dz-why-eyebrow">
-              <span className="dz-red-line" />
-              <span>WHY D-ZONE</span>
-              <span className="dz-red-line" />
+          <div className="dh-mfg">
+            <div className="dh-mfg-photo">
+              <img src={`${HOME}/manufacturing-floor.png`} alt="Dream Plastics in-house manufacturing floor" />
             </div>
-            <h2 className="dz-why-title">
-              A STRONG FOUNDATION
+            <div className="dh-mfg-panel">
+              <span className="dh-mfg-eyebrow">OUR MANUFACTURING</span>
+              <h3>
+                Made with Precision <em>Built for Quality.</em>
+              </h3>
+              <p>
+                Dream Plastics is the in-house manufacturing backbone of D-Zone, specialising in plastic product manufacturing and development. With a focus on precision, consistent quality and practical innovation, we support the creation of reliable products designed for everyday needs across our growing family of brands.
+              </p>
+              <div className="dh-mfg-foot">
+                <span>About Us</span>
+                <button
+                  type="button"
+                  className="dh-sq dh-sq-white dh-sq-flat"
+                  onClick={() => setModalMode({ type: 'story' })}
+                  aria-label="Read about D-Zone"
+                >
+                  <img src={`${HOME}/icon-arrow-dark.svg`} width="24" height="24" alt="" />
+                </button>
+              </div>
+            </div>
+            <img src={`${HOME}/watermark.svg`} width="187.938" height="120.901" alt="" className="dh-mfg-mark" aria-hidden="true" />
+          </div>
+
+          <div className="dh-why">
+            <div className="dh-why-eyebrow">
+              <span className="dh-line" />
+              <span>WHY D-ZONE</span>
+              <span className="dh-line" />
+            </div>
+            <h2 className="dh-why-title">
+              A strong foundation
               <br />
-              FOR LASTING VALUE.
+              for lasting value.
             </h2>
-
-            <div className="dz-pillars-grid">
-              <div className="dz-pillar-card">
-                <div className="dz-pillar-icon">
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ED1F24" strokeWidth="1.7">
-                    <path d="M6 3h12l4 6-10 12L2 9l4-6z" />
-                    <path d="M2 9h20M12 21L8 9l4-6 4 6-4 12z" />
-                  </svg>
+            <div className="dh-pillars">
+              {PILLARS.map(([icon, title, text]) => (
+                <div className="dh-pillar" key={icon}>
+                  <img src={`${HOME}/${icon}.svg`} width="48" height="48" alt="" />
+                  <h3>{title[0]}<br />{title[1]}</h3>
+                  <p>{text}</p>
                 </div>
-                <h3>Thoughtful<br />Product Design</h3>
-                <p>Practical, user-friendly products designed for everyday needs.</p>
-              </div>
-
-              <div className="dz-pillar-card">
-                <div className="dz-pillar-icon">
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ED1F24" strokeWidth="1.7">
-                    <circle cx="12" cy="12" r="3" />
-                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                  </svg>
-                </div>
-                <h3>Reliable<br />Manufacturing</h3>
-                <p>Quality craftsmanship and durable products you can trust.</p>
-              </div>
-
-              <div className="dz-pillar-card">
-                <div className="dz-pillar-icon">
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ED1F24" strokeWidth="1.7">
-                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                    <circle cx="9" cy="7" r="4" />
-                    <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                  </svg>
-                </div>
-                <h3>For Everyone<br />(D2C &amp; B2B)</h3>
-                <p>Serving individuals and businesses with solutions for every need.</p>
-              </div>
+              ))}
             </div>
           </div>
         </div>
       </section>
 
       {/* SECTION 6: CUSTOMER VOICES + PARTNER WITH US */}
-      <section className="dz-section dz-light-gray-section">
-        <div className="dz-container">
-          <div className="dz-eyebrow-row">
-            <span className="dz-eyebrow-text">CUSTOMER VOICES</span>
-            <span className="dz-red-line" />
-          </div>
-
-          <div className="dz-section-head">
-            <h2 className="dz-section-title">
-              VOICES OF
-              <br />
-              <em className="serif-italic">trust</em>
+      <section className="dh-section dh-voices-section">
+        <div className="dh-wrap">
+          <Eyebrow bold>CUSTOMER VOICES</Eyebrow>
+          <div className="dh-head">
+            <h2 className="dh-title">
+              <span>Voices of</span>
+              <em>trust</em>
             </h2>
-            <div className="dz-slider-controls">
+            <div className="dh-slider-nav">
               <button
                 type="button"
-                className="dz-circle-nav"
+                className="dh-nav-btn dh-nav-prev"
                 disabled={testimonialOffset === 0}
                 onClick={() => setTestimonialOffset((prev) => Math.max(0, prev - 1))}
-                aria-label="Previous Testimonials"
+                aria-label="Previous testimonials"
               >
-                ←
+                <img src={`${HOME}/icon-chevron.svg`} width="24" height="24" alt="" />
               </button>
               <button
                 type="button"
-                className="dz-circle-nav"
+                className="dh-nav-btn"
                 disabled={testimonialOffset >= maxTestimonialOffset}
                 onClick={() => setTestimonialOffset((prev) => Math.min(maxTestimonialOffset, prev + 1))}
-                aria-label="Next Testimonials"
+                aria-label="Next testimonials"
               >
-                →
+                <img src={`${HOME}/icon-chevron.svg`} width="24" height="24" alt="" />
               </button>
             </div>
           </div>
 
-          <div className="dz-voices-viewport">
-            <div
-              className="dz-voices-track"
-              style={{ transform: `translateX(calc(-${testimonialOffset} * (460px + 18px)))` }}
-            >
+          <div className="dh-voices">
+            <div className="dh-voices-track" style={{ '--offset': testimonialOffset }}>
               {testimonials.map((t, idx) => (
-                <article key={t.id || t.name || idx} className="dz-voice-card">
-                  <div>
-                    <div className="dz-stars">{'★'.repeat(t.stars || 5)}</div>
-                    <p className="dz-voice-quote">{t.quote}</p>
-                  </div>
-                  <div className="dz-voice-author">
-                    <img src={t.avatar} alt={t.name} />
+                <article key={t.id || t.name || idx} className="dh-voice">
+                  <Stars count={t.stars || 5} />
+                  <p className="dh-voice-quote">{t.quote}</p>
+                  <img src={`${HOME}/divider-voice.svg`} width="436" height="1" alt="" className="dh-voice-rule" />
+                  <div className="dh-voice-author">
+                    <img src={t.avatar} alt="" />
                     <span>{t.name}</span>
                   </div>
                 </article>
@@ -911,18 +970,21 @@ export default function DzoneHome() {
             </div>
           </div>
 
-          <div className="dz-partner-banner" id="business">
-            <div className="dz-partner-text">
-              <h2>PARTNER WITH US</h2>
+          <div className="dh-partner" id="business">
+            <div className="dh-partner-bg">
+              <img src={`${HOME}/partner-banner.png`} alt="" />
+            </div>
+            <div className="dh-partner-text">
+              <h2>Partner with US</h2>
               <p>For distribution, bulk orders or business collaborations, get in touch with our team.</p>
             </div>
             <button
               type="button"
-              className="dz-partner-cta"
+              className="dh-btn dh-btn-red dh-partner-cta"
               onClick={() => setModalMode({ type: 'enquiry', title: 'Business & B2B Enquiry' })}
             >
               <span>Business Enquiry</span>
-              <img src="/assets/icon-arrow.png" alt="" className="dz-arrow-icon" />
+              <img src={`${HOME}/icon-arrow-white.svg`} width="24" height="24" alt="" />
             </button>
           </div>
         </div>
@@ -1093,7 +1155,7 @@ export default function DzoneHome() {
       </aside>
 
       {/* SHARED MODAL */}
-      <div className={`dz-modal ${modalMode ? 'show' : ''}`}>
+      <div className={`dz-modal ${modalMode ? 'show' : ''} ${modalMode?.type === 'account' ? 'dz-modal-wide' : ''}`}>
         <button type="button" className="dz-close-btn dz-modal-close" onClick={closeOverlays}>✕</button>
 
         {modalMode?.type === 'story' && (
@@ -1209,31 +1271,10 @@ export default function DzoneHome() {
                 <h2 style={{ margin: '6px 0 8px', fontSize: 22 }}>Welcome, {customerUser.name}</h2>
                 <p style={{ color: '#aaa', fontSize: 13, margin: '0 0 16px' }}>{customerUser.email}</p>
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="dz-btn-primary"
-                    style={{ border: 0 }}
-                    onClick={() => {
-                      setOrdersLoading(true);
-                      setModalMode({ type: 'orders' });
-                      getMyOrders()
-                        .then((list) => setMyOrders(list))
-                        .catch((err) => showToast(err.message || 'Failed to load orders'))
-                        .finally(() => setOrdersLoading(false));
-                    }}
-                  >
-                    <span>View My Orders</span>
+                  <button type="button" className="dz-btn-primary" style={{ border: 0 }} onClick={() => openAccount('orders')}>
+                    <span>My Account</span>
                   </button>
-                  <button
-                    type="button"
-                    className="dz-btn-ghost"
-                    onClick={() => {
-                      clearCustomerSession();
-                      setCustomerUser(null);
-                      closeOverlays();
-                      showToast('Signed out.');
-                    }}
-                  >
+                  <button type="button" className="dz-btn-ghost" onClick={signOut}>
                     <span>Sign Out</span>
                   </button>
                 </div>
@@ -1339,12 +1380,24 @@ export default function DzoneHome() {
           </div>
         )}
 
-        {modalMode?.type === 'orders' && (
-          <DzoneMyOrders
-            orders={myOrders}
-            loading={ordersLoading}
-            onChanged={loadMyOrders}
+        {modalMode?.type === 'account' && customerUser && (
+          <DzoneAccount
+            tab={modalMode.tab || 'orders'}
+            onTabChange={(tab) => {
+              setModalMode({ type: 'account', tab });
+              if (tab === 'orders') loadMyOrders();
+            }}
+            user={customerUser}
+            onUserChange={setCustomerUser}
+            onSignOut={signOut}
             notify={showToast}
+            orders={myOrders}
+            ordersLoading={ordersLoading}
+            onOrdersChanged={loadMyOrders}
+            onBuyAgain={buyAgain}
+            wishlist={wishlist}
+            onToggleWishlist={toggleWishlist}
+            onAddToCart={addToCart}
           />
         )}
 
@@ -1357,7 +1410,9 @@ export default function DzoneHome() {
             </small>
             {checkoutResult ? (
               <div>
-                <h2 style={{ margin: '6px 0 8px', fontSize: 22 }}>Order Confirmed!</h2>
+                <h2 style={{ margin: '6px 0 8px', fontSize: 22 }}>
+                  {(checkoutResult.orders || []).some(isAwaitingPayment) ? 'Complete your payment' : 'Order Confirmed!'}
+                </h2>
                 <p style={{ color: '#aaa', fontSize: 12.5, margin: '0 0 12px' }}>
                   Checkout ID: <strong style={{ color: '#fff' }}>{checkoutResult.checkoutId}</strong> • Grand Total:{' '}
                   <strong style={{ color: '#fff' }}>{money(checkoutResult.grandTotal)}</strong>
@@ -1365,8 +1420,9 @@ export default function DzoneHome() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
                   {(checkoutResult.orders || []).map((ord) => (
                     <div key={ord.id} style={{ border: '1px solid #2b2b2b', borderRadius: 8, padding: 10, background: '#141414', fontSize: 12 }}>
-                      <strong>{ord.orderNumber}</strong> ({ord.store}) — {money(ord.total)} • {ord.orderStatus} •{' '}
-                      {ord.paymentMethod} {String(ord.paymentStatus || '').toLowerCase()}
+                      <strong>{ord.orderNumber}</strong> ({ord.store}) — {money(ord.total)} •{' '}
+                      {String(statusLabel(ord) || '').replace(/_/g, ' ')} • {ord.paymentMethod}{' '}
+                      {String(ord.paymentStatus || '').toLowerCase()}
                       <button
                         type="button"
                         className="dzo-btn"
@@ -1378,18 +1434,21 @@ export default function DzoneHome() {
                     </div>
                   ))}
                 </div>
-                {(checkoutResult.orders || []).some(
-                  (o) => o.paymentMethod === 'ONLINE' && o.paymentStatus === 'PENDING'
-                ) && (
-                  <button
-                    type="button"
-                    className="dz-btn-primary"
-                    style={{ border: 0, marginRight: 8 }}
-                    disabled={paying}
-                    onClick={() => payForCheckout(checkoutResult)}
-                  >
-                    {paying ? 'Opening payment…' : 'Pay now'}
-                  </button>
+                {(checkoutResult.orders || []).some(isAwaitingPayment) && (
+                  <>
+                    <div style={{ marginBottom: 12, fontSize: 12.5 }}>
+                      <AwaitingPaymentNote order={(checkoutResult.orders || []).find(isAwaitingPayment)} failure={payFailure} />
+                    </div>
+                    <button
+                      type="button"
+                      className="dz-btn-primary"
+                      style={{ border: 0, marginRight: 8 }}
+                      disabled={paying}
+                      onClick={() => payForCheckout(checkoutResult)}
+                    >
+                      {paying ? 'Opening payment…' : 'Retry payment'}
+                    </button>
+                  </>
                 )}
                 <button type="button" className="dz-btn-primary" style={{ border: 0 }} onClick={closeOverlays}>
                   Done
@@ -1397,13 +1456,14 @@ export default function DzoneHome() {
               </div>
             ) : (
               <div>
-                <h2 style={{ margin: '6px 0 12px', fontSize: 22 }}>Complete Order ({money(cartSubtotal)})</h2>
+                <h2 style={{ margin: '6px 0 12px', fontSize: 22 }}>Complete Order</h2>
                 {checkoutError && (
                   <div style={{ background: 'rgba(237,31,36,0.12)', border: '1px solid #ed1f24', color: '#ff8b8e', padding: '8px 10px', borderRadius: 6, fontSize: 12, marginBottom: 12 }}>
                     {checkoutError}
                   </div>
                 )}
                 <form
+                  key={checkoutAddr?.id || 'blank'}
                   onSubmit={async (e) => {
                     e.preventDefault();
                     setCheckoutError('');
@@ -1432,6 +1492,7 @@ export default function DzoneHome() {
                         })),
                       });
                       setCheckoutResult(result);
+                      setPayFailure('');
                       setCart([]);
                       setServerSubtotal(0);
                       clearServerCart().catch(() => {});
@@ -1446,7 +1507,7 @@ export default function DzoneHome() {
                 >
                   <div className="dz-form-field">
                     <label>FULL NAME *</label>
-                    <input name="customerName" required defaultValue={customerUser?.name || ''} placeholder="Aarav Rider" />
+                    <input name="customerName" required defaultValue={checkoutAddr?.name || customerUser?.name || ''} placeholder="Aarav Rider" />
                   </div>
                   <div className="dz-form-field">
                     <label>EMAIL *</label>
@@ -1454,26 +1515,32 @@ export default function DzoneHome() {
                   </div>
                   <div className="dz-form-field">
                     <label>PHONE *</label>
-                    <input name="customerPhone" required placeholder="+919876543210" />
+                    <input name="customerPhone" required defaultValue={checkoutAddr?.phone || customerUser?.phone || ''} placeholder="+919876543210" />
                   </div>
                   <div className="dz-form-field">
                     <label>ADDRESS LINE 1 *</label>
-                    <input name="line1" required placeholder="123 MG Road" />
+                    <input
+                      name="line1"
+                      required
+                      defaultValue={checkoutAddr ? [checkoutAddr.line1, checkoutAddr.line2].filter(Boolean).join(', ') : ''}
+                      placeholder="123 MG Road"
+                    />
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
                     <div className="dz-form-field">
                       <label>CITY *</label>
-                      <input name="city" required placeholder="Bengaluru" />
+                      <input name="city" required defaultValue={checkoutAddr?.city || ''} placeholder="Bengaluru" />
                     </div>
                     <div className="dz-form-field">
                       <label>STATE *</label>
-                      <input name="state" required placeholder="KA" />
+                      <input name="state" required defaultValue={checkoutAddr?.state || ''} placeholder="KA" />
                     </div>
                     <div className="dz-form-field">
                       <label>PINCODE *</label>
                       <input
                         name="postalCode"
                         required
+                        defaultValue={checkoutAddr?.postalCode || ''}
                         inputMode="numeric"
                         maxLength={6}
                         placeholder="560001"
@@ -1510,8 +1577,22 @@ export default function DzoneHome() {
                       </option>
                     </select>
                   </div>
+                  <div style={{ borderTop: '1px solid #2a2a2a', margin: '4px 0 14px', paddingTop: 10, fontSize: 13, display: 'grid', gap: 6 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>Subtotal</span>
+                      <span>{money(cartSubtotal)}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>Delivery</span>
+                      <span style={{ color: shipFee === 0 ? '#7ddc9b' : undefined }}>{shipLabel}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 15 }}>
+                      <span>Total</span>
+                      <span>{money(checkoutTotal)}</span>
+                    </div>
+                  </div>
                   <button type="submit" disabled={checkoutSubmitting || pinBlocked} className="dz-btn-primary" style={{ width: '100%', justifyContent: 'center', border: 0 }}>
-                    <span>{checkoutSubmitting ? 'Placing Order...' : `Place Order (${money(cartSubtotal)})`}</span>
+                    <span>{checkoutSubmitting ? 'Placing Order...' : `Place Order (${money(checkoutTotal)})`}</span>
                   </button>
                 </form>
               </div>

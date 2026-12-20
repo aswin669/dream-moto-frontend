@@ -1,9 +1,17 @@
-import { Hanken_Grotesk, Plus_Jakarta_Sans, Playfair_Display, Inter, Barlow_Condensed } from 'next/font/google';
+import { Hanken_Grotesk, Plus_Jakarta_Sans, Playfair_Display, Inter, Barlow_Condensed, Fraunces } from 'next/font/google';
 
 const hankenGrotesk = Hanken_Grotesk({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
+  weight: ['300', '400', '500', '600', '700', '800', '900'],
   variable: '--font-hanken'
+});
+
+// The D-Zone home's italic display face (Figma: Fraunces Italic, SOFT 0, WONK 1).
+const fraunces = Fraunces({
+  subsets: ['latin'],
+  style: ['italic'],
+  axes: ['SOFT', 'WONK', 'opsz'],
+  variable: '--font-fraunces'
 });
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -47,7 +55,7 @@ export default function RootLayout({ children }) {
   return (
     <html
       lang="en"
-      className={`${hankenGrotesk.variable} ${plusJakarta.variable} ${playfair.variable} ${inter.variable} ${barlow.variable}`}
+      className={`${hankenGrotesk.variable} ${plusJakarta.variable} ${playfair.variable} ${inter.variable} ${barlow.variable} ${fraunces.variable}`}
     >
       <body style={{ margin: 0 }}>{children}</body>
     </html>

@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="48.0701" height="45.2" viewBox="0 0 48.0701 45.2" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="tail-bag">
+<path id="handle" d="M16.035 8.35V5.25C16.035 3.05 17.835 1.25 20.035 1.25H28.035C30.235 1.25 32.035 3.05 32.035 5.25V8.35" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke="#F2F2F2"/>
+<path id="shell" d="M24.035 7.75C35.035 7.75 42.635 10.85 44.435 18.85L46.735 35.95C47.335 40.65 44.735 43.95 40.035 43.95H8.03503C3.33503 43.95 0.735028 40.65 1.33503 35.95L3.63503 18.85C5.43503 10.85 13.035 7.75 24.035 7.75Z" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke="#F2F2F2"/>
+<g id="zipper">
+<path id="Vector" d="M3.13503 22.75H44.935" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke="#F2F2F2"/>
+<path id="Vector_2" d="M36.035 22.75L34.035 27.75" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke="#F2F2F2"/>
+</g>
+</g>
+</svg>

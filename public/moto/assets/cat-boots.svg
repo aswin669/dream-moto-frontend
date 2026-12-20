@@ -1,0 +1,7 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="48.5001" height="47.5" viewBox="0 0 48.5001 47.5" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="riding-boot">
+<path id="Vector" d="M5.25 1.25H23.25C23.7804 1.25 24.2891 1.46071 24.6642 1.83579C25.0393 2.21086 25.25 2.71957 25.25 3.25V19.25C25.25 23.25 27.25 25.75 30.75 27.75L35.75 30.75C37.75 31.95 39.75 32.25 42.25 32.55C45.65 32.95 47.25 35.25 47.25 38.75V42.25C47.25 44.85 45.25 46.25 42.25 46.25H24.25L20.25 44.25H16.25L15.25 46.25H3.25C2.71957 46.25 2.21086 46.0393 1.83579 45.6642C1.46071 45.2891 1.25 44.7804 1.25 44.25V35.25C1.25 31.25 3.25 27.25 3.25 22.25V3.25C3.25 2.71957 3.46071 2.21086 3.83579 1.83579C4.21086 1.46071 4.71957 1.25 5.25 1.25Z" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke="#F2F2F2"/>
+<path id="sole" d="M1.25 39.25H18.25C21.25 39.25 22.75 41.25 26.25 41.25H41.25C43.65 41.25 45.65 40.55 47.25 39.45" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke="#F2F2F2"/>
+<path id="ankle-strap" d="M3.15 23.75L18.75 19.55L20.15 24.75L2.15 29.55" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke="#F2F2F2"/>
+</g>
+</svg>

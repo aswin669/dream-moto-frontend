@@ -1074,8 +1074,7 @@
 
     if ($('#chkSubtotal')) $('#chkSubtotal').textContent = money(subtotal);
     if ($('#chkDiscount')) $('#chkDiscount').textContent = `- ${money(discount)}`;
-    if ($('#chkShipping')) $('#chkShipping').textContent = shipping === 0 ? 'FREE' : money(shipping);
-    if ($('#chkTotal')) $('#chkTotal').textContent = money(grandTotal);
+    showCheckoutTotals();
 
     // Pre-populate default address if available
     const defaultAddr = (DB.data.addresses || []).find(a => a.isDefault);
@@ -1088,6 +1087,7 @@
       if ($('#chkPincode')) $('#chkPincode').value = defaultAddr.pincode;
     }
     checkCheckoutPincode();
+    refreshShippingQuote();
   }
 
   // 8. Order Confirmation Page Rendering (Real API + recent checkout)
@@ -1194,12 +1194,19 @@
       hint.textContent = "Sorry, we don't deliver to " + r.pincode + ' yet.';
       hint.style.color = '#ef4444';
     } else if (r.checked) {
+      // The delivery time is shown with the shipping method, for the courier actually charged.
       hint.textContent = 'We deliver here' +
-        (r.etaDays ? ' in about ' + r.etaDays + ' day' + (r.etaDays === 1 ? '' : 's') : '') +
         (noCod ? '. Cash on delivery is not available here; please pay online.' : '.');
       hint.style.color = '#4ade80';
     } else {
       hint.textContent = '';
+    }
+
+    const eta = document.getElementById('chkShipEta');
+    if (eta) {
+      eta.textContent = r && !r.loading && r.checked && r.deliverable && r.etaDays
+        ? 'Tracked courier delivery. Arrives in about ' + r.etaDays + ' day' + (r.etaDays === 1 ? '' : 's') + ' to ' + r.pincode + '.'
+        : 'Tracked courier delivery across India. Enter your pincode to see the delivery time.';
     }
 
     const options = Array.from(document.querySelectorAll('.payment-method-option'));
@@ -1216,6 +1223,8 @@
     }
     const submit = document.querySelector('#fullCheckoutForm button[type="submit"]');
     if (submit) submit.disabled = blocked;
+    // COD may have just been switched off, and its price differs: re-quote.
+    refreshShippingQuote();
   }
 
   function checkCheckoutPincode() {
@@ -1237,6 +1246,88 @@
     publicApiFetch('/api/shipping/serviceability?pincode=' + encodeURIComponent(pin))
       .then(r => { if (seq === pinCheckSeq) { pinCheckState = r; applyPincodeResult(); } })
       .catch(() => { if (seq === pinCheckSeq) { pinCheckState = null; applyPincodeResult(); } });
+  }
+
+  // --- Exact delivery charge for this cart and pincode ----------------------
+  // The server charges the courier's price for the parcel (free above the
+  // store's free-shipping amount); this asks it for that exact amount.
+  let quoteSeq = 0;
+  let shippingQuote = null; // { key, loading } | { key, fee, etaDays } | { key, failed }
+
+  function quoteItems() {
+    return State.cart.map(line => ({
+      productId: String(line.id),
+      size: line.size,
+      color: line.color,
+      qty: Number(line.qty || 1),
+      originStore: STORE_SLUG
+    }));
+  }
+
+  function checkoutPincode() {
+    const input = document.getElementById('chkPincode');
+    return input ? input.value.replace(/\s/g, '') : '';
+  }
+
+  function showCheckoutTotals() {
+    const { subtotal, discount, shipping } = calculateAndUpdateCart();
+    const q = shippingQuote;
+    let fee = null;
+    let label;
+    if (q && !q.loading && !q.failed) {
+      fee = q.fee;
+      label = fee === 0 ? 'FREE' : money(fee);
+    } else if (q && q.loading) {
+      label = 'Calculating…';
+    } else if (shipping === 0 || (q && q.failed)) {
+      // Free order, or the quote could not be fetched: the store's flat fee.
+      fee = shipping;
+      label = shipping === 0 ? 'FREE' : money(shipping);
+    } else {
+      label = 'Enter pincode';
+    }
+    if ($('#chkStandardFee')) $('#chkStandardFee').textContent = label;
+    if ($('#chkShipping')) $('#chkShipping').textContent = label;
+    if ($('#chkTotal')) $('#chkTotal').textContent = money(Math.max(0, subtotal - discount + (fee || 0)));
+
+    const eta = document.getElementById('chkShipEta');
+    if (eta && q && !q.loading && !q.failed && q.etaDays) {
+      eta.textContent = 'Tracked courier delivery. Arrives in about ' + q.etaDays + ' day' + (q.etaDays === 1 ? '' : 's') + ' to ' + checkoutPincode() + '.';
+    }
+  }
+
+  function refreshShippingQuote() {
+    const pin = checkoutPincode();
+    if (!/^[1-9]\d{5}$/.test(pin) || !State.cart.length) {
+      quoteSeq++;
+      shippingQuote = null;
+      showCheckoutTotals();
+      return;
+    }
+    const payment = selectedPaymentMethod();
+    const items = quoteItems();
+    const key = [pin, payment, JSON.stringify(items)].join('|');
+    if (shippingQuote && shippingQuote.key === key) {
+      showCheckoutTotals();
+      return;
+    }
+    const seq = ++quoteSeq;
+    shippingQuote = { key, loading: true };
+    showCheckoutTotals();
+    publicApiFetch('/api/shipping/quote', {
+      method: 'POST',
+      body: JSON.stringify({ pincode: pin, paymentMethod: payment, originStore: STORE_SLUG, items })
+    })
+      .then(r => {
+        if (seq !== quoteSeq) return;
+        shippingQuote = { key, fee: Number(r.shippingFee) || 0, etaDays: r.etaDays || null };
+        showCheckoutTotals();
+      })
+      .catch(() => {
+        if (seq !== quoteSeq) return;
+        shippingQuote = { key, failed: true };
+        showCheckoutTotals();
+      });
   }
 
   function selectedPaymentMethod() {
@@ -1291,6 +1382,10 @@
         },
         modal: { ondismiss: () => resolve(false) }
       });
+      lastPaymentError = '';
+      rzp.on('payment.failed', resp => {
+        lastPaymentError = (resp && resp.error && (resp.error.description || resp.error.reason)) || 'Payment failed';
+      });
       rzp.open();
     });
   }
@@ -1298,9 +1393,93 @@
   function markCheckoutPaid(checkoutId) {
     if (State.lastCheckout && Array.isArray(State.lastCheckout.orders)) {
       State.lastCheckout.orders.forEach(o => {
-        if (o.checkoutId === checkoutId && o.paymentMethod === 'ONLINE') o.paymentStatus = 'PAID';
+        if (o.checkoutId === checkoutId && o.paymentMethod === 'ONLINE') {
+          o.paymentStatus = 'PAID';
+          if (o.orderStatus === 'PENDING') o.orderStatus = 'CONFIRMED';
+          o.awaitingPayment = null;
+        }
       });
     }
+  }
+
+  // --- Orders awaiting online payment ----------------------------------------
+  // ONLINE orders are confirmed only once paid. Until then they wait (PENDING)
+  // with a pay-by time; a failed or abandoned payment can be retried.
+  let lastPaymentError = '';
+
+  function isAwaitingPayment(o) {
+    return !!o && o.paymentMethod === 'ONLINE' && o.paymentStatus === 'PENDING' &&
+      String(o.orderStatus || '').toUpperCase() !== 'CANCELLED';
+  }
+
+  function isPaymentExpired(o) {
+    return !!o && String(o.orderStatus || '').toUpperCase() === 'CANCELLED' &&
+      /payment not received/i.test(o.cancelReason || '');
+  }
+
+  function orderStatusLabel(o) {
+    const s = String((o && o.orderStatus) || 'CONFIRMED').toUpperCase();
+    if (s === 'PENDING' && o && o.paymentMethod === 'ONLINE') return 'AWAITING PAYMENT';
+    return s;
+  }
+
+  function payByText(o) {
+    const t = o && o.awaitingPayment && o.awaitingPayment.payBy;
+    const d = t ? new Date(t) : null;
+    if (!d || isNaN(d.getTime())) return '';
+    const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return d.toDateString() === new Date().toDateString() ? time : time + ' on ' + d.toLocaleDateString();
+  }
+
+  // The "complete your payment" note shown with an unpaid order.
+  function awaitingPaymentNote(o) {
+    const by = payByText(o);
+    const err = o && o.awaitingPayment && o.awaitingPayment.lastError;
+    return (err ? '<div style="color:#ff8b8e; margin-bottom:6px;">Last payment failed: ' + trackEsc(err) + '</div>' : '') +
+      '<div>Payment pending. ' + (by ? 'Your items are held until <b>' + trackEsc(by) + '</b>; ' : 'Your items are held for a short time; ') +
+      'after that the order is cancelled. It is confirmed as soon as payment is received.</div>';
+  }
+
+  // Opens the payment window again for an unpaid order. Resolves true when paid.
+  async function retryOrderPayment(order) {
+    if (!order || !order.checkoutId) {
+      toast('Sign in with the account that placed this order to pay for it.');
+      return false;
+    }
+    try {
+      const paid = await payOnline(order.checkoutId);
+      if (paid) {
+        markCheckoutPaid(order.checkoutId);
+        toast('Payment received. Your order is confirmed!');
+        return true;
+      }
+      toast(paymentNotCompletedText(order));
+      return false;
+    } catch (err) {
+      toast(err.message || 'Payment could not be completed.');
+      return false;
+    }
+  }
+
+  function paymentNotCompletedText(order) {
+    const by = payByText(order);
+    return 'Payment not completed' + (lastPaymentError ? ': ' + lastPaymentError : '') + '. ' +
+      (by ? 'Your order is held until ' + by + '. ' : '') + 'You can retry payment from your order.';
+  }
+
+  // Puts an expired order's items back in the cart.
+  async function buyAgain(order) {
+    let added = 0;
+    for (const item of order.items || []) {
+      try {
+        await addToCart(item.productId, item.size || undefined, item.color || undefined, Number(item.qty || 1), false);
+        added += 1;
+      } catch {
+        // skip items that are no longer sold
+      }
+    }
+    toast(added ? 'Items added to your cart.' : 'These items are no longer available.');
+    if (added) navigateTo('#/cart');
   }
 
   async function renderOrderConfirmationPage(orderId) {
@@ -1342,6 +1521,30 @@
       $('#confirmTrackBtn').href = `#/track/${order.id}`;
     }
 
+    // Header and payment line follow the order's real state.
+    const head = { icon: $('#confirmIcon'), eyebrow: $('#confirmEyebrow'), title: $('#confirmTitle'), lead: $('#confirmLead') };
+    Object.values(head).forEach(el => { if (el && el.dataset.text === undefined) el.dataset.text = el.textContent; });
+    const setHead = (icon, eyebrow, title, lead) => {
+      if (head.icon) head.icon.textContent = icon || head.icon.dataset.text;
+      if (head.eyebrow) head.eyebrow.textContent = eyebrow;
+      if (head.title) head.title.textContent = title || head.title.dataset.text;
+      if (head.lead) head.lead.textContent = lead || head.lead.dataset.text;
+    };
+    if (isAwaitingPayment(order)) {
+      setHead('!', 'AWAITING PAYMENT', 'COMPLETE YOUR PAYMENT', 'Your order is confirmed as soon as payment is received.');
+    } else if (isPaymentExpired(order)) {
+      setHead('✕', 'PAYMENT NOT RECEIVED', 'THIS ORDER WAS CANCELLED', "We didn't receive payment in time, so the items were released. You can buy them again.");
+    } else if (String(order.orderStatus || '').toUpperCase() === 'CANCELLED') {
+      setHead('✕', 'ORDER CANCELLED', 'THIS ORDER WAS CANCELLED', order.cancelReason || 'This order was cancelled.');
+    } else {
+      setHead('', order.paymentMethod === 'COD' ? 'ORDER CONFIRMED • PAY ON DELIVERY' : 'PAYMENT SUCCESSFUL • ORDER CONFIRMED', '', '');
+    }
+    if ($('#confirmPaymentMode')) {
+      $('#confirmPaymentMode').textContent = order.paymentMethod === 'COD'
+        ? 'Payment: Cash on delivery'
+        : 'Payment: Online • ' + (order.paymentStatus === 'PAID' ? 'Paid' : isAwaitingPayment(order) ? 'Awaiting payment' : String(order.paymentStatus || '').toLowerCase());
+    }
+
     let payBox = $('#confirmPaymentBox');
     if (!payBox && list && list.parentNode) {
       payBox = document.createElement('div');
@@ -1350,31 +1553,58 @@
       list.parentNode.insertBefore(payBox, list.nextSibling);
     }
     if (payBox) {
-      const pending = order.paymentMethod === 'ONLINE' && order.paymentStatus === 'PENDING' &&
-        order.orderStatus !== 'CANCELLED' && order.checkoutId;
-      payBox.style.display = pending ? '' : 'none';
+      const pending = isAwaitingPayment(order) && order.checkoutId;
+      const expired = isPaymentExpired(order);
+      payBox.style.display = pending || expired ? '' : 'none';
       if (pending) {
-        payBox.innerHTML = '<div style="margin-bottom:8px;">Payment for this order is still pending. Your items are reserved.</div>' +
-          '<button type="button" class="btn btn-red" id="confirmPayNowBtn">PAY NOW</button>';
+        payBox.innerHTML = '<div style="margin-bottom:10px;">' + awaitingPaymentNote(order) + '</div>' +
+          '<div style="display:flex; gap:10px; flex-wrap:wrap;">' +
+          '<button type="button" class="btn btn-red" id="confirmPayNowBtn">RETRY PAYMENT</button>' +
+          (getCustomerToken() ? '<button type="button" class="btn btn-outline" id="confirmCancelBtn" style="border-color:#ef4444; color:#ff8b8e;">CANCEL ORDER</button>' : '') +
+          '</div>';
         $('#confirmPayNowBtn').onclick = async () => {
           const btn = $('#confirmPayNowBtn');
           btn.disabled = true;
-          try {
-            const paid = await payOnline(order.checkoutId);
-            if (paid) {
-              markCheckoutPaid(order.checkoutId);
-              order.paymentStatus = 'PAID';
-              toast('Payment received. Thank you!');
-              payBox.style.display = 'none';
-            } else {
-              toast('Payment was not completed.');
-            }
-          } catch (err) {
-            toast(err.message || 'Payment could not be completed.');
-          } finally {
-            btn.disabled = false;
+          const paid = await retryOrderPayment(order);
+          if (paid) {
+            order.paymentStatus = 'PAID';
+            order.orderStatus = 'CONFIRMED';
+            order.awaitingPayment = null;
+            renderOrderConfirmationPage(order.id);
+            return;
           }
+          // Show the new failure reason and deadline.
+          if (getCustomerToken()) {
+            try {
+              const fresh = await customerApiFetch(`/api/orders/${encodeURIComponent(order.id)}`, {}, true);
+              Object.assign(order, fresh);
+            } catch {
+              // keep what we have
+            }
+          }
+          if (lastPaymentError) order.awaitingPayment = Object.assign({}, order.awaitingPayment, { lastError: lastPaymentError });
+          renderOrderConfirmationPage(order.id);
         };
+        if ($('#confirmCancelBtn')) {
+          $('#confirmCancelBtn').onclick = async () => {
+            if (!window.confirm('Cancel this order? The items will be released.')) return;
+            try {
+              const cancelled = await customerApiFetch(`/api/orders/${encodeURIComponent(order.id)}/cancel`, {
+                method: 'PATCH',
+                body: JSON.stringify({ reason: 'Cancelled by customer before payment' })
+              }, true);
+              Object.assign(order, cancelled);
+              toast('Order cancelled.');
+              renderOrderConfirmationPage(order.id);
+            } catch (err) {
+              toast(err.message || 'Unable to cancel order.');
+            }
+          };
+        }
+      } else if (expired) {
+        payBox.innerHTML = '<div style="margin-bottom:10px;">Payment was not received in time, so this order was cancelled.</div>' +
+          '<button type="button" class="btn btn-red" id="confirmBuyAgainBtn">BUY AGAIN</button>';
+        $('#confirmBuyAgainBtn').onclick = () => buyAgain(order);
       }
     }
   }
@@ -1402,7 +1632,7 @@
       : (order.tracking && Array.isArray(order.tracking.stages) ? order.tracking.stages : null);
     const shipped = statusText === 'SHIPPED' || statusText === 'DELIVERED';
     const fallbackStages = [
-      { name: 'Order Placed', time: order.createdAt || 'Confirmed', done: true, desc: 'Order confirmed.' },
+      { name: 'Order Placed', time: order.createdAt || 'Placed', done: true, desc: statusText === 'PENDING' ? 'Order placed. Awaiting payment.' : 'Order confirmed.' },
       { name: 'Packed', time: 'Pending', done: statusText === 'PROCESSING' || shipped, desc: 'Being packed.' },
       { name: 'In Transit', time: 'Pending', done: shipped, desc: 'On the way.' },
       { name: 'Out for Delivery', time: 'Pending', done: statusText === 'DELIVERED', desc: 'With the delivery agent.' },
@@ -1461,8 +1691,18 @@
       return;
     }
 
+    // Paying needs the owner's own view of the order (the public one has no checkout id).
+    if (isAwaitingPayment(order) && !order.checkoutId && getCustomerToken()) {
+      try {
+        order = await customerApiFetch(`/api/orders/${encodeURIComponent(order.id)}`, {}, true);
+      } catch {
+        // not this customer's order: show it without the pay button
+      }
+    }
+
     const orderNum = order.orderNumber || order.id;
     const statusText = (order.orderStatus || 'CONFIRMED').toUpperCase();
+    const statusLabel = orderStatusLabel(order);
     const addrObj = order.shippingAddress;
     const addrText = addrObj
       ? `${addrObj.line1 || ''}, ${addrObj.city || ''}, ${addrObj.state || ''} - ${addrObj.postalCode || ''}`
@@ -1475,9 +1715,9 @@
     card.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:start; border-bottom:1px solid #282828; padding-bottom:20px; flex-wrap:wrap; gap:14px;">
         <div>
-          <span class="status-pill status-${statusText.toLowerCase()}">${statusText}</span>
+          <span class="status-pill status-${statusText.toLowerCase()}">${statusLabel}</span>
           <h3 style="font:800 28px var(--display); margin:8px 0 4px;">ORDER #${orderNum}</h3>
-          <span style="font-size:12px; color:#aaa;">Carrier: <strong>${trackEsc(tracking.courier || (statusText === 'CANCELLED' ? '—' : 'Assigned when your order ships'))}</strong>${tracking.awb ? ` • AWB: <strong>${trackEsc(tracking.awb)}</strong>` : ''} • Payment: <strong style="color:var(--red);">${trackEsc(order.paymentStatus || 'PENDING')}</strong></span>
+          <span style="font-size:12px; color:#aaa;">Carrier: <strong>${trackEsc(tracking.courier || (statusText === 'CANCELLED' ? '—' : 'Assigned when your order ships'))}</strong>${tracking.awb ? ` • AWB: <strong>${trackEsc(tracking.awb)}</strong>` : ''} • Payment: <strong style="color:var(--red);">${trackEsc(order.paymentMethod === 'COD' ? 'Cash on delivery' : order.paymentStatus === 'PENDING' ? 'Awaiting payment' : (order.paymentStatus || 'PENDING'))}</strong></span>
           ${tracking.trackingUrl ? `<div style="margin-top:8px;"><a href="${trackEsc(tracking.trackingUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--red); font-weight:700;">Track with the courier ↗</a></div>` : ''}
         </div>
         <div style="text-align:right;">
@@ -1510,7 +1750,27 @@
       <div style="margin-top:35px; padding-top:20px; border-top:1px solid #242424; font-size:12px; color:#aaa; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;">
         <div><strong>Delivery Address:</strong> ${addrText}</div>
       </div>
+      ${isAwaitingPayment(order) ? `
+        <div style="margin-top:20px; padding:14px; border:1px solid #444; border-radius:8px; font-size:12px; color:#ddd;">
+          <div style="margin-bottom:10px;">${awaitingPaymentNote(order)}</div>
+          ${order.checkoutId
+            ? '<button type="button" class="btn btn-red" id="trackRetryPayBtn" style="padding:10px 16px; font-size:11px;">RETRY PAYMENT</button>'
+            : '<span style="color:#aaa;">Sign in with the account that placed this order to pay for it.</span>'}
+        </div>` : ''}
+      ${isPaymentExpired(order) && order.items && order.items.length && order.items[0].productId ? `
+        <div style="margin-top:20px; padding:14px; border:1px solid #444; border-radius:8px; font-size:12px; color:#ddd;">
+          <div style="margin-bottom:10px;">Payment was not received in time, so this order was cancelled.</div>
+          <button type="button" class="btn btn-red" id="trackBuyAgainBtn" style="padding:10px 16px; font-size:11px;">BUY AGAIN</button>
+        </div>` : ''}
     `;
+    if ($('#trackRetryPayBtn')) {
+      $('#trackRetryPayBtn').onclick = async () => {
+        $('#trackRetryPayBtn').disabled = true;
+        await retryOrderPayment(order);
+        renderTrackOrderPage(order.orderNumber || order.id);
+      };
+    }
+    if ($('#trackBuyAgainBtn')) $('#trackBuyAgainBtn').onclick = () => buyAgain(order);
   }
 
   // 10. Customer Account Page Rendering
@@ -1550,7 +1810,7 @@
                       <span style="font-size:11px; color:#888; margin-left:10px;">${o.createdAt ? new Date(o.createdAt).toLocaleDateString() : ''}</span>
                     </div>
                     <div style="display:flex; align-items:center; gap:12px;">
-                      <span class="status-pill status-${(o.orderStatus || 'confirmed').toLowerCase()}">${o.orderStatus || 'CONFIRMED'}</span>
+                      <span class="status-pill status-${(o.orderStatus || 'confirmed').toLowerCase()}">${orderStatusLabel(o)}</span>
                       <b style="font-size:15px;">${money(o.total)}</b>
                     </div>
                   </div>
@@ -1562,7 +1822,11 @@
                       </div>
                     `).join('')}
                   </div>
+                  ${isAwaitingPayment(o) ? `<div style="margin-top:14px; font-size:12px; color:#ddd;">${awaitingPaymentNote(o)}</div>` : ''}
+                  ${isPaymentExpired(o) ? '<div style="margin-top:14px; font-size:12px; color:#aaa;">Payment was not received in time, so this order was cancelled.</div>' : ''}
                   <div style="display:flex; gap:10px; margin-top:18px; border-top:1px solid #262626; padding-top:14px; flex-wrap:wrap;">
+                    ${isAwaitingPayment(o) ? `<button class="btn btn-red retry-pay-btn" data-order-id="${o.id}" style="padding:8px 14px; font-size:10px;">RETRY PAYMENT</button>` : ''}
+                    ${isPaymentExpired(o) ? `<button class="btn btn-red buy-again-btn" data-order-id="${o.id}" style="padding:8px 14px; font-size:10px;">BUY AGAIN</button>` : ''}
                     <a href="#/track/${o.orderNumber || o.id}" class="btn btn-secondary" style="padding:8px 14px; font-size:10px;">TRACK LIVE ↗</a>
                     ${['PENDING', 'CONFIRMED'].includes((o.orderStatus || 'CONFIRMED').toUpperCase())
                       ? `<button class="btn btn-outline cancel-my-order-btn" data-order-id="${o.id}" style="padding:8px 14px; font-size:10px; border-color:#ef4444; color:#ff8b8e;">CANCEL ORDER</button>`
@@ -1573,6 +1837,17 @@
             </div>
           `}
         `;
+        content.querySelectorAll('.retry-pay-btn').forEach(btn => {
+          btn.onclick = async () => {
+            const o = orders.find(x => x.id === btn.getAttribute('data-order-id'));
+            btn.disabled = true;
+            await retryOrderPayment(o);
+            renderAccountPage('orders');
+          };
+        });
+        content.querySelectorAll('.buy-again-btn').forEach(btn => {
+          btn.onclick = () => buyAgain(orders.find(x => x.id === btn.getAttribute('data-order-id')));
+        });
         content.querySelectorAll('.cancel-my-order-btn').forEach(btn => {
           btn.onclick = async () => {
             const orderId = btn.getAttribute('data-order-id');
@@ -2473,9 +2748,10 @@
     if ($('#chkPincode')) $('#chkPincode').addEventListener('input', checkCheckoutPincode);
 
     // Payment method choice
-    $('.payment-method-option').forEach(opt => {
+    $$('.payment-method-option').forEach(opt => {
       opt.addEventListener('click', () => {
         $$('.payment-method-option').forEach(o => o.classList.toggle('selected', o === opt));
+        refreshShippingQuote();
       });
     });
 
@@ -2560,7 +2836,7 @@
             toast(err.message || 'Payment could not be completed.');
           }
           if (paid) markCheckoutPaid(orderRes.checkoutId);
-          toast(paid ? `${orderLabel} confirmed. Payment received!` : `${orderLabel} placed. Payment is pending.`);
+          toast(paid ? `${orderLabel} confirmed. Payment received!` : paymentNotCompletedText(primaryOrder));
         } else {
           toast(`${orderLabel} placed! Pay on delivery.`);
         }

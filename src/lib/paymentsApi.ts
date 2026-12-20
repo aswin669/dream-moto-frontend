@@ -18,6 +18,14 @@ interface RazorpayResponse {
 
 interface RazorpayInstance {
   open(): void;
+  on(event: "payment.failed", cb: (resp: { error?: { description?: string; reason?: string } }) => void): void;
+}
+
+let lastFailure = "";
+
+/** Why the last attempt in the payment window failed; empty when none did. */
+export function lastPaymentFailure(): string {
+  return lastFailure;
 }
 
 type RazorpayConstructor = new (options: Record<string, unknown>) => RazorpayInstance;
@@ -91,6 +99,11 @@ export async function payCheckoutOnline(
         }
       },
       modal: { ondismiss: () => resolve("dismissed") },
+    });
+    lastFailure = "";
+    // A failed attempt keeps the window open so the customer can try another method.
+    rzp.on("payment.failed", (resp) => {
+      lastFailure = resp?.error?.description || resp?.error?.reason || "Payment failed";
     });
     rzp.open();
   });

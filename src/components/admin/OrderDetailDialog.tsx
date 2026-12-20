@@ -38,6 +38,8 @@ const when = (iso: string | null | undefined) =>
     : "—";
 
 const label = (s: string) => s.replace(/_/g, " ");
+/** Order status as shown: PENDING is an ONLINE order waiting for its payment. */
+const orderLabel = (s: string) => (s === "PENDING" ? "Awaiting payment" : label(s));
 
 interface TimelineEntry {
   at: string;
@@ -300,7 +302,7 @@ export function OrderDetailDialog({
         <div className="space-y-6">
           {/* Summary */}
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={order.orderStatus} />
+            <StatusBadge status={orderLabel(order.orderStatus)} />
             <span className="text-xs px-2 py-0.5 rounded-full border border-[#E5E7EB] bg-[#F8F9FA] text-[#374151]">
               {order.paymentMethod} · {label(order.paymentStatus)}
             </span>
@@ -452,7 +454,7 @@ export function OrderDetailDialog({
                   >
                     {ORDER_STATUSES.map((s) => (
                       <option key={s} value={s}>
-                        {label(s)}
+                        {orderLabel(s)}
                       </option>
                     ))}
                   </Select>

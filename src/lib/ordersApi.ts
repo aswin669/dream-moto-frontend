@@ -91,6 +91,28 @@ export interface PincodeCheck {
   checked: boolean;
 }
 
+export interface ShippingQuote {
+  pincode: string;
+  paymentMethod: "COD" | "ONLINE";
+  /** Total delivery charge in rupees, exactly what the order will charge. */
+  shippingFee: number;
+  etaDays: number | null;
+}
+
+/** The exact delivery charge for these cart lines to this pincode. */
+export async function quoteShipping(body: {
+  pincode: string;
+  paymentMethod: "COD" | "ONLINE";
+  originStore: string;
+  items: Array<{ productId: string; qty: number; originStore?: string }>;
+}): Promise<ShippingQuote> {
+  return orderRequest<ShippingQuote>(
+    "/api/shipping/quote",
+    { method: "POST", body: JSON.stringify(body) },
+    false
+  );
+}
+
 /** Whether we deliver to a pincode, and whether cash on delivery is offered there. */
 export async function checkPincode(pincode: string): Promise<PincodeCheck> {
   return orderRequest<PincodeCheck>(
