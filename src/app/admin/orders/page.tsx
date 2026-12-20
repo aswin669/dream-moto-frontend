@@ -56,6 +56,8 @@ const ORDER_STATUSES = [
 const PAYMENT_STATUSES = ["PENDING", "PAID", "FAILED", "PARTIALLY_REFUNDED", "REFUNDED"];
 
 const label = (s: string) => s.replace(/_/g, " ");
+/** Order status as shown: PENDING is an ONLINE order waiting for its payment. */
+const orderLabel = (s: string) => (s === "PENDING" ? "Awaiting payment" : label(s));
 
 export default function AdminOrdersPage() {
   const { notify } = useAffiliateStore();
@@ -319,7 +321,7 @@ export default function AdminOrdersPage() {
     {
       key: "orderStatus",
       header: "Status",
-      render: (row) => <StatusBadge status={row.orderStatus} />,
+      render: (row) => <StatusBadge status={orderLabel(row.orderStatus)} />,
     },
     {
       key: "actions",
@@ -415,7 +417,7 @@ export default function AdminOrdersPage() {
                 <option value="All">All order statuses</option>
                 {ORDER_STATUSES.map((s) => (
                   <option key={s} value={s}>
-                    {label(s)}
+                    {orderLabel(s)}
                   </option>
                 ))}
               </Select>

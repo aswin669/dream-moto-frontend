@@ -1,0 +1,7 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="44.7968" height="48.7" viewBox="0 0 44.7968 48.7" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="riding-glove">
+<path id="glove-outline" d="M11.5468 47.45L12.5468 39.45C11.5468 36.45 9.1468 34.25 7.3468 31.05L1.8468 20.95C0.646796 18.65 1.3468 16.65 3.1468 15.85C4.8468 15.05 6.3468 15.85 7.7468 17.85L13.5468 25.45V8.45C13.5468 3.95 21.1468 3.95 21.1468 8.45V16.45V4.85C21.1468 0.05 28.9468 0.05 28.9468 4.85V15.45V7.75C28.9468 3.15 36.5468 3.15 36.5468 7.75V18.45V13.55C36.5468 9.35 43.5468 9.35 43.5468 13.55V26.75C43.5468 32.35 41.4468 35.45 39.5468 39.45L40.5468 47.45H11.5468Z" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke="#F2F2F2"/>
+<path id="knuckle-seam" d="M18.5468 24.45C24.0468 21.35 32.8468 21.35 38.5468 24.45" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke="#F2F2F2"/>
+<path id="cuff-seam" d="M12.5468 39.45H39.5468" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke="#F2F2F2"/>
+</g>
+</svg>

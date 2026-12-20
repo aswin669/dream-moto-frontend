@@ -48,7 +48,7 @@ async function accountRequest<T>(
 export const getAccountMe = () =>
   accountRequest<CustomerProfile>("/api/account/me", { method: "GET" });
 
-export const updateAccountMe = (payload: { name?: string; phone?: string }) =>
+export const updateAccountMe = (payload: { name?: string; phone?: string | null }) =>
   accountRequest<CustomerProfile>("/api/account/me", {
     method: "PATCH",
     body: JSON.stringify(payload),

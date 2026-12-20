@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { cancelMyOrder, trackOrderByNumber } from '@/lib/ordersApi';
+import { lastPaymentFailure, payCheckoutOnline } from '@/lib/paymentsApi';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
 
@@ -22,6 +23,54 @@ const STATUS_COLORS = {
 };
 
 const label = (s) => String(s || '').replace(/_/g, ' ');
+
+/** An ONLINE order still waiting for its payment (it is confirmed once paid). */
+export const isAwaitingPayment = (o) =>
+  !!o && o.paymentMethod === 'ONLINE' && o.paymentStatus === 'PENDING' && o.orderStatus !== 'CANCELLED';
+
+/** Cancelled because the payment never arrived in time. */
+export const isPaymentExpired = (o) =>
+  !!o && o.orderStatus === 'CANCELLED' && /payment not received/i.test(o.cancelReason || '');
+
+/** Status shown to shoppers: an unpaid online order reads "Awaiting payment". */
+export const statusLabel = (o) =>
+  o?.orderStatus === 'PENDING' && o?.paymentMethod === 'ONLINE' ? 'AWAITING_PAYMENT' : o?.orderStatus;
+
+/** When an unpaid order must be paid by, e.g. "4:35 pm" or "4:35 pm, 21 Dec". */
+export const payByText = (o) => {
+  const t = o?.awaitingPayment?.payBy ? new Date(o.awaitingPayment.payBy) : null;
+  if (!t || Number.isNaN(t.getTime())) return '';
+  const time = t.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  return t.toDateString() === new Date().toDateString()
+    ? time
+    : `${time}, ${t.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`;
+};
+
+/** "Payment pending" note with the deadline and the last failure, for an unpaid order. */
+export function AwaitingPaymentNote({ order, failure }) {
+  const by = payByText(order);
+  const err = failure || order?.awaitingPayment?.lastError;
+  return (
+    <div className="dzo-box">
+      {err && (
+        <div className="dzo-error" style={{ margin: '0 0 6px' }}>
+          Last payment failed: {err}
+        </div>
+      )}
+      <div>
+        Payment pending.{' '}
+        {by ? (
+          <>
+            Your items are held until <b>{by}</b>;{' '}
+          </>
+        ) : (
+          'Your items are held for a short time; '
+        )}
+        after that the order is cancelled. It is confirmed as soon as payment is received.
+      </div>
+    </div>
+  );
+}
 const when = (d) => {
   if (!d) return '';
   const t = new Date(d);
@@ -30,17 +79,17 @@ const when = (d) => {
     : t.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
 
-function StatusPill({ status }) {
+function StatusPill({ status, text }) {
   const c = STATUS_COLORS[status] || '#9ca3af';
   return (
     <span className="dzo-pill" style={{ color: c, borderColor: c }}>
-      {label(status)}
+      {label(text || status)}
     </span>
   );
 }
 
 /** Tracking details for one order: status, courier, timeline and items. */
-function TrackingView({ info }) {
+function TrackingView({ info, publicView = false }) {
   const stages = Array.isArray(info.trackingStages) ? info.trackingStages : [];
   return (
     <div className="dzo-track">
@@ -51,8 +100,22 @@ function TrackingView({ info }) {
             {STORE_NAMES[info.store] || info.store} • Placed {when(info.createdAt)}
           </div>
         </div>
-        <StatusPill status={info.orderStatus} />
+        <StatusPill status={info.orderStatus} text={statusLabel(info)} />
       </div>
+
+      {publicView && isAwaitingPayment(info) && (
+        <div className="dzo-box">
+          Payment pending
+          {payByText(info) ? (
+            <>
+              {' '}until <b>{payByText(info)}</b>
+            </>
+          ) : (
+            ''
+          )}
+          . Sign in and open My Orders to pay for it.
+        </div>
+      )}
 
       {(info.courier || info.awb) && (
         <div className="dzo-box">
@@ -67,7 +130,11 @@ function TrackingView({ info }) {
       )}
 
       {info.orderStatus === 'CANCELLED' ? (
-        <p className="dzo-cancelled">This order was cancelled{info.cancelledAt ? ` on ${when(info.cancelledAt)}` : ''}.</p>
+        <p className="dzo-cancelled">
+          {isPaymentExpired(info)
+            ? 'Payment was not received in time, so this order was cancelled.'
+            : `This order was cancelled${info.cancelledAt ? ` on ${when(info.cancelledAt)}` : ''}.`}
+        </p>
       ) : stages.length > 0 ? (
         <ol className="dzo-steps">
           {stages.map((s, i) => (
@@ -147,13 +214,39 @@ export function DzoneTrackOrder({ initialNumber = '' }) {
         </button>
       </form>
       {error && <p className="dzo-error">{error}</p>}
-      {info && <TrackingView info={info} />}
+      {info && <TrackingView info={info} publicView />}
     </div>
   );
 }
 
 /** Signed-in customer's orders, each with Track and (while allowed) Cancel. */
-export function DzoneMyOrders({ orders, loading, onChanged, notify }) {
+export function DzoneMyOrders({ orders, loading, onChanged, notify, onBuyAgain }) {
+  const [payingId, setPayingId] = useState(null);
+  const [failures, setFailures] = useState({});
+
+  // Opens the payment window again for an order awaiting payment.
+  const retryPayment = async (ord) => {
+    setPayingId(ord.id);
+    try {
+      const outcome = await payCheckoutOnline(ord.checkoutId, STORE_NAMES[ord.store] || 'D-Zone');
+      if (outcome === 'paid') {
+        notify?.(`Payment received. Order ${ord.orderNumber} is confirmed!`);
+        setFailures((f) => ({ ...f, [ord.id]: '' }));
+      } else if (outcome === 'dismissed') {
+        const why = lastPaymentFailure();
+        setFailures((f) => ({ ...f, [ord.id]: why }));
+        notify?.(`Payment not completed${why ? `: ${why}` : ''}. You can retry until ${payByText(ord) || 'the deadline'}.`);
+      } else {
+        notify?.('Online payment is not available right now. Please try again later.');
+      }
+    } catch (err) {
+      notify?.(err instanceof Error ? err.message : 'Payment could not be completed.');
+    } finally {
+      setPayingId(null);
+      onChanged?.();
+    }
+  };
+
   const [openId, setOpenId] = useState(null);
   const [tracking, setTracking] = useState({});
   const [cancelId, setCancelId] = useState(null);
@@ -223,10 +316,31 @@ export function DzoneMyOrders({ orders, loading, onChanged, notify }) {
                       Payment: {ord.paymentMethod ? `${ord.paymentMethod} ` : ''}{label(ord.paymentStatus).toLowerCase()}
                     </div>
                   </div>
-                  <StatusPill status={ord.orderStatus} />
+                  <StatusPill status={ord.orderStatus} text={statusLabel(ord)} />
                 </div>
 
+                {isAwaitingPayment(ord) && <AwaitingPaymentNote order={ord} failure={failures[ord.id]} />}
+                {isPaymentExpired(ord) && (
+                  <p className="dzo-muted">Payment was not received in time, so this order was cancelled.</p>
+                )}
+
                 <div className="dzo-actions">
+                  {isAwaitingPayment(ord) && ord.checkoutId && (
+                    <button
+                      type="button"
+                      className="dz-btn-primary"
+                      style={{ border: 0 }}
+                      disabled={payingId === ord.id}
+                      onClick={() => retryPayment(ord)}
+                    >
+                      {payingId === ord.id ? 'Opening payment…' : 'Retry payment'}
+                    </button>
+                  )}
+                  {isPaymentExpired(ord) && onBuyAgain && (
+                    <button type="button" className="dzo-btn" onClick={() => onBuyAgain(ord)}>
+                      Buy again
+                    </button>
+                  )}
                   <button type="button" className="dzo-btn" onClick={() => toggleTrack(ord)}>
                     {openId === ord.id ? 'Hide tracking' : 'Track'}
                   </button>

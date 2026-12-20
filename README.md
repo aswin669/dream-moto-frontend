@@ -378,7 +378,7 @@ Courier booking is manual until the Shiprocket settings are on the backend.
 
 **Set up**
 1. In Shiprocket: complete KYC, add and verify the **pickup address** (note its nickname exactly), recharge the **wallet**, and set up COD remittance.
-2. Go to **Settings → API → Configure** and create an **API user**. It must use an email different from your main login.
+2. Go to **Settings → Additional Settings → API Users → Add New API User**. Use an email different from your main login (a Gmail alias such as `you+api@gmail.com` works), select **all modules**, and leave **Allowed IPs** empty. The password is emailed to that address.
 3. In Render → **Environment**, add these, then **Save and deploy**:
 
    | Key | Value |
@@ -388,7 +388,7 @@ Courier booking is manual until the Shiprocket settings are on the backend.
    | `SHIPROCKET_PICKUP_PINCODE` | pickup address pincode |
    | `SHIPROCKET_WEBHOOK_TOKEN` | a long random string you make up |
 
-4. In Shiprocket, go to **Settings → API → Webhooks**:
+4. In Shiprocket, go to **Settings → Additional Settings → Webhooks**:
    - URL: `https://dzone-backend.onrender.com/api/logistics/tracking-hook`
    - Token: the same value as `SHIPROCKET_WEBHOOK_TOKEN`.
 5. Check: `https://dzone-backend.onrender.com/api/shipping/serviceability?pincode=560001` shows `"checked":true`.
@@ -447,4 +447,20 @@ For anything else, check the backend logs in Render (service → **Logs**) and t
 
 ## D-Zone shop
 
-On the D-Zone home page, the **All Products in One Place** banner, the **Shop on D-Zone** button and the **Shop** menu link open a simple shop: D-Zone's own categories on the left, a product grid, search and sorting, product details and **Add to Cart**. It uses the same cart and checkout as the rest of D-Zone. Only products you ticked for D-Zone, and filed under a D-Zone category, appear there.
+On the D-Zone home page, the **All Products in One Place** banner, the **Shop on D-Zone** button and the **Shop** menu link open the D-Zone shop. Only products you ticked for D-Zone, and filed under a D-Zone category, appear there. It uses the same cart and checkout as the rest of D-Zone.
+
+The shop opens on a marketplace-style page. Each part fills itself from the admin:
+
+| In the shop | Comes from |
+| --- | --- |
+| Banner carousel | Banners for the D-Zone store, under **Marketing → Flash Sales & Deals**. Until you add one, three built-in D-Zone slides show (riding gear, home essentials, lighting and decor) and open the product list. |
+| **Shop by category** | D-Zone categories that have at least one product, in their sort order. The tile shows the category image, or its icon. |
+| **Today's best deals** | Products whose price is below their old price, biggest saving first. |
+| **Top picks for you** | Products marked **Featured**; the best rated when none are. |
+| **Shop by price** | Up to four "Under ₹N" tiles, picked to suit your prices. |
+| **Best of …** rows | The three D-Zone categories with the most products. |
+| **Bestsellers** / **New arrivals** | Products marked **Bestseller** / **New arrival** (the newest products when none are marked). |
+
+Changes show within a minute. Picking a category, searching, a price tile or **View all** switches to the product list: categories and price on the left, sorting, and product details with **Add to Cart**. **All** in the category strip goes back to the marketplace page. The main-site footer is at the bottom.
+
+The backend serves the marketplace page in one call: `GET /api/home?store=d-zone`.

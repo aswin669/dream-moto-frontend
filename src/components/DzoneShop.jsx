@@ -1,7 +1,22 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { getPublicCategories, getPublicProducts } from '@/lib/publicApi';
+import { getPublicCategories, getPublicProducts, getStorefrontHome } from '@/lib/publicApi';
+import '../app/dzone-market.css';
+import DzoneFooter from './DzoneFooter';
+import {
+  BusinessBanner,
+  CategoryTiles,
+  HeroBanners,
+  HomeSkeleton,
+  LoadError,
+  PriceTiles,
+  ProductGrid,
+  ProductRail,
+  Section,
+  StoreCards,
+  TrustStrip,
+} from './DzoneShopSections';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
 
@@ -46,13 +61,26 @@ export default function DzoneShop({
   onSignIn,
   initialCategory = '',
   initialProduct = null,
+  // For the main-site footer: opens the home page's modals, and the subscribe toast.
+  openModal,
+  onSubscribed,
 }) {
+  // An "Under ₹N" tile adds its own band to these.
+  const [priceBands, setPriceBands] = useState(PRICE_BANDS);
   const [categories, setCategories] = useState([]);
   const [category, setCategory] = useState(initialCategory);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('');
   const [band, setBand] = useState(0);
+  // Landing view (GET /api/home) until a category, search or price is chosen,
+  // or "View all" asks for the full list.
+  const [browseAll, setBrowseAll] = useState(false);
+  const [home, setHome] = useState(null);
+  const [homeError, setHomeError] = useState('');
+  // Bumped by "Try again" to reload the landing data or the product list.
+  const [homeAttempt, setHomeAttempt] = useState(0);
+  const [listAttempt, setListAttempt] = useState(0);
   const [page, setPage] = useState(1);
   const [products, setProducts] = useState([]);
   const [total, setTotal] = useState(0);
@@ -72,13 +100,27 @@ export default function DzoneShop({
     return () => {
       active = false;
     };
-  }, []);
+  }, [homeAttempt]);
+
+  const landing = !browseAll && !category && !query && band === 0;
 
   useEffect(() => {
     let active = true;
+    setHomeError('');
+    getStorefrontHome('d-zone')
+      .then((data) => active && setHome(data))
+      .catch((e) => active && setHomeError(e instanceof Error ? e.message : 'Could not load the shop.'));
+    return () => {
+      active = false;
+    };
+  }, [homeAttempt]);
+
+  useEffect(() => {
+    if (landing) return undefined;
+    let active = true;
     setLoading(true);
     setError('');
-    const b = PRICE_BANDS[band];
+    const b = priceBands[band];
     getPublicProducts({
       store: 'd-zone',
       category: category || undefined,
@@ -105,7 +147,7 @@ export default function DzoneShop({
     return () => {
       active = false;
     };
-  }, [category, query, sort, band, page]);
+  }, [landing, category, query, sort, band, page, priceBands, listAttempt]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -127,6 +169,54 @@ export default function DzoneShop({
     setCategory(slug);
     setPage(1);
     setDetail(null);
+  };
+
+  const scrollTop = () => document.querySelector('.az-shop')?.scrollTo({ top: 0 });
+
+  // Back to the landing view: no category, search or price filter.
+  const goLanding = () => {
+    setBrowseAll(false);
+    setCategory('');
+    setSearch('');
+    setQuery('');
+    setBand(0);
+    setPage(1);
+    setDetail(null);
+    scrollTop();
+  };
+
+  // The full product list (the landing's "View all" links).
+  const showAll = () => {
+    setBrowseAll(true);
+    setDetail(null);
+    scrollTop();
+  };
+
+  const pickFromLanding = (slug) => {
+    pickCategory(slug);
+    scrollTop();
+  };
+
+  // An "Under ₹N" tile: select that band, adding it when it isn't listed.
+  const pickMaxPrice = (max) => {
+    const i = priceBands.findIndex((b) => b.min === undefined && b.max === max);
+    if (i >= 0) setBand(i);
+    else {
+      setPriceBands([...priceBands, { label: `Under ${money(max)}`, min: undefined, max }]);
+      setBand(priceBands.length);
+    }
+    setPage(1);
+    scrollTop();
+  };
+
+  const cardProps = {
+    wishlist: wishlist.map(String),
+    onOpen: (p) => {
+      openDetail(p);
+      scrollTop();
+    },
+    onAdd: (p) => onAdd(p, {}),
+    onToggleWishlist,
   };
 
   const openDetail = (p) => {
@@ -206,7 +296,7 @@ export default function DzoneShop({
 
       {/* Category strip */}
       <nav className="az-strip" aria-label="Categories">
-        <button type="button" className={!category ? 'on' : ''} onClick={() => pickCategory('')}>
+        <button type="button" className={landing && !detail ? 'on' : ''} onClick={goLanding}>
           All
         </button>
         {categories.map((c) => (
@@ -228,7 +318,7 @@ export default function DzoneShop({
         /* ---------------- Product page ---------------- */
         <div className="az-page">
           <p className="az-crumb">
-            <button type="button" onClick={() => setDetail(null)}>‹ Back to results</button>
+            <button type="button" onClick={() => setDetail(null)}>‹ Back</button>
             {detail.category?.name ? <> &nbsp;|&nbsp; {detail.category.name}</> : null}
           </p>
           <div className="az-pdp">
@@ -338,125 +428,193 @@ export default function DzoneShop({
             </aside>
           </div>
         </div>
+      ) : landing ? (
+        /* ---------------- Landing (marketplace) ---------------- */
+        <div className="dzm-landing">
+          {homeError ? (
+            <LoadError
+              message={`We couldn't load the shop. ${homeError}`}
+              onRetry={() => setHomeAttempt((n) => n + 1)}
+            />
+          ) : !home ? (
+            <HomeSkeleton />
+          ) : (
+            <HeroBanners banners={home.banners} onShopAll={showAll} />
+          )}
+
+          {home && (
+            <>
+              {home.categories.length > 0 && (
+                <Section title="Shop by category" onAction={showAll} action="All products">
+                  <CategoryTiles categories={home.categories} onCategory={pickFromLanding} />
+                </Section>
+              )}
+
+              {home.deals.length > 0 && (
+                <Section title="Today's best deals" tone="deal" onAction={showAll}>
+                  <ProductRail products={home.deals} {...cardProps} />
+                </Section>
+              )}
+
+              <section className="dzm-section">
+                <div className="dzm-wrap">
+                  <StoreCards onShopAll={showAll} />
+                </div>
+              </section>
+
+              {home.topPicks.length > 0 && (
+                <Section title="Top picks for you" onAction={showAll}>
+                  <ProductGrid products={home.topPicks} {...cardProps} />
+                </Section>
+              )}
+
+              {home.priceBands.length > 0 && (
+                <Section title="Shop by price">
+                  <PriceTiles bands={home.priceBands} onPick={pickMaxPrice} />
+                </Section>
+              )}
+
+              {home.categoryRows.map((row) => (
+                <Section
+                  key={row.category.id}
+                  title={`Best of ${row.category.name}`}
+                  onAction={() => pickFromLanding(row.category.slug)}
+                >
+                  <ProductRail products={row.products} {...cardProps} />
+                </Section>
+              ))}
+
+              {home.bestsellers.length > 0 && (
+                <Section title="Bestsellers" tone="soft" onAction={showAll}>
+                  <ProductRail products={home.bestsellers} {...cardProps} />
+                </Section>
+              )}
+
+              {openModal && (
+                <BusinessBanner onEnquiry={() => openModal({ type: 'enquiry', title: 'Business & B2B Enquiry' })} />
+              )}
+
+              {home.newArrivals.length > 0 && (
+                <Section title="New arrivals" onAction={showAll}>
+                  <ProductGrid products={home.newArrivals} {...cardProps} />
+                </Section>
+              )}
+            </>
+          )}
+
+          <TrustStrip />
+        </div>
       ) : (
-        /* ---------------- Results ---------------- */
-        <>
-        <section className="az-head">
-          <div className="az-eyebrow">
-            <span>D-ZONE SHOP</span>
-            <i />
-          </div>
-          <h2 className="az-title">
-            {currentCategory ? currentCategory.name.toUpperCase() : 'EVERYDAY PRODUCTS'}
-            <br />
-            <em className="serif-italic">{currentCategory ? 'on D-Zone' : 'for a better lifestyle'}</em>
-          </h2>
-        </section>
-        <div className="az-page az-results" id="az-results">
-          <aside className="az-filters">
-            <h4>Department</h4>
-            <ul>
-              <li>
-                <button type="button" className={!category ? 'on' : ''} onClick={() => pickCategory('')}>
-                  All products
-                </button>
-              </li>
-              {categories.map((c) => (
-                <li key={c.id}>
-                  <button type="button" className={category === c.slug ? 'on' : ''} onClick={() => pickCategory(c.slug)}>
-                    {c.name}
-                    {typeof c.productCount === 'number' ? <small> ({c.productCount})</small> : null}
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <h4>Price</h4>
-            <ul>
-              {PRICE_BANDS.map((b, i) => (
-                <li key={b.label}>
-                  <button type="button" className={band === i ? 'on' : ''} onClick={() => { setBand(i); setPage(1); }}>
-                    {b.label}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </aside>
+        /* ---------------- Results (category, search, price or "View all") ---------------- */
+        <div className="dzm-landing">
+          <section className="dzm-section">
+            <div className="dzm-wrap">
+              <div className="dzm-panel">
+                <div className="dzm-head">
+                  <h2>
+                    {query ? <>Results for &ldquo;{query}&rdquo;</> : currentCategory ? currentCategory.name : 'All products'}
+                  </h2>
+                  <label className="dzm-sort">
+                    Sort by
+                    <select value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }}>
+                      <option value="">Featured</option>
+                      <option value="price_asc">Price: Low to High</option>
+                      <option value="price_desc">Price: High to Low</option>
+                      <option value="rating">Customer rating</option>
+                      <option value="newest">Newest first</option>
+                    </select>
+                  </label>
+                </div>
 
-          <main className="az-list">
-            <div className="az-bar">
-              <span>
-                {loading
-                  ? 'Loading…'
-                  : total === 0
-                    ? 'No results'
-                    : `${first}-${last} of ${total} results`}
-                {currentCategory ? <> for <b>{currentCategory.name}</b></> : null}
-                {query ? <> matching <b>“{query}”</b></> : null}
-              </span>
-              <label>
-                Sort by:{' '}
-                <select value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }}>
-                  <option value="">Featured</option>
-                  <option value="price_asc">Price: Low to High</option>
-                  <option value="price_desc">Price: High to Low</option>
-                  <option value="rating">Avg. Customer Review</option>
-                  <option value="newest">Newest Arrivals</option>
-                </select>
-              </label>
-            </div>
-
-            {error && <p className="az-err">{error}</p>}
-            {!loading && !error && products.length === 0 && (
-              <p className="az-empty">No products in this category yet.</p>
-            )}
-
-            <div className="az-grid">
-              {products.map((p) => (
-                <article key={p.id} className="az-card">
-                  <button type="button" className="az-card-img" onClick={() => openDetail(p)} aria-label={`View ${p.name}`}>
-                    {off(p) > 0 && <span className="az-badge">{off(p)}% OFF</span>}
-                    {p.tag && <span className="az-tag">{p.tag}</span>}
-                    <img src={p.image || '/assets/store-all-dzone.png'} alt={p.name} loading="lazy" />
+                <div className="dzm-chips" role="group" aria-label="Category">
+                  <button
+                    type="button"
+                    className={!category ? 'on' : ''}
+                    aria-pressed={!category}
+                    onClick={() => { pickCategory(''); setBrowseAll(true); }}
+                  >
+                    All products
                   </button>
-                  <button type="button" className="az-card-title" onClick={() => openDetail(p)}>
-                    {p.name}
-                  </button>
-                  <Stars value={p.rating} count={p.ratingCount} />
-                  <div className="az-card-price">
-                    <span className="az-price">{money(p.price)}</span>
-                    {off(p) > 0 && (
-                      <>
-                        <span className="az-mrp-sm">M.R.P: <s>{money(p.oldPrice)}</s></span>
-                        <span className="az-off-sm">({off(p)}% off)</span>
-                      </>
-                    )}
-                  </div>
-                  <p className="az-free">FREE delivery on eligible orders</p>
-                  {!inStock(p) ? (
-                    <p className="az-outstock">Currently unavailable</p>
-                  ) : Array.isArray(p.sizes) && p.sizes.length > 0 ? (
-                    <button type="button" className="az-btn-cart az-sm" onClick={() => openDetail(p)}>
-                      See options
+                  {categories.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className={category === c.slug ? 'on' : ''}
+                      aria-pressed={category === c.slug}
+                      onClick={() => pickCategory(c.slug)}
+                    >
+                      {c.name}
                     </button>
-                  ) : (
-                    <button type="button" className="az-btn-cart az-sm" onClick={() => onAdd(p, {})}>
-                      Add to cart
+                  ))}
+                </div>
+                <div className="dzm-chips" role="group" aria-label="Price">
+                  {priceBands.map((b, i) => (
+                    <button
+                      key={b.label}
+                      type="button"
+                      className={band === i ? 'on' : ''}
+                      aria-pressed={band === i}
+                      onClick={() => { setBand(i); setPage(1); }}
+                    >
+                      {b.label}
+                    </button>
+                  ))}
+                  {query && (
+                    <button type="button" className="dzm-chip-clear" onClick={() => { setQuery(''); setSearch(''); setPage(1); }}>
+                      Clear search ✕
                     </button>
                   )}
-                </article>
-              ))}
-            </div>
+                </div>
 
-            {totalPages > 1 && (
-              <div className="az-pager">
-                <button type="button" disabled={page <= 1} onClick={() => setPage((n) => n - 1)}>‹ Previous</button>
-                <span>Page {page} of {totalPages}</span>
-                <button type="button" disabled={page >= totalPages} onClick={() => setPage((n) => n + 1)}>Next ›</button>
+                <p className="dzm-count">
+                  {loading ? 'Loading…' : total === 0 ? 'No products found' : `Showing ${first}–${last} of ${total}`}
+                </p>
+
+                {error ? (
+                  <div className="dzm-error" role="alert">
+                    <p>We couldn&apos;t load the products. {error}</p>
+                    <button type="button" onClick={() => setListAttempt((n) => n + 1)}>Try again</button>
+                  </div>
+                ) : loading ? (
+                  <div className="dzm-grid" aria-busy="true">
+                    {Array.from({ length: 6 }).map((_, i) => <div key={i} className="dzm-sk dzm-sk-card" />)}
+                  </div>
+                ) : products.length === 0 ? (
+                  <div className="dzm-empty">
+                    <p>Nothing matches these filters yet.</p>
+                    <button type="button" className="dzm-viewall" onClick={goLanding}>Back to the shop</button>
+                  </div>
+                ) : (
+                  <ProductGrid products={products} {...cardProps} />
+                )}
+
+                {totalPages > 1 && !error && (
+                  <div className="dzm-pager">
+                    <button type="button" disabled={page <= 1} onClick={() => { setPage((n) => n - 1); scrollTop(); }}>‹ Previous</button>
+                    <span>Page {page} of {totalPages}</span>
+                    <button type="button" disabled={page >= totalPages} onClick={() => { setPage((n) => n + 1); scrollTop(); }}>Next ›</button>
+                  </div>
+                )}
               </div>
-            )}
-          </main>
+            </div>
+          </section>
+          <TrustStrip />
         </div>
-        </>
+      )}
+
+      {openModal && (
+        <DzoneFooter
+          openModal={openModal}
+          onSubscribed={onSubscribed}
+          onHomeLink={(hash) => {
+            onClose();
+            // The home page's sections are under the shop; scroll once it closes.
+            setTimeout(() => {
+              if (hash === '#top') window.scrollTo({ top: 0, behavior: 'smooth' });
+              else document.querySelector(hash)?.scrollIntoView({ behavior: 'smooth' });
+            }, 0);
+          }}
+        />
       )}
     </div>
   );
