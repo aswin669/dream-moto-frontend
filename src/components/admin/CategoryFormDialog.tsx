@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Plus, Upload, X } from "lucide-react";
+import { Upload } from "lucide-react";
 import {
   Button,
   Dialog,
@@ -12,7 +12,6 @@ import {
 import {
   CategoryApiError,
   createCategory,
-  createSubcategory,
   updateCategory,
 } from "@/lib/categoriesApi";
 import { uploadAdminMedia } from "@/lib/uploadApi";
@@ -40,7 +39,6 @@ export function CategoryFormDialog({
   open,
   onClose,
   editing,
-  parentCategory,
   defaultStore,
   onSaved,
   onAuthError,
@@ -48,14 +46,10 @@ export function CategoryFormDialog({
   open: boolean;
   onClose: () => void;
   editing?: Category | null;
-  /** Set to create a new subcategory under this category. */
-  parentCategory?: Category | null;
   defaultStore?: CategoryStore;
   onSaved: (category: Category, isEdit: boolean) => void;
   onAuthError?: () => void;
 }) {
-  // Subcategories inherit storefronts and cannot nest further.
-  const isSubcategory = Boolean(editing?.parentId) || (!editing && Boolean(parentCategory));
   const [stores, setStores] = useState<CategoryStore[]>(defaultStore ? [defaultStore] : []);
   const [seoTitle, setSeoTitle] = useState("");
   const [seoDescription, setSeoDescription] = useState("");
@@ -70,8 +64,6 @@ export function CategoryFormDialog({
   const [image, setImage] = useState("");
   const [bannerImage, setBannerImage] = useState("");
   const [description, setDescription] = useState("");
-  const [subcategories, setSubcategories] = useState<string[]>([]);
-  const [subInput, setSubInput] = useState("");
   const [status, setStatus] = useState<CategoryStatus>("Active");
   const [isVisible, setIsVisible] = useState(true);
   const [sortOrder, setSortOrder] = useState("1");
@@ -95,13 +87,11 @@ export function CategoryFormDialog({
       setImage(editing.image || "");
       setBannerImage(editing.bannerImage || "");
       setDescription(editing.description || "");
-      setSubcategories(Array.isArray(editing.subcategories) ? editing.subcategories : []);
-      setSubInput("");
       setStatus(editing.status);
       setIsVisible(editing.isVisible ?? true);
       setSortOrder(String(editing.sortOrder ?? 1));
     } else {
-      setStores(parentCategory ? storesOf(parentCategory) : defaultStore ? [defaultStore] : []);
+      setStores(defaultStore ? [defaultStore] : []);
       setSeoTitle("");
       setSeoDescription("");
       setName("");
@@ -111,50 +101,17 @@ export function CategoryFormDialog({
       setImage("");
       setBannerImage("");
       setDescription("");
-      setSubcategories([]);
-      setSubInput("");
       setStatus("Active");
       setIsVisible(true);
       setSortOrder("1");
     }
-  }, [open, editing, defaultStore, parentCategory]);
+  }, [open, editing, defaultStore]);
 
   const handleNameChange = (val: string) => {
     setName(val);
     if (!slugEdited && !editing) {
       setSlug(toSlug(val));
     }
-  };
-
-  const addSubcategoriesFromText = (raw: string) => {
-    const items = raw
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (!items.length) return;
-    setSubcategories((prev) => {
-      const existing = new Set(prev.map((x) => x.toLowerCase()));
-      const next = [...prev];
-      for (const item of items) {
-        if (!existing.has(item.toLowerCase())) {
-          existing.add(item.toLowerCase());
-          next.push(item);
-        }
-      }
-      return next;
-    });
-    setSubInput("");
-  };
-
-  const handleSubKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" || e.key === ",") {
-      e.preventDefault();
-      addSubcategoriesFromText(subInput);
-    }
-  };
-
-  const removeSubcategory = (target: string) => {
-    setSubcategories((prev) => prev.filter((item) => item !== target));
   };
 
   const handleSubmit = async (
@@ -164,15 +121,7 @@ export function CategoryFormDialog({
     e?.preventDefault();
     setError(null);
 
-    const pendingSubs = subInput.trim()
-      ? subInput
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : [];
-    const finalSubcategories = Array.from(new Set([...subcategories, ...pendingSubs]));
-
-    if (!isSubcategory && stores.length === 0) {
+    if (stores.length === 0) {
       setError("Please select at least one storefront.");
       return;
     }
@@ -188,7 +137,6 @@ export function CategoryFormDialog({
       image: image.trim() || undefined,
       bannerImage: bannerImage.trim() || undefined,
       description: description.trim() || undefined,
-      subcategories: finalSubcategories,
       status,
       isVisible,
       sortOrder: Math.max(0, Number(sortOrder) || 0),
@@ -201,38 +149,12 @@ export function CategoryFormDialog({
 
     setSubmitting(true);
     try {
-      let saved: Category;
-      if (isSubcategory) {
-        // Storefronts are inherited and there is no deeper nesting, so the
-        // server rejects stores/subcategories on a subcategory.
-        const {
-          stores: _stores,
-          store: _store,
-          subcategories: _subs,
-          ...subPayload
-        } = payload;
-        void _stores;
-        void _store;
-        void _subs;
-        saved = editing
-          ? await updateCategory(editing.id, subPayload)
-          : await createSubcategory(parentCategory!.id, {
-              name: subPayload.name,
-              slug: subPayload.slug,
-              image: subPayload.image ?? null,
-              description: subPayload.description ?? null,
-              status: subPayload.status,
-              isVisible: subPayload.isVisible,
-              sortOrder: subPayload.sortOrder,
-            });
-      } else {
-        saved = editing
-          ? await updateCategory(editing.id, {
-              ...payload,
-              ...(confirmStoreRemoval ? { confirmStoreRemoval: true } : {}),
-            })
-          : await createCategory(payload);
-      }
+      const saved: Category = editing
+        ? await updateCategory(editing.id, {
+            ...payload,
+            ...(confirmStoreRemoval ? { confirmStoreRemoval: true } : {}),
+          })
+        : await createCategory(payload);
       setPendingImpacts(null);
       onSaved(saved, Boolean(editing));
       onClose();
@@ -262,21 +184,11 @@ export function CategoryFormDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title={
-        isSubcategory
-          ? editing
-            ? "Edit Subcategory"
-            : `Add Subcategory to ${parentCategory?.name ?? ""}`
-          : editing
-            ? "Edit Category"
-            : "Add Category"
-      }
+      title={editing ? "Edit Category" : "Add Category"}
       description={
         editing
           ? `Update ${editing.name} (${storesOf(editing).map(storefrontLabel).join(", ")})`
-          : isSubcategory
-            ? "Subcategories appear on the same storefronts as their parent category."
-            : "Create a category and choose which storefronts show it."
+          : "Create a category and choose which storefronts show it."
       }
       maxWidth="max-w-xl"
     >
@@ -341,19 +253,6 @@ export function CategoryFormDialog({
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {isSubcategory ? (
-            <div>
-              <label className="block text-xs font-medium text-[#374151] mb-1.5">
-                Storefronts
-              </label>
-              <p className="text-xs text-[#6B7280] pt-1">
-                Inherited from the parent category:{" "}
-                <span className="font-medium text-[#111111]">
-                  {stores.map(storefrontLabel).join(", ") || "none"}
-                </span>
-              </p>
-            </div>
-          ) : (
           <div>
             <label className="block text-xs font-medium text-[#374151] mb-1.5">
               Storefront Visibility <span className="text-[#ED1F24]">*</span>
@@ -384,7 +283,6 @@ export function CategoryFormDialog({
               })}
             </div>
           </div>
-          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -584,54 +482,6 @@ export function CategoryFormDialog({
           </div>
         </div>
 
-        {!isSubcategory && (
-        <div>
-          <label className="block text-xs font-medium text-[#374151] mb-1">
-            Subcategories
-            <span className="font-normal text-[#6B7280] ml-2">
-              Rename or edit them from the category list
-            </span>
-          </label>
-          <div className="flex gap-2">
-            <Input
-              placeholder="Type subcategory and press Enter (e.g. Full Face)"
-              value={subInput}
-              onChange={(e) => setSubInput(e.target.value)}
-              onKeyDown={handleSubKeyDown}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => addSubcategoriesFromText(subInput)}
-              disabled={!subInput.trim()}
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Add
-            </Button>
-          </div>
-          {subcategories.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mt-2">
-              {subcategories.map((sub) => (
-                <span
-                  key={sub}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-[#F3F4F6] text-[#111111] border border-[#E5E7EB]"
-                >
-                  {sub}
-                  <button
-                    type="button"
-                    onClick={() => removeSubcategory(sub)}
-                    className="text-[#6B7280] hover:text-[#ED1F24] cursor-pointer"
-                    aria-label={`Remove ${sub}`}
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-        )}
-
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E5E7EB]">
           <Button variant="outline" onClick={onClose} disabled={submitting}>
             Cancel
@@ -643,9 +493,7 @@ export function CategoryFormDialog({
                 : "Creating..."
               : editing
                 ? "Save Changes"
-                : isSubcategory
-                  ? "Create Subcategory"
-                  : "Create Category"}
+                : "Create Category"}
           </Button>
         </div>
       </form>

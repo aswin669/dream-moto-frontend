@@ -458,14 +458,18 @@ export default function AdminSettingsPage() {
                         })
                       }
                     />
+                    <p className="mt-1 text-[11px] text-[#6B7280]">
+                      Orders at or above this amount ship free. 0 = never free.
+                    </p>
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-[#374151] mb-1">
-                      Standard Shipping Fee
+                      Delivery Fee
                     </label>
                     <Input
                       type="number"
-                      value={settings.standardShippingFee ?? 99}
+                      min={0}
+                      value={settings.standardShippingFee ?? 0}
                       onChange={(e) =>
                         setSettings({
                           ...settings,
@@ -473,6 +477,10 @@ export default function AdminSettingsPage() {
                         })
                       }
                     />
+                    <p className="mt-1 text-[11px] text-[#6B7280]">
+                      Charged on every order. 0 = charge the courier&apos;s price
+                      for the parcel instead.
+                    </p>
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-[#374151] mb-1">

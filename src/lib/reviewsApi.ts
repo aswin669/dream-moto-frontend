@@ -73,7 +73,8 @@ export async function getFeaturedReviews(query?: {
 
 export async function submitProductReview(
   productId: string,
-  payload: { rating: number; title?: string; comment: string }
+  /** `authorName` is used for guests; signed-in customers post under their account name. */
+  payload: { rating: number; title?: string; comment: string; authorName?: string }
 ): Promise<ProductReview> {
   return reviewRequest<ProductReview>(
     `/api/products/${encodeURIComponent(productId)}/reviews`,

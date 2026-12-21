@@ -6,7 +6,6 @@ import type { Product, ProductListMeta } from "@/types/product";
 export interface PublicProductQuery {
   store?: CategoryStore;
   category?: string;
-  subcategory?: string;
   search?: string;
   minPrice?: number;
   maxPrice?: number;
@@ -95,7 +94,6 @@ export async function getPublicProducts(
   const params = new URLSearchParams();
   if (query?.store) params.set("store", query.store);
   if (query?.category) params.set("category", query.category);
-  if (query?.subcategory) params.set("subcategory", query.subcategory);
   if (query?.search?.trim()) params.set("search", query.search.trim());
   if (query?.minPrice !== undefined) params.set("minPrice", String(query.minPrice));
   if (query?.maxPrice !== undefined) params.set("maxPrice", String(query.maxPrice));

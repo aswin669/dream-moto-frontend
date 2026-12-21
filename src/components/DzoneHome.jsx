@@ -72,7 +72,10 @@ function Stars({ count }) {
   return <span className="dh-stars dh-stars-text" aria-label={`${count} out of 5 stars`}>{'★'.repeat(count)}</span>;
 }
 
-export default function DzoneHome() {
+const SHOP_PATH = '/shop';
+
+/** The D-Zone home page; with startInShop (the /shop page) it opens with the shop showing. */
+export default function DzoneHome({ startInShop = false }) {
   const [bestsellers, setBestsellers] = useState([]);
   const [loadingBestsellers, setLoadingBestsellers] = useState(true);
   const [serverSubtotal, setServerSubtotal] = useState(null);
@@ -157,12 +160,49 @@ export default function DzoneHome() {
   const [wishlist, setWishlist] = useState([]);
   const [cart, setCart] = useState([]);
   const [showAllProducts, setShowAllProducts] = useState(false);
-  const [shopOpen, setShopOpen] = useState(false);
+  // The shop is an overlay on this page, but it has its own address: /shop.
+  const [shopOpen, setShopOpen] = useState(startInShop);
   const [shopProduct, setShopProduct] = useState(null);
+  // True when opening the shop added the /shop history entry, so closing can step back over it.
+  const shopPushedRef = useRef(false);
   const openShop = (product = null) => {
     setShopProduct(product);
     setShopOpen(true);
+    if (window.location.pathname !== SHOP_PATH) {
+      window.history.pushState({ dzShop: true }, '', SHOP_PATH);
+      shopPushedRef.current = true;
+    }
   };
+  const closeShop = () => {
+    setShopOpen(false);
+    setShopProduct(null);
+    if (window.location.pathname !== SHOP_PATH) return;
+    if (shopPushedRef.current) {
+      shopPushedRef.current = false;
+      window.history.back();
+    } else {
+      // Landed on /shop directly: swap the address for the home page.
+      window.history.replaceState(null, '', '/');
+    }
+  };
+  // Back and Forward open and close the shop.
+  useEffect(() => {
+    const prev = window.history.scrollRestoration;
+    window.history.scrollRestoration = 'manual';
+    const onPop = () => {
+      const inShop = window.location.pathname === SHOP_PATH;
+      setShopOpen(inShop);
+      if (!inShop) {
+        setShopProduct(null);
+        shopPushedRef.current = false;
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.history.scrollRestoration = prev;
+    };
+  }, []);
   const [testimonialOffset, setTestimonialOffset] = useState(0);
   const [testimonials, setTestimonials] = useState(TESTIMONIALS);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -1000,7 +1040,7 @@ export default function DzoneHome() {
       {shopOpen && (
         <DzoneShop
           initialProduct={shopProduct}
-          onClose={() => { setShopOpen(false); setShopProduct(null); }}
+          onClose={closeShop}
           openModal={setModalMode}
           onSubscribed={() => showToast("Subscribed to D-Zone launches & offers!")}
           onAdd={addToCart}
@@ -1014,6 +1054,7 @@ export default function DzoneHome() {
             setAuthTab('login');
             setModalMode({ type: 'auth' });
           }}
+          onOpenAccount={(tab) => openAccount(tab || 'orders')}
         />
       )}
 
@@ -1082,7 +1123,12 @@ export default function DzoneHome() {
               href="#featured"
               className="dz-btn-primary"
               style={{ width: '100%', justifyContent: 'center' }}
-              onClick={() => { closeOverlays(); setShopOpen(false); }}
+              onClick={(e) => {
+                e.preventDefault();
+                closeOverlays();
+                if (shopOpen) closeShop();
+                setTimeout(() => document.getElementById('featured')?.scrollIntoView({ behavior: 'smooth' }), 60);
+              }}
             >
               <span>Browse Bestsellers</span>
               <img src="/assets/icon-arrow.png" alt="" className="dz-arrow-icon" />
@@ -1134,19 +1180,9 @@ export default function DzoneHome() {
                   setModalMode({ type: 'checkout' });
                 }}
               >
-                <span>Unified D-Zone Checkout</span>
+                <span>Checkout</span>
                 <img src="/assets/icon-arrow.png" alt="" className="dz-arrow-icon" />
               </button>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <a href="/dream-moto-store/#/checkout" className="dz-btn-primary" style={{ justifyContent: 'center' }}>
-                  <span>Moto Checkout</span>
-                  <img src="/assets/icon-arrow.png" alt="" className="dz-arrow-icon" />
-                </a>
-                <a href="/dream-decore/#/checkout" className="dz-btn-ghost" style={{ justifyContent: 'center' }}>
-                  <span>Decore Checkout</span>
-                  <img src="/assets/icon-arrow.png" alt="" className="dz-arrow-icon" />
-                </a>
-              </div>
                 </>
               )}
             </>
@@ -1526,7 +1562,7 @@ export default function DzoneHome() {
                       placeholder="123 MG Road"
                     />
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+                  <div className="dz-form-row3">
                     <div className="dz-form-field">
                       <label>CITY *</label>
                       <input name="city" required defaultValue={checkoutAddr?.city || ''} placeholder="Bengaluru" />

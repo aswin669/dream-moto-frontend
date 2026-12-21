@@ -186,7 +186,15 @@ html { scroll-behavior: smooth; }
 }
 .dz-modal.show { display: block; }
 .dz-modal-close { position: absolute; right: 16px; top: 14px; }
-.dz-form-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 13px; }
+.dz-modal { overflow-x: hidden; }
+.dz-form-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 13px; min-width: 0; }
+/* Inputs shrink with their column instead of keeping the browser's default width. */
+.dz-form-field input:not([type="checkbox"]):not([type="radio"]), .dz-form-field select, .dz-form-field textarea { width: 100%; min-width: 0; box-sizing: border-box; }
+.dz-form-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 480px) {
+  .dz-form-row3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .dz-form-row3 > :first-child { grid-column: 1 / -1; }
+}
 .dz-form-field label { font-size: 11px; font-weight: 700; color: #bbb; }
 .dz-form-field input, .dz-form-field select, .dz-form-field textarea {
   background: #0a0a0a;
@@ -218,26 +226,8 @@ html { scroll-behavior: smooth; }
 .dz-toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* ---------- D-Zone shop (same look as the D-Zone home page) ---------- */
-.az-shop { position: fixed; inset: 0; z-index: 55; background: #fff; overflow-y: auto; font-family: var(--sans); color: var(--ink); font-size: 14px; }
+.az-shop { position: fixed; inset: 0; z-index: 55; overflow-y: auto; color: var(--ink); font-size: 14px; }
 .az-shop button { font-family: inherit; }
-.az-top { position: sticky; top: 0; z-index: 3; height: 76px; display: flex; align-items: center; gap: 20px; padding: 0 clamp(16px, 4vw, 48px); background: #111214; border-bottom: 1px solid #1d1e22; }
-.az-logo { background: none; border: 0; padding: 0; cursor: pointer; display: inline-flex; }
-.az-logo img { display: block; width: 176px; height: 32px; object-fit: contain; }
-.az-search { flex: 1; max-width: 640px; margin: 0 auto; display: flex; height: 40px; border: 1px solid #2c2d31; border-radius: 4px; overflow: hidden; background: #1a1b1e; }
-.az-search select { max-width: 150px; border: 0; border-right: 1px solid #2c2d31; background: #1a1b1e; color: #d4d4d8; padding: 0 10px; font-size: 12px; }
-.az-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: #fff; padding: 0 12px; font-size: 13.5px; outline: none; }
-.az-search input::placeholder { color: #8b8b92; }
-.az-search button { width: 48px; border: 0; background: var(--red); color: #fff; cursor: pointer; }
-.az-search button:hover { background: #c9161b; }
-.az-signin, .az-cart { display: inline-flex; align-items: center; gap: 8px; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 4px; padding: 9px 16px; font-size: 13px; font-weight: 600; cursor: pointer; transition: .2s; white-space: nowrap; }
-.az-signin:hover, .az-cart:hover { background: var(--red); border-color: var(--red); }
-.az-cart-n { background: var(--red); color: #fff; border-radius: 3px; padding: 1px 7px; font-size: 12px; }
-.az-cart:hover .az-cart-n { background: #fff; color: var(--red); }
-.az-strip { display: flex; gap: 26px; overflow-x: auto; padding: 0 clamp(16px, 4vw, 48px); background: #fff; border-bottom: 1px solid var(--border); }
-.az-strip button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 14px 0; color: #333; font-size: 13.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
-.az-strip button:hover { color: var(--red); }
-.az-strip button.on { color: #111; font-weight: 700; border-bottom-color: var(--red); }
-.az-strip-home { margin-left: auto; color: var(--muted) !important; }
 .az-head { max-width: 1240px; margin: 0 auto; padding: 44px clamp(16px, 4vw, 24px) 8px; }
 .az-eyebrow { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .az-eyebrow span { font-size: 10px; font-weight: 700; letter-spacing: 1.6px; color: #333; }
@@ -314,7 +304,7 @@ html { scroll-behavior: smooth; }
 .az-specs { border-collapse: collapse; font-size: 13px; width: 100%; }
 .az-specs th { text-align: left; background: #f7f7f7; padding: 8px 12px; width: 150px; font-weight: 600; }
 .az-specs td { padding: 8px 12px; border-bottom: 1px solid #f0f0f0; }
-.az-buybox { border: 1px solid var(--border); border-radius: 4px; padding: 20px; display: flex; flex-direction: column; gap: 12px; position: sticky; top: 100px; }
+.az-buybox { border: 1px solid var(--border); border-radius: 4px; padding: 20px; display: flex; flex-direction: column; gap: 12px; position: sticky; top: 172px; }
 .az-deliv { margin: 0; font-size: 13px; color: #333; }
 .az-instock { color: #15803d; font-size: 15px; font-weight: 600; margin: 0; }
 .az-outstock { color: #b91c1c; font-size: 13px; margin: 0; }
@@ -326,10 +316,6 @@ html { scroll-behavior: smooth; }
   .az-buybox { position: static; }
 }
 @media (max-width: 760px) {
-  .az-top { gap: 8px; height: auto; padding: 10px 14px; flex-wrap: wrap; }
-  .az-logo img { width: 130px; }
-  .az-search { order: 5; flex-basis: 100%; max-width: none; }
-  .az-search select { display: none; }
   .az-results { grid-template-columns: 1fr; }
   .az-filters { display: none; }
   .az-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }

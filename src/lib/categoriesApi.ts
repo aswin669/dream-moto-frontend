@@ -7,7 +7,6 @@ import type {
   CategoryStatus,
   CategoryStore,
   CategoryStoreImpact,
-  SubcategoryPayload,
 } from "@/types/category";
 
 export { ApiError as CategoryApiError };
@@ -81,19 +80,6 @@ export async function deleteCategory(
     `/api/admin/categories/${encodeURIComponent(id)}`,
     {
       method: "DELETE",
-    }
-  );
-}
-
-export async function createSubcategory(
-  parentId: string,
-  payload: SubcategoryPayload
-): Promise<Category> {
-  return request<Category>(
-    `/api/admin/categories/${encodeURIComponent(parentId)}/subcategories`,
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
     }
   );
 }

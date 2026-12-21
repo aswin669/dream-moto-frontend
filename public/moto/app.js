@@ -820,10 +820,7 @@
           <div style="padding:22px;">
             <div style="font-size:28px; margin-bottom:8px;">${c.icon}</div>
             <h3 style="font:800 28px var(--display); margin:0 0 8px;">${c.name.toUpperCase()}</h3>
-            <p style="color:#aaa; font-size:12px; line-height:1.6; margin:0 0 16px;">${c.description}</p>
-            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:20px;">
-              ${(c.subcategories || []).map(sc => `<span style="background:#202020; border:1px solid #333; font-size:10px; padding:3px 7px; color:#bbb;">${sc}</span>`).join('')}
-            </div>
+            <p style="color:#aaa; font-size:12px; line-height:1.6; margin:0 0 20px;">${c.description}</p>
             <a href="#/shop" class="btn btn-red" style="width:100%;" data-select-cat="${c.id}">EXPLORE ${c.name.toUpperCase()} ↗</a>
           </div>
         </div>
@@ -850,8 +847,11 @@
 
     // Reset local selection
     State.currentDetailProduct = product;
-    State.selectedDetailSize = product.sizes ? product.sizes[0] : 'Standard';
-    State.selectedDetailColor = product.colors ? product.colors[0] : 'Default';
+    const detailOpts = detailOptions(product);
+    const firstVariant = (Array.isArray(product.variants) ? product.variants : [])
+      .find(v => Number(v.stock || 0) > 0) || (product.variants || [])[0];
+    State.selectedDetailSize = (firstVariant && firstVariant.size) || detailOpts.sizes[0] || 'One Size';
+    State.selectedDetailColor = (firstVariant && firstVariant.color) || detailOpts.colors[0] || 'Default';
     State.detailQty = 1;
 
     // Breadcrumbs
@@ -889,23 +889,20 @@
     $('#detailOldPrice').textContent = money(product.old);
     $('#detailDiscount').textContent = `${product.discount}% OFF`;
     $('#detailDesc').textContent = product.description;
+    updateDetailStockBadge(product);
 
     // Color chips
     const colorChips = $('#detailColorChips');
-    if (product.colors && product.colors.length) {
-      colorChips.innerHTML = product.colors.map((c, i) => `
-        <button class="chip-btn ${i === 0 ? 'active' : ''}" data-color-val="${c}">${c}</button>
-      `).join('');
+    if (detailOpts.colors.length) {
+      colorChips.innerHTML = detailOpts.colors.map(c => detailChipHTML(product, 'color', c, State.selectedDetailColor)).join('');
     } else {
       colorChips.innerHTML = `<span style="font-size:12px; color:#888;">Standard Colorway</span>`;
     }
 
     // Size chips
     const sizeChips = $('#detailSizeChips');
-    if (product.sizes && product.sizes.length) {
-      sizeChips.innerHTML = product.sizes.map((s, i) => `
-        <button class="chip-btn ${i === 0 ? 'active' : ''}" data-size-val="${s}">${s}</button>
-      `).join('');
+    if (detailOpts.sizes.length) {
+      sizeChips.innerHTML = detailOpts.sizes.map(s => detailChipHTML(product, 'size', s, State.selectedDetailSize)).join('');
     } else {
       sizeChips.innerHTML = `<button class="chip-btn active" data-size-val="One Size">One Size</button>`;
     }
@@ -1061,8 +1058,12 @@
       }
     }
 
-    const shipping = subtotal >= settings.freeShippingThreshold || subtotal === 0 ? 0 : settings.standardShippingFee;
-    const grandTotal = Math.max(0, subtotal - discount + shipping);
+    // A free-shipping amount of 0 means delivery is never free.
+    const freeFrom = Number(settings.freeShippingThreshold) || 0;
+    // A fixed delivery fee of 0 means the courier's price, known only once a pincode is entered (null).
+    const fixedFee = Number(settings.standardShippingFee) || 0;
+    const shipping = subtotal === 0 || (freeFrom > 0 && subtotal >= freeFrom) ? 0 : (fixedFee > 0 ? fixedFee : null);
+    const grandTotal = Math.max(0, subtotal - discount + (shipping || 0));
 
     updateCartSummaryDisplays(subtotal, discount, shipping, grandTotal);
     return { subtotal, discount, shipping, grandTotal };
@@ -1071,7 +1072,7 @@
   function updateCartSummaryDisplays(subtotal, discount, shipping, grandTotal) {
     if ($('#cartSubtotal')) $('#cartSubtotal').textContent = money(subtotal);
     if ($('#cartDiscount')) $('#cartDiscount').textContent = `- ${money(discount)}`;
-    if ($('#cartShipping')) $('#cartShipping').textContent = shipping === 0 ? 'FREE' : money(shipping);
+    if ($('#cartShipping')) $('#cartShipping').textContent = shipping == null ? 'At checkout' : shipping === 0 ? 'FREE' : money(shipping);
     if ($('#cartGrandTotal')) $('#cartGrandTotal').textContent = money(grandTotal);
 
     // Also update drawers
@@ -1364,7 +1365,7 @@
     } else if (shipping === 0 || (q && q.failed)) {
       // Free order, or the quote could not be fetched: the store's flat fee.
       fee = shipping;
-      label = shipping === 0 ? 'FREE' : money(shipping);
+      label = shipping == null ? 'At checkout' : shipping === 0 ? 'FREE' : money(shipping);
     } else {
       label = 'Enter pincode';
     }
@@ -2730,6 +2731,7 @@
       const pathParts = State.currentRoute.split('/');
       const id = (State.currentDetailProduct && State.currentDetailProduct.id) || pathParts[1];
       if (!id) return;
+      if (!detailSelectionInStock()) { toast('That option is out of stock. Please choose another.'); return; }
       addToCart(id, State.selectedDetailSize, State.selectedDetailColor, State.detailQty);
     };
 
@@ -2738,6 +2740,7 @@
       const pathParts = State.currentRoute.split('/');
       const id = (State.currentDetailProduct && State.currentDetailProduct.id) || pathParts[1];
       if (!id) return;
+      if (!detailSelectionInStock()) { toast('That option is out of stock. Please choose another.'); return; }
       await addToCart(id, State.selectedDetailSize, State.selectedDetailColor, State.detailQty, false);
       if (!getCustomerToken()) {
         State.pendingCheckoutRedirect = true;
@@ -3088,15 +3091,48 @@
   // ADMIN MODALS & ACTIONS
   // =========================================================================
 
+  // Size / colour choices come from the product's variants when it has any.
+  function detailOptions(product) {
+    const uniq = arr => Array.from(new Set(arr.filter(v => v != null && String(v).trim() !== '').map(String)));
+    const vs = Array.isArray(product.variants) ? product.variants : [];
+    if (vs.length) return { sizes: uniq(vs.map(v => v.size)), colors: uniq(vs.map(v => v.color)) };
+    return { sizes: uniq(product.sizes || []), colors: uniq(product.colors || []) };
+  }
+
+  function findDetailVariant(product, size, color) {
+    const vs = Array.isArray(product.variants) ? product.variants : [];
+    const fits = (val, sel) => val == null || val === '' || val === sel;
+    return vs.find(v => fits(v.size, size) && fits(v.color, color)) || null;
+  }
+
+  function detailChipHTML(product, kind, value, selected) {
+    const vs = Array.isArray(product.variants) ? product.variants : [];
+    const withValue = vs.filter(v => v[kind] === value);
+    const soldOut = withValue.length > 0 && withValue.every(v => Number(v.stock || 0) <= 0);
+    const attr = kind === 'size' ? 'data-size-val' : 'data-color-val';
+    const safe = String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    return `<button class="chip-btn ${value === selected ? 'active' : ''}" ${attr}="${safe}"${soldOut ? ' disabled title="Out of stock" style="opacity:.4;text-decoration:line-through;cursor:not-allowed"' : ''}>${safe}</button>`;
+  }
+
+  function detailSelectionInStock() {
+    const product = State.currentDetailProduct;
+    if (!product || !Array.isArray(product.variants) || !product.variants.length) return true;
+    const match = findDetailVariant(product, State.selectedDetailSize, State.selectedDetailColor);
+    return !!match && Number(match.stock || 0) > 0;
+  }
+
   function updateDetailStockBadge(product) {
     const stockBadge = $('#detailStockBadge');
     if (!stockBadge || !product) return;
     let availStock = Number(product.stock || 0);
     let unavailableCombo = false;
     if (Array.isArray(product.variants) && product.variants.length) {
-      const match = product.variants.find(
-        v => v.size === State.selectedDetailSize && v.color === State.selectedDetailColor
-      );
+      const match = findDetailVariant(product, State.selectedDetailSize, State.selectedDetailColor);
+      const priceEl = $('#detailPrice');
+      if (priceEl) {
+        const vp = match && match.price != null && match.price !== '' ? Number(match.price) : null;
+        priceEl.textContent = money(vp != null && !Number.isNaN(vp) ? vp : product.price);
+      }
       if (match) {
         availStock = Number(match.stock || 0);
       } else {

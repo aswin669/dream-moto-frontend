@@ -75,6 +75,43 @@ interface SpecRow {
   value: string;
 }
 
+/** Names of form fields, for the API's per-field validation errors. */
+const FIELD_LABELS: Record<string, string> = {
+  name: "Product Name",
+  slug: "Slug",
+  sku: "SKU",
+  price: "Price",
+  oldPrice: "Old Price",
+  tag: "Badge Tag",
+  image: "Primary image URL",
+  gallery: "Gallery image URLs",
+  description: "Description",
+  weight: "Weight",
+  dimensions: "Dimensions",
+  shippingWeightGrams: "Packed weight (g)",
+  packageLengthCm: "Box length",
+  packageWidthCm: "Box width",
+  packageHeightCm: "Box height",
+  seoTitle: "SEO Title",
+  seoDescription: "SEO Description",
+  variants: "Variants",
+  categoryId: "Category",
+  placements: "Category per storefront",
+  sizes: "Sizes",
+  colors: "Colours",
+  specs: "Specifications",
+};
+
+/** The API error, plus which fields it rejected when it says so. */
+function describeSaveError(err: unknown): string {
+  if (!(err instanceof Error)) return "Failed to save product.";
+  const details = (err as { details?: { fieldErrors?: Record<string, string[]> } }).details;
+  const fields = details?.fieldErrors ? Object.entries(details.fieldErrors) : [];
+  if (!fields.length) return err.message;
+  const parts = fields.map(([key, msgs]) => `${FIELD_LABELS[key] ?? key}: ${(msgs ?? [])[0] ?? "invalid"}`);
+  return `${err.message}. Check: ${parts.join("; ")}`;
+}
+
 export function ProductFormDialog({
   open,
   onClose,
@@ -97,9 +134,9 @@ export function ProductFormDialog({
 }) {
   // New products start with no storefront: the admin picks them explicitly.
   const [stores, setStores] = useState<CategoryStore[]>([]);
-  // Category + subcategory chosen for each ticked storefront.
+  // Category chosen for each ticked storefront.
   const [place, setPlace] = useState<
-    Partial<Record<CategoryStore, { categoryId: string; subcategoryId: string }>>
+    Partial<Record<CategoryStore, { categoryId: string }>>
   >({});
   // Only used while no storefront is ticked (a Draft still needs a category).
   const [draftCategoryId, setDraftCategoryId] = useState("");
@@ -142,15 +179,8 @@ export function ProductFormDialog({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Only top-level categories can hold products; subcategories are picked
-  // separately below.
-  const topLevelCategories = useMemo(
-    () => categories.filter((c) => !c.parentId),
-    [categories]
-  );
-
   const categoriesFor = (store: CategoryStore, keepId?: string) =>
-    topLevelCategories.filter(
+    categories.filter(
       (c) => c.id === keepId || storesOf(c).includes(store)
     );
 
@@ -160,8 +190,8 @@ export function ProductFormDialog({
     ? place[stores[0]]?.categoryId || ""
     : draftCategoryId;
   const selectedCategory = useMemo(
-    () => topLevelCategories.find((c) => c.id === mainCategoryId) || null,
-    [topLevelCategories, mainCategoryId]
+    () => categories.find((c) => c.id === mainCategoryId) || null,
+    [categories, mainCategoryId]
   );
 
   useEffect(() => {
@@ -170,21 +200,10 @@ export function ProductFormDialog({
     if (editing) {
       setStores(storesOf(editing));
       setDraftCategoryId(editing.categoryId || "");
-      // Older records may carry only the subcategory name; match it to a row.
-      const editCat = categories.find((c) => c.id === editing.categoryId);
-      const byName = editing.subcategory?.trim().toLowerCase();
-      const mainSub =
-        editing.subcategoryId ||
-        (byName
-          ? editCat?.children?.find((ch) => ch.name.toLowerCase() === byName)?.id
-          : undefined) ||
-        "";
       const next: typeof place = {};
       for (const st of storesOf(editing)) {
         const pl = editing.placements?.find((p) => p.store === st);
-        next[st] = pl
-          ? { categoryId: pl.categoryId, subcategoryId: pl.subcategoryId || "" }
-          : { categoryId: editing.categoryId || "", subcategoryId: mainSub };
+        next[st] = { categoryId: pl ? pl.categoryId : editing.categoryId || "" };
       }
       setPlace(next);
       setName(editing.name);
@@ -230,7 +249,7 @@ export function ProductFormDialog({
       );
     } else {
       setStores(defaultStore ? [defaultStore] : []);
-      setPlace(defaultStore ? { [defaultStore]: { categoryId: "", subcategoryId: "" } } : {});
+      setPlace(defaultStore ? { [defaultStore]: { categoryId: "" } } : {});
       setDraftCategoryId("");
       setName("");
       setSlug("");
@@ -280,13 +299,13 @@ export function ProductFormDialog({
       // Start from the category already chosen elsewhere if it is also on
       // this storefront; otherwise the admin picks one.
       const carry = stores.map((s) => place[s]?.categoryId).find(Boolean);
-      const carryCat = topLevelCategories.find((c) => c.id === carry);
+      const carryCat = categories.find((c) => c.id === carry);
       const fits = carryCat && storesOf(carryCat).includes(targetStore);
-      nextPlace[targetStore] = { categoryId: fits ? carryCat.id : "", subcategoryId: "" };
+      nextPlace[targetStore] = { categoryId: fits ? carryCat.id : "" };
     }
     setPlace(nextPlace);
     if (!editing && !skuEdited && nextStores.length > 0) {
-      const first = topLevelCategories.find(
+      const first = categories.find(
         (c) => c.id === nextPlace[nextStores[0]]?.categoryId
       );
       setSku(skuFor(nextStores[0], first));
@@ -294,17 +313,8 @@ export function ProductFormDialog({
   };
 
   const handleCategoryChange = (store: CategoryStore, nextCatId: string) => {
-    const nextCat = topLevelCategories.find((c) => c.id === nextCatId);
-    const keepSub = nextCat?.children?.some(
-      (ch) => ch.id === place[store]?.subcategoryId
-    );
-    setPlace({
-      ...place,
-      [store]: {
-        categoryId: nextCatId,
-        subcategoryId: keepSub ? place[store]!.subcategoryId : "",
-      },
-    });
+    const nextCat = categories.find((c) => c.id === nextCatId);
+    setPlace({ ...place, [store]: { categoryId: nextCatId } });
     if (!editing && !skuEdited && store === stores[0]) {
       setSku(skuFor(store, nextCat));
     }
@@ -361,6 +371,25 @@ export function ProductFormDialog({
       return;
     }
 
+    // Shipping fields: whole grams, box sizes above 0.
+    if (shipGrams.trim()) {
+      const g = Math.round(Number(shipGrams));
+      if (!Number.isFinite(g) || g < 1 || g > 100000) {
+        setError("Packed weight must be in grams, between 1 and 100000 (e.g. 250 for 250 g, 1500 for 1.5 kg).");
+        return;
+      }
+    }
+    for (const [label, v] of [
+      ["Box length", boxLength],
+      ["Box width", boxWidth],
+      ["Box height", boxHeight],
+    ] as const) {
+      if (v.trim() && !(Number(v) > 0 && Number(v) <= 500)) {
+        setError(`${label} must be between 0.1 and 500 cm, or left empty.`);
+        return;
+      }
+    }
+
     const nonEmptyImages = imageSlots.map((s) => s.trim()).filter(Boolean);
     if (nonEmptyImages.length === 0) {
       setError("Please provide at least one primary product image.");
@@ -378,9 +407,9 @@ export function ProductFormDialog({
     const cleanedVariants = variants
       .filter((v) => v.size.trim() || v.color.trim() || v.sku.trim())
       .map((v) => ({
-        size: v.size.trim(),
-        color: v.color.trim(),
-        sku: v.sku.trim(),
+        size: v.size.trim() || null,
+        color: v.color.trim() || null,
+        sku: v.sku.trim() || null,
         ...(v.price != null && !Number.isNaN(Number(v.price))
           ? { price: Number(v.price) }
           : {}),
@@ -394,11 +423,9 @@ export function ProductFormDialog({
       stores,
       store: stores[0],
       categoryId: mainCategoryId,
-      subcategoryId: stores.length ? place[stores[0]]?.subcategoryId || null : null,
       placements: stores.map((st) => ({
         store: st,
         categoryId: place[st]!.categoryId,
-        subcategoryId: place[st]!.subcategoryId || null,
       })),
       name: name.trim(),
       slug: (slug.trim() || toSlug(name)).toLowerCase(),
@@ -459,7 +486,7 @@ export function ProductFormDialog({
       if (statusCode === 401 || statusCode === 403) {
         onAuthError?.();
       }
-      setError(err instanceof Error ? err.message : "Failed to save product.");
+      setError(describeSaveError(err));
     } finally {
       setSubmitting(false);
     }
@@ -523,7 +550,7 @@ export function ProductFormDialog({
           )}
         </div>
 
-        {/* Category + Subcategory, one row per ticked storefront */}
+        {/* Category, one row per ticked storefront */}
         <div className="space-y-3">
           {stores.length === 0 ? (
             <div>
@@ -536,7 +563,7 @@ export function ProductFormDialog({
                 onChange={(e) => setDraftCategoryId(e.target.value)}
               >
                 <option value="">Select category...</option>
-                {topLevelCategories.map((c) => (
+                {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name} ({storesOf(c).map(storefrontLabel).join(", ")})
                   </option>
@@ -545,14 +572,12 @@ export function ProductFormDialog({
             </div>
           ) : (
             stores.map((st) => {
-              const cur = place[st] ?? { categoryId: "", subcategoryId: "" };
-              const cat = topLevelCategories.find((c) => c.id === cur.categoryId);
-              const subs = cat?.children ?? [];
+              const cur = place[st] ?? { categoryId: "" };
               const options = categoriesFor(st, cur.categoryId);
               return (
                 <div
                   key={st}
-                  className="rounded-lg border border-[#E5E7EB] p-3 grid grid-cols-1 sm:grid-cols-2 gap-3"
+                  className="rounded-lg border border-[#E5E7EB] p-3"
                 >
                   <div>
                     <label className="block text-xs font-medium text-[#374151] mb-1">
@@ -576,35 +601,6 @@ export function ProductFormDialog({
                         in Categories first.
                       </p>
                     )}
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-[#374151] mb-1">
-                      Subcategory
-                    </label>
-                    <Select
-                      value={cur.subcategoryId}
-                      onChange={(e) =>
-                        setPlace({
-                          ...place,
-                          [st]: { ...cur, subcategoryId: e.target.value },
-                        })
-                      }
-                      disabled={!cat || subs.length === 0}
-                    >
-                      <option value="">
-                        {!cat
-                          ? "Select a category first"
-                          : subs.length === 0
-                            ? "No subcategories"
-                            : "None"}
-                      </option>
-                      {subs.map((sub) => (
-                        <option key={sub.id} value={sub.id}>
-                          {sub.name}
-                          {sub.status !== "Active" ? " (inactive)" : ""}
-                        </option>
-                      ))}
-                    </Select>
                   </div>
                 </div>
               );

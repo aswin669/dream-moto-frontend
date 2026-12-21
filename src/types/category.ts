@@ -38,11 +38,6 @@ export interface Category {
   image: string;
   bannerImage?: string | null;
   description: string;
-  subcategories: string[];
-  /** Null for top-level categories. */
-  parentId?: string | null;
-  /** Subcategory rows; present on top-level categories. */
-  children?: Category[];
   seoTitle?: string | null;
   seoDescription?: string | null;
   status: CategoryStatus;
@@ -62,7 +57,6 @@ export interface CategoryPayload {
   image?: string;
   bannerImage?: string;
   description?: string;
-  subcategories: string[];
   status: CategoryStatus;
   isVisible?: boolean;
   sortOrder: number;
@@ -70,16 +64,6 @@ export interface CategoryPayload {
   seoDescription?: string | null;
   /** Required (true) to remove a storefront from a category that has products. */
   confirmStoreRemoval?: boolean;
-}
-
-export interface SubcategoryPayload {
-  name: string;
-  slug?: string;
-  image?: string | null;
-  description?: string | null;
-  status?: CategoryStatus;
-  isVisible?: boolean;
-  sortOrder?: number;
 }
 
 /** What removing one storefront from a category would affect. */

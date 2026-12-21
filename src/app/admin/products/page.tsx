@@ -74,7 +74,6 @@ export default function AdminProductsPage() {
 
   const [storeFilter, setStoreFilter] = useState<"All" | CategoryStore>("All");
   const [categoryFilter, setCategoryFilter] = useState("All");
-  const [subcategoryFilter, setSubcategoryFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState<"All" | ProductStatus>("All");
   const [featuredOnly, setFeaturedOnly] = useState(false);
   const [stockFilter, setStockFilter] = useState<"All" | "in" | "low" | "out">(
@@ -101,7 +100,6 @@ export default function AdminProductsPage() {
   useEffect(() => {
     setStoreFilter(selectedBrand === "all" ? "All" : selectedBrand);
     setCategoryFilter("All");
-    setSubcategoryFilter("All");
     setPage(1);
   }, [selectedBrand]);
 
@@ -150,8 +148,6 @@ export default function AdminProductsPage() {
       const result = await listProducts({
         store: storeFilter === "All" ? undefined : storeFilter,
         categoryId: categoryFilter === "All" ? undefined : categoryFilter,
-        subcategoryId:
-          subcategoryFilter === "All" ? undefined : subcategoryFilter,
         status: statusFilter === "All" ? undefined : statusFilter,
         isFeatured: featuredOnly ? true : undefined,
         stock: stockFilter === "All" ? undefined : stockFilter,
@@ -184,7 +180,6 @@ export default function AdminProductsPage() {
   }, [
     storeFilter,
     categoryFilter,
-    subcategoryFilter,
     statusFilter,
     featuredOnly,
     stockFilter,
@@ -278,9 +273,6 @@ export default function AdminProductsPage() {
     storeFilter === "All"
       ? categories
       : categories.filter((c) => storesOf(c).includes(storeFilter));
-
-  const subcategoriesForSelect =
-    categories.find((c) => c.id === categoryFilter)?.children ?? [];
 
   const toggleSelected = (id: string) => {
     setSelectedIds((prev) => {
@@ -417,7 +409,6 @@ export default function AdminProductsPage() {
             </div>
             <div className="text-xs text-[#6B7280] mt-1">
               {row.category?.name || "—"}
-              {row.subcategory ? ` · ${row.subcategory}` : ""}
             </div>
           </div>
         );
@@ -618,7 +609,6 @@ export default function AdminProductsPage() {
                   value={categoryFilter}
                   onChange={(e) => {
                     setCategoryFilter(e.target.value);
-                    setSubcategoryFilter("All");
                     setPage(1);
                   }}
                   className="w-40"
@@ -627,23 +617,6 @@ export default function AdminProductsPage() {
                   {filteredCategoriesForSelect.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
-                    </option>
-                  ))}
-                </Select>
-
-                <Select
-                  value={subcategoryFilter}
-                  onChange={(e) => {
-                    setSubcategoryFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  disabled={subcategoriesForSelect.length === 0}
-                  className="w-40"
-                >
-                  <option value="All">All Subcategories</option>
-                  {subcategoriesForSelect.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
                     </option>
                   ))}
                 </Select>

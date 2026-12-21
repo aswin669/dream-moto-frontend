@@ -33,7 +33,6 @@ export async function listProducts(
   const params = new URLSearchParams();
   if (query?.store) params.set("store", query.store);
   if (query?.categoryId) params.set("categoryId", query.categoryId);
-  if (query?.subcategoryId) params.set("subcategoryId", query.subcategoryId);
   if (query?.status) params.set("status", query.status);
   if (typeof query?.isFeatured === "boolean") {
     params.set("isFeatured", String(query.isFeatured));

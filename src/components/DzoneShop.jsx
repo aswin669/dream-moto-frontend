@@ -4,9 +4,13 @@ import { useEffect, useState } from 'react';
 import { getPublicCategories, getPublicProducts, getStorefrontHome } from '@/lib/publicApi';
 import '../app/dzone-market.css';
 import DzoneFooter from './DzoneFooter';
+import DzoneReviews from './DzoneReviews';
+import { optionAvailable, priceFor, productOptions, stockFor } from '@/lib/productOptions';
 import {
   BusinessBanner,
+  CategoryBand,
   CategoryTiles,
+  FeatureRow,
   HeroBanners,
   HomeSkeleton,
   LoadError,
@@ -14,6 +18,7 @@ import {
   ProductGrid,
   ProductRail,
   Section,
+  ShopHeader,
   StoreCards,
   TrustStrip,
 } from './DzoneShopSections';
@@ -59,6 +64,8 @@ export default function DzoneShop({
   onToggleWishlist,
   user,
   onSignIn,
+  // Opens the account dashboard on a tab ('orders', 'wishlist', ...); asks to sign in first.
+  onOpenAccount,
   initialCategory = '',
   initialProduct = null,
   // For the main-site footer: opens the home page's modals, and the subscribe toast.
@@ -192,6 +199,12 @@ export default function DzoneShop({
     scrollTop();
   };
 
+  // "Today's deals": the landing page's deals row.
+  const showDeals = () => {
+    if (!landing || detail) goLanding();
+    setTimeout(() => document.getElementById('dzs-deals')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  };
+
   const pickFromLanding = (slug) => {
     pickCategory(slug);
     scrollTop();
@@ -223,16 +236,22 @@ export default function DzoneShop({
     setDetail(p);
     setError('');
     setActiveImg(p.image || '');
-    setSize(Array.isArray(p.sizes) && p.sizes.length === 1 ? p.sizes[0] : '');
-    setColor(Array.isArray(p.colors) && p.colors.length === 1 ? p.colors[0] : '');
+    const opts = productOptions(p);
+    setSize(opts.sizes.length === 1 ? opts.sizes[0] : '');
+    setColor(opts.colors.length === 1 ? opts.colors[0] : '');
   };
 
   // Returns true when the item went into the cart.
   const addFromDetail = () => {
-    const needSize = Array.isArray(detail.sizes) && detail.sizes.length > 0;
-    const needColor = Array.isArray(detail.colors) && detail.colors.length > 0;
+    const opts = productOptions(detail);
+    const needSize = opts.sizes.length > 0;
+    const needColor = opts.colors.length > 0;
     if ((needSize && !size) || (needColor && !color)) {
       setError(`Please choose ${needSize && !size ? 'a size' : 'a colour'} first.`);
+      return false;
+    }
+    if (stockFor(detail, size, color) <= 0) {
+      setError('That option is out of stock. Please choose another.');
       return false;
     }
     setError('');
@@ -240,7 +259,33 @@ export default function DzoneShop({
     return true;
   };
 
-  const inStock = (p) => (p.stock ?? 1) > 0;
+  // On the product page, stock follows the chosen size/colour.
+  const inStock = (p) => (p === detail ? stockFor(p, size, color) : Number(p.stock ?? 1)) > 0;
+  const detailOpts = detail ? productOptions(detail) : { sizes: [], colors: [] };
+  const detailPrice = detail ? priceFor(detail, size, color) : 0;
+  // A picker for one option kind; choices that are sold out with the other pick are disabled.
+  const optionSelect = (kind, label, values, value, setValue) => (
+    <label className="az-opt">
+      <b>{label}</b>
+      <select
+        value={value}
+        onChange={(e) => {
+          setValue(e.target.value);
+          setError('');
+        }}
+      >
+        <option value="">Select</option>
+        {values.map((v) => {
+          const ok = optionAvailable(detail, kind, v, size, color);
+          return (
+            <option key={v} value={v} disabled={!ok}>
+              {v}{ok ? '' : ' (out of stock)'}
+            </option>
+          );
+        })}
+      </select>
+    </label>
+  );
   const off = (p) => {
     const old = Number(p.oldPrice || 0);
     return old > p.price ? Math.round((1 - p.price / old) * 100) : 0;
@@ -251,68 +296,30 @@ export default function DzoneShop({
 
   return (
     <div className="az-shop" role="dialog" aria-label="D-Zone Shop">
-      {/* Top bar */}
-      <header className="az-top">
-        <button type="button" className="az-logo" aria-label="D-ZONE home" onClick={() => { setDetail(null); onClose(); }}>
-          <img src="/assets/dzone-logo.png" alt="D-ZONE" />
-        </button>
-        <form
-          className="az-search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setQuery(search.trim());
-            setPage(1);
-            setDetail(null);
-          }}
-        >
-          <select
-            value={category}
-            onChange={(e) => pickCategory(e.target.value)}
-            aria-label="Search in category"
-          >
-            <option value="">All</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.slug}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <input
-            type="search"
-            placeholder="Search D-Zone"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <button type="submit" aria-label="Search">🔍</button>
-        </form>
-        <button type="button" className="az-signin" onClick={onSignIn}>
-          {user ? `Hi, ${String(user.name || '').split(' ')[0]}` : 'Sign In'}
-        </button>
-        <button type="button" className="az-cart" onClick={onOpenCart}>
-          <span className="az-cart-n">{cartCount}</span>
-          <span>Cart</span>
-        </button>
-      </header>
-
-      {/* Category strip */}
-      <nav className="az-strip" aria-label="Categories">
-        <button type="button" className={landing && !detail ? 'on' : ''} onClick={goLanding}>
-          All
-        </button>
-        {categories.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            className={category === c.slug ? 'on' : ''}
-            onClick={() => pickCategory(c.slug)}
-          >
-            {c.name}
-          </button>
-        ))}
-        <button type="button" className="az-strip-home" onClick={onClose}>
-          ← Back to D-Zone home
-        </button>
-      </nav>
+      <ShopHeader
+        categories={categories}
+        category={category}
+        search={search}
+        onSearchChange={setSearch}
+        onSearch={() => {
+          setQuery(search.trim());
+          setPage(1);
+          setDetail(null);
+          scrollTop();
+        }}
+        onCategory={(slug) => { pickCategory(slug); scrollTop(); }}
+        onAllCategories={() => { setCategory(''); showAll(); }}
+        onDeals={showDeals}
+        onLogo={() => { setDetail(null); onClose(); }}
+        user={user}
+        onAccount={() => (onOpenAccount ? onOpenAccount(user ? 'orders' : undefined) : onSignIn())}
+        onWishlist={() => (onOpenAccount ? onOpenAccount('wishlist') : onSignIn())}
+        wishlistCount={wishlist.length}
+        onCart={onOpenCart}
+        cartCount={cartCount}
+        onTrack={openModal ? () => openModal({ type: 'track' }) : undefined}
+        onContact={openModal ? () => openModal({ type: 'enquiry', title: 'Contact Us' }) : undefined}
+      />
 
       {detail ? (
         /* ---------------- Product page ---------------- */
@@ -345,11 +352,24 @@ export default function DzoneShop({
 
             <div className="az-pdp-info">
               <h1>{detail.name}</h1>
-              <Stars value={detail.rating} count={detail.ratingCount} />
+              <a
+                href="#dz-reviews"
+                className="az-rating-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  document.getElementById('dz-reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+              >
+                {detail.ratingCount ? (
+                  <Stars value={detail.rating} count={detail.ratingCount} />
+                ) : (
+                  <span className="az-rating-none">Be the first to review</span>
+                )}
+              </a>
               <hr />
               <div className="az-pdp-price">
                 {off(detail) > 0 && <span className="az-off">-{off(detail)}%</span>}
-                <span className="az-price-big">{money(detail.price)}</span>
+                <span className="az-price-big">{money(detailPrice)}</span>
               </div>
               {off(detail) > 0 && (
                 <p className="az-mrp">
@@ -357,28 +377,8 @@ export default function DzoneShop({
                 </p>
               )}
               <p className="az-tax">Inclusive of all taxes</p>
-              {Array.isArray(detail.sizes) && detail.sizes.length > 0 && (
-                <label className="az-opt">
-                  <b>Size</b>
-                  <select value={size} onChange={(e) => setSize(e.target.value)}>
-                    <option value="">Select</option>
-                    {detail.sizes.map((s) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {Array.isArray(detail.colors) && detail.colors.length > 0 && (
-                <label className="az-opt">
-                  <b>Colour</b>
-                  <select value={color} onChange={(e) => setColor(e.target.value)}>
-                    <option value="">Select</option>
-                    {detail.colors.map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
+              {detailOpts.sizes.length > 0 && optionSelect('size', 'Size', detailOpts.sizes, size, setSize)}
+              {detailOpts.colors.length > 0 && optionSelect('color', 'Colour', detailOpts.colors, color, setColor)}
               {detail.description && (
                 <>
                   <h3 className="az-about">About this item</h3>
@@ -400,7 +400,7 @@ export default function DzoneShop({
             </div>
 
             <aside className="az-buybox">
-              <div className="az-price-big">{money(detail.price)}</div>
+              <div className="az-price-big">{money(detailPrice)}</div>
               <p className="az-deliv">
                 <b>FREE delivery</b> on eligible orders. Delivery charge, if any, is shown at checkout.
               </p>
@@ -427,65 +427,85 @@ export default function DzoneShop({
               <p className="az-sold">Sold by <b>D-Zone</b></p>
             </aside>
           </div>
+          <DzoneReviews product={detail} user={user} />
         </div>
       ) : landing ? (
         /* ---------------- Landing (marketplace) ---------------- */
-        <div className="dzm-landing">
-          {homeError ? (
-            <LoadError
-              message={`We couldn't load the shop. ${homeError}`}
-              onRetry={() => setHomeAttempt((n) => n + 1)}
-            />
-          ) : !home ? (
-            <HomeSkeleton />
-          ) : (
-            <HeroBanners banners={home.banners} onShopAll={showAll} />
-          )}
+        <div className="dzs-landing">
+          <div className="dzs-wrap dzs-stack">
+            {homeError ? (
+              <LoadError
+                message={`We couldn't load the shop. ${homeError}`}
+                onRetry={() => setHomeAttempt((n) => n + 1)}
+              />
+            ) : !home ? (
+              <HomeSkeleton />
+            ) : (
+              <HeroBanners banners={home.banners} onShopAll={showAll} />
+            )}
+
+            {home && home.categories.length > 0 && (
+              <Section title="Shop by Category" onAction={showAll} action="View all categories">
+                <CategoryTiles categories={home.categories} onCategory={pickFromLanding} />
+              </Section>
+            )}
+
+            {home && <TrustStrip />}
+
+            {home && home.deals.length > 0 && (
+              <Section
+                id="dzs-deals"
+                title="Today's Best Deals"
+                subtitle="Limited-time offers on customer favourites"
+                onAction={showAll}
+                action="View all deals"
+              >
+                <ProductRail products={home.deals} {...cardProps} />
+              </Section>
+            )}
+
+            {home && <StoreCards onShopAll={showAll} />}
+
+            {home && home.topPicks.length > 0 && (
+              <Section title="Top Picks For You" subtitle="Handpicked from across D-Zone" onAction={showAll}>
+                <ProductGrid products={home.topPicks} {...cardProps} />
+              </Section>
+            )}
+
+            {home && home.priceBands.length > 0 && (
+              <Section title="Shop by Price">
+                <PriceTiles bands={home.priceBands} onPick={pickMaxPrice} />
+              </Section>
+            )}
+          </div>
+
+          {/* Category rows alternate between a full-width band and a banner + product panel. */}
+          {home &&
+            home.categoryRows.map((row, i) =>
+              i % 2 === 0 ? (
+                <CategoryBand
+                  key={row.category.id}
+                  title={row.category.name}
+                  products={row.products}
+                  onOpen={cardProps.onOpen}
+                  onViewAll={() => pickFromLanding(row.category.slug)}
+                />
+              ) : (
+                <div key={row.category.id} className="dzs-wrap">
+                  <FeatureRow
+                    category={row.category}
+                    products={row.products}
+                    onShop={() => pickFromLanding(row.category.slug)}
+                    {...cardProps}
+                  />
+                </div>
+              )
+            )}
 
           {home && (
-            <>
-              {home.categories.length > 0 && (
-                <Section title="Shop by category" onAction={showAll} action="All products">
-                  <CategoryTiles categories={home.categories} onCategory={pickFromLanding} />
-                </Section>
-              )}
-
-              {home.deals.length > 0 && (
-                <Section title="Today's best deals" tone="deal" onAction={showAll}>
-                  <ProductRail products={home.deals} {...cardProps} />
-                </Section>
-              )}
-
-              <section className="dzm-section">
-                <div className="dzm-wrap">
-                  <StoreCards onShopAll={showAll} />
-                </div>
-              </section>
-
-              {home.topPicks.length > 0 && (
-                <Section title="Top picks for you" onAction={showAll}>
-                  <ProductGrid products={home.topPicks} {...cardProps} />
-                </Section>
-              )}
-
-              {home.priceBands.length > 0 && (
-                <Section title="Shop by price">
-                  <PriceTiles bands={home.priceBands} onPick={pickMaxPrice} />
-                </Section>
-              )}
-
-              {home.categoryRows.map((row) => (
-                <Section
-                  key={row.category.id}
-                  title={`Best of ${row.category.name}`}
-                  onAction={() => pickFromLanding(row.category.slug)}
-                >
-                  <ProductRail products={row.products} {...cardProps} />
-                </Section>
-              ))}
-
+            <div className="dzs-wrap dzs-stack">
               {home.bestsellers.length > 0 && (
-                <Section title="Bestsellers" tone="soft" onAction={showAll}>
+                <Section title="Bestsellers" subtitle="What D-Zone customers buy most" onAction={showAll}>
                   <ProductRail products={home.bestsellers} {...cardProps} />
                 </Section>
               )}
@@ -495,14 +515,12 @@ export default function DzoneShop({
               )}
 
               {home.newArrivals.length > 0 && (
-                <Section title="New arrivals" onAction={showAll}>
+                <Section title="Explore Your Interests" subtitle="New arrivals on D-Zone" onAction={showAll}>
                   <ProductGrid products={home.newArrivals} {...cardProps} />
                 </Section>
               )}
-            </>
+            </div>
           )}
-
-          <TrustStrip />
         </div>
       ) : (
         /* ---------------- Results (category, search, price or "View all") ---------------- */
@@ -598,7 +616,9 @@ export default function DzoneShop({
               </div>
             </div>
           </section>
-          <TrustStrip />
+          <div className="dzm-wrap dzm-trust-wrap">
+            <TrustStrip />
+          </div>
         </div>
       )}
 

@@ -29,15 +29,12 @@ export interface ProductVariant {
 export interface ProductPlacement {
   store: CategoryStore;
   categoryId: string;
-  subcategoryId?: string | null;
   category?: { id: string; name: string; slug: string } | null;
-  subcategory?: { id: string; name: string; slug: string } | null;
 }
 
 export interface ProductPlacementInput {
   store: CategoryStore;
   categoryId: string;
-  subcategoryId?: string | null;
 }
 
 export interface Product {
@@ -46,8 +43,6 @@ export interface Product {
   stores?: CategoryStore[];
   categoryId: string;
   category?: ProductCategorySummary | null;
-  subcategory?: string;
-  subcategoryId?: string | null;
   /** Category per storefront; falls back to categoryId where absent. */
   placements?: ProductPlacement[];
   name: string;
@@ -89,9 +84,6 @@ export interface ProductPayload {
   store?: CategoryStore;
   stores: CategoryStore[];
   categoryId: string;
-  subcategory?: string;
-  /** Subcategory row id; null clears it. Takes precedence over `subcategory`. */
-  subcategoryId?: string | null;
   /** Category per ticked storefront. */
   placements?: ProductPlacementInput[];
   name: string;
@@ -121,13 +113,17 @@ export interface ProductPayload {
   seoTitle?: string | null;
   seoDescription?: string | null;
   stock?: number;
-  variants?: ProductVariant[];
+  /** Blank size/colour/SKU are sent as null (the API rejects empty strings). */
+  variants?: Array<Omit<ProductVariant, "size" | "color" | "sku"> & {
+    size: string | null;
+    color: string | null;
+    sku: string | null;
+  }>;
 }
 
 export interface ProductListQuery {
   store?: CategoryStore;
   categoryId?: string;
-  subcategoryId?: string;
   status?: ProductStatus;
   isFeatured?: boolean;
   isNewArrival?: boolean;
