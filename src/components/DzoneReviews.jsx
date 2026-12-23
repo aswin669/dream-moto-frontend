@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getProductReviews, submitProductReview } from '@/lib/reviewsApi';
 
 const LABELS = ['', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent'];
@@ -28,9 +28,12 @@ function formatDate(iso) {
  * a 5-to-1 star breakdown, approved reviews, and a form to write one. New
  * reviews wait for admin approval (Admin → Reports) before they show.
  */
-export default function DzoneReviews({ product, user }) {
-  const [reviews, setReviews] = useState([]);
-  const [loading, setLoading] = useState(true);
+export default function DzoneReviews({ product, user, initialReviews = null }) {
+  // initialReviews: approved reviews loaded on the server for this product, so
+  // they're in the first HTML (and match the page's structured data).
+  const [reviews, setReviews] = useState(() => (Array.isArray(initialReviews) ? initialReviews : []));
+  const [loading, setLoading] = useState(!Array.isArray(initialReviews));
+  const skipFirstFetchRef = useRef(Array.isArray(initialReviews));
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [formOpen, setFormOpen] = useState(false);
@@ -44,6 +47,10 @@ export default function DzoneReviews({ product, user }) {
   const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
+    if (skipFirstFetchRef.current) {
+      skipFirstFetchRef.current = false;
+      return undefined;
+    }
     let active = true;
     setLoading(true);
     setLoadError('');
@@ -223,7 +230,8 @@ export default function DzoneReviews({ product, user }) {
                     <StarRow value={r.rating} size={14} />
                     {r.title && <b>{r.title}</b>}
                   </div>
-                  {r.createdAt && <p className="dzr-date">Reviewed on {formatDate(r.createdAt)}</p>}
+                  {/* Server (UTC) and browser time zones can differ by a day. */}
+                  {r.createdAt && <p className="dzr-date" suppressHydrationWarning>Reviewed on {formatDate(r.createdAt)}</p>}
                   <p className="dzr-text">{r.comment}</p>
                 </li>
               );

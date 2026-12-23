@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getPublicCategories, getPublicProducts, getStorefrontHome } from '@/lib/publicApi';
 import '../app/dzone-market.css';
 import DzoneFooter from './DzoneFooter';
 import DzoneReviews from './DzoneReviews';
 import { optionAvailable, priceFor, productOptions, stockFor } from '@/lib/productOptions';
+import { productPath } from '@/lib/seo/site';
 import {
   BusinessBanner,
   CategoryBand,
@@ -55,6 +56,15 @@ function Stars({ value = 0, count }) {
  * ticked for D-Zone and filed under a D-Zone category are listed. Cart and
  * checkout belong to DzoneHome.
  */
+const SHOP_PATH = '/shop';
+
+/** The only choice for a size/colour picker, pre-selected; '' when there are several (or none). */
+function singleOption(p, kind) {
+  if (!p) return '';
+  const list = productOptions(p)[kind];
+  return list.length === 1 ? list[0] : '';
+}
+
 export default function DzoneShop({
   onClose,
   onAdd,
@@ -68,6 +78,8 @@ export default function DzoneShop({
   onOpenAccount,
   initialCategory = '',
   initialProduct = null,
+  // Approved reviews for initialProduct, loaded on the server (/shop/[slug]).
+  initialReviews = null,
   // For the main-site footer: opens the home page's modals, and the subscribe toast.
   openModal,
   onSubscribed,
@@ -94,10 +106,15 @@ export default function DzoneShop({
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [detail, setDetail] = useState(null);
-  const [activeImg, setActiveImg] = useState('');
-  const [size, setSize] = useState('');
-  const [color, setColor] = useState('');
+  // Seeded from initialProduct so /shop/[slug] renders the product page on the server.
+  const [detail, setDetail] = useState(initialProduct);
+  const [activeImg, setActiveImg] = useState(initialProduct?.image || '');
+  const [size, setSize] = useState(() => singleOption(initialProduct, 'sizes'));
+  const [color, setColor] = useState(() => singleOption(initialProduct, 'colors'));
+  // Products shown so far, by page address, so Back/Forward can reopen them.
+  const visitedRef = useRef(
+    new Map(initialProduct?.slug ? [[productPath(initialProduct.slug), initialProduct]] : [])
+  );
 
   useEffect(() => {
     let active = true;
@@ -172,6 +189,37 @@ export default function DzoneShop({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialProduct]);
 
+  // A product page has its own address, /shop/<slug>. Leaving it (Back, a
+  // category, search, Escape...) returns the address to /shop.
+  useEffect(() => {
+    if (detail) return;
+    if (!window.location.pathname.startsWith(`${SHOP_PATH}/`)) return;
+    if (window.history.state?.dzProduct) window.history.back();
+    else window.history.replaceState(null, '', SHOP_PATH);
+  }, [detail]);
+
+  // Back/Forward between the list and a product page.
+  useEffect(() => {
+    const onPop = () => {
+      const path = window.location.pathname;
+      if (path === SHOP_PATH) {
+        setDetail(null);
+        return;
+      }
+      if (!path.startsWith(`${SHOP_PATH}/`)) return;
+      const seen = visitedRef.current.get(path);
+      if (seen) {
+        openDetail(seen);
+      } else {
+        window.history.replaceState(null, '', SHOP_PATH);
+        setDetail(null);
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const pickCategory = (slug) => {
     setCategory(slug);
     setPage(1);
@@ -236,9 +284,15 @@ export default function DzoneShop({
     setDetail(p);
     setError('');
     setActiveImg(p.image || '');
-    const opts = productOptions(p);
-    setSize(opts.sizes.length === 1 ? opts.sizes[0] : '');
-    setColor(opts.colors.length === 1 ? opts.colors[0] : '');
+    setSize(singleOption(p, 'sizes'));
+    setColor(singleOption(p, 'colors'));
+    if (p.slug) {
+      const path = productPath(p.slug);
+      visitedRef.current.set(path, p);
+      if (window.location.pathname !== path) {
+        window.history.pushState({ dzShop: true, dzProduct: true }, '', path);
+      }
+    }
   };
 
   // Returns true when the item went into the cart.
@@ -427,7 +481,11 @@ export default function DzoneShop({
               <p className="az-sold">Sold by <b>D-Zone</b></p>
             </aside>
           </div>
-          <DzoneReviews product={detail} user={user} />
+          <DzoneReviews
+            product={detail}
+            user={user}
+            initialReviews={initialProduct && detail.id === initialProduct.id ? initialReviews : null}
+          />
         </div>
       ) : landing ? (
         /* ---------------- Landing (marketplace) ---------------- */

@@ -126,6 +126,10 @@ Create `.env.local`:
 
 ```bash
 NEXT_PUBLIC_API_BASE_URL=http://localhost:4000
+# The public website address, no trailing slash. Used for canonical links, the
+# sitemap and search-engine structured data. Optional in `npm run dev` (falls back
+# to http://localhost:3001); `npm run build` fails without it.
+NEXT_PUBLIC_SITE_URL=http://localhost:3001
 # Optional, only for the captcha on the partner application form:
 # NEXT_PUBLIC_TURNSTILE_SITE_KEY=...
 ```
@@ -164,7 +168,7 @@ Both apps deploy automatically when you push to the `main` branch.
 
 Production settings are entered in each host's dashboard, never committed:
 - **Render:** service `dzone-backend` → **Environment**. After changing values, choose **Save and deploy**.
-- **Vercel:** project → **Settings → Environment Variables** (`NEXT_PUBLIC_API_BASE_URL`), then redeploy.
+- **Vercel:** project → **Settings → Environment Variables** (`NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_SITE_URL`), then redeploy. Set `NEXT_PUBLIC_SITE_URL` to the production address (e.g. `https://your-domain.com`) for **both Production and Preview**: builds fail without it, and preview pages then point search engines at the real site.
 
 The Render free plan sleeps when idle. The first request after a pause takes about a minute, and payment and courier webhooks arrive late. A paid instance is recommended once you take real orders.
 

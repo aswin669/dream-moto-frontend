@@ -9,6 +9,8 @@ export const metadata = {
   title: "D-ZONE Admin — Unified Multi-Brand Management",
   description:
     "Unified D-Zone Admin Dashboard for D-Zone, Dream Moto, and Decore Dreams.",
+  // Private back office: never index.
+  robots: { index: false, follow: false },
 };
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

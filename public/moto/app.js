@@ -1024,7 +1024,7 @@
           <div>
             <span style="font-size:10px; color:#888; text-transform:uppercase;">${p.category}</span>
             <h4 style="font-size:14px; margin:4px 0;">${p.name}</h4>
-            <p style="font-size:13px; font-weight:800; margin:4px 0 12px;">${money(p.price)} <span style="font-size:11px; color:#777; font-weight:normal;">(Size: ${line.size || 'M'}, Color: ${line.color || 'Standard'})</span></p>
+            <p style="font-size:13px; font-weight:800; margin:4px 0 12px;">${money(line.unitPrice ?? p.price)} <span style="font-size:11px; color:#777; font-weight:normal;">(Size: ${line.size || 'M'}, Color: ${line.color || 'Standard'})</span></p>
             <div class="qty">
               <button data-cart-delta="-1" data-cart-id="${line.id}" data-cart-size="${line.size}">−</button>
               <span>${line.qty}</span>
@@ -1042,7 +1042,7 @@
   function calculateAndUpdateCart() {
     const subtotal = State.cart.reduce((sum, line) => {
       const p = DB.getProduct(line.id);
-      return sum + (p ? p.price * line.qty : 0);
+      return sum + (p ? (line.unitPrice ?? p.price) * line.qty : 0);
     }, 0);
 
     const settings = DB.getSettings();
@@ -1098,7 +1098,7 @@
           <img src="${p.image}" alt="${p.name}">
           <div>
             <h4 style="font-size:12px; margin:4px 0 6px;">${p.name}</h4>
-            <p style="font-size:12px; margin:0 0 10px;">${money(p.price)} <small style="color:#888;">(${line.size})</small></p>
+            <p style="font-size:12px; margin:0 0 10px;">${money(line.unitPrice ?? p.price)} <small style="color:#888;">(${line.size})</small></p>
             <div class="qty">
               <button data-cart-delta="-1" data-cart-id="${line.id}" data-cart-size="${line.size}">−</button>
               <span>${line.qty}</span>
@@ -1149,7 +1149,7 @@
                 <small style="color:#888;">Qty: ${line.qty} • Size: ${line.size}</small>
               </div>
             </div>
-            <b>${money(p.price * line.qty)}</b>
+            <b>${money((line.unitPrice ?? p.price) * line.qty)}</b>
           </div>
         `;
       }).join('');

@@ -104,7 +104,7 @@ export async function quoteShipping(body: {
   pincode: string;
   paymentMethod: "COD" | "ONLINE";
   originStore: string;
-  items: Array<{ productId: string; qty: number; originStore?: string }>;
+  items: Array<{ productId: string; qty: number; originStore?: string; size?: string; color?: string }>;
 }): Promise<ShippingQuote> {
   return orderRequest<ShippingQuote>(
     "/api/shipping/quote",

@@ -1,12 +1,16 @@
 import type { ReactNode } from "react";
 
 import "./affiliate.css";
+import { pageMetadata } from "@/lib/seo/metadata";
 
-export const metadata = {
+// Canonical is /affiliate here; each sub-route's layout sets its own.
+export const metadata = pageMetadata({
   title: "D-ZONE Creator Partner Programme — Earn with Dream Moto & Decore Dreams",
   description:
     "Apply to the D-ZONE creator partner programme. Share your referral link and coupon, and earn commission on every order from Dream Moto, Decore Dreams and D-ZONE.",
-};
+  path: "/affiliate",
+  images: [{ url: "/assets/partner-banner.png", alt: "D-ZONE Creator Partners" }],
+});
 
 export default function AffiliateLayout({ children }: { children: ReactNode }) {
   return (

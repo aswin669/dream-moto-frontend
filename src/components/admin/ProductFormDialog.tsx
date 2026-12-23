@@ -70,6 +70,14 @@ function generateUniqueVariantSku(
   return `${base}-V${idx}`;
 }
 
+/** Images per product: 1 primary + the rest in the gallery. The API enforces the same limit. */
+const MAX_IMAGES = 6;
+
+/** Exactly MAX_IMAGES slots, padded with empty ones. */
+function toImageSlots(urls: string[] = []): string[] {
+  return Array.from({ length: MAX_IMAGES }, (_, i) => urls[i] || "");
+}
+
 interface SpecRow {
   key: string;
   value: string;
@@ -153,12 +161,7 @@ export function ProductFormDialog({
   const [isFeatured, setIsFeatured] = useState(false);
   const [isBestseller, setIsBestseller] = useState(false);
   const [isNewArrival, setIsNewArrival] = useState(false);
-  const [imageSlots, setImageSlots] = useState<[string, string, string, string]>([
-    "",
-    "",
-    "",
-    "",
-  ]);
+  const [imageSlots, setImageSlots] = useState<string[]>(() => toImageSlots());
   const [uploadingSlot, setUploadingSlot] = useState<number | null>(null);
   const [description, setDescription] = useState("");
   const [sizesInput, setSizesInput] = useState("");
@@ -220,7 +223,7 @@ export function ProductFormDialog({
       setIsBestseller(Boolean(editing.isBestseller));
       setIsNewArrival(Boolean(editing.isNewArrival));
       const g = Array.isArray(editing.gallery) ? editing.gallery : [];
-      setImageSlots([editing.image || "", g[0] || "", g[1] || "", g[2] || ""]);
+      setImageSlots(toImageSlots([editing.image || "", ...g]));
       setDescription(editing.description || "");
       setSizesInput((editing.sizes || []).join(", "));
       setColorsInput((editing.colors || []).join(", "));
@@ -264,7 +267,7 @@ export function ProductFormDialog({
       setIsFeatured(false);
       setIsBestseller(false);
       setIsNewArrival(false);
-      setImageSlots(["", "", "", ""]);
+      setImageSlots(toImageSlots());
       setDescription("");
       setSizesInput("");
       setColorsInput("");
@@ -333,7 +336,7 @@ export function ProductFormDialog({
     try {
       const uploaded = await uploadAdminMedia(file);
       setImageSlots((prev) => {
-        const next = [...prev] as [string, string, string, string];
+        const next = [...prev];
         next[slotIndex] = uploaded.url;
         return next;
       });
@@ -438,7 +441,7 @@ export function ProductFormDialog({
       isNewArrival,
       tag: tag.trim() || undefined,
       image: primaryImg,
-      gallery: galleryImgs.slice(0, 3),
+      gallery: galleryImgs,
       description: description.trim() || undefined,
       specs: parsedSpecs,
       sizes: sizesInput
@@ -755,14 +758,14 @@ export function ProductFormDialog({
           </label>
         </div>
 
-        {/* 4 Product Images */}
+        {/* Product Images */}
         <div className="border border-[#E5E7EB] rounded-lg p-3 space-y-2.5 bg-[#F9FAFB]">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#111111]">
-              Product Images (4 Slots) <span className="text-[#ED1F24]">*</span>
+              Product Images (up to {MAX_IMAGES}) <span className="text-[#ED1F24]">*</span>
             </span>
             <span className="text-[11px] text-[#6B7280]">
-              Image 1 is Primary Thumbnail; Images 2–4 appear in Gallery
+              Image 1 is Primary Thumbnail; Images 2–{MAX_IMAGES} appear in Gallery
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -792,7 +795,7 @@ export function ProductFormDialog({
                     value={slotUrl}
                     onChange={(e) =>
                       setImageSlots((prev) => {
-                        const next = [...prev] as [string, string, string, string];
+                        const next = [...prev];
                         next[idx] = e.target.value;
                         return next;
                       })
@@ -819,7 +822,7 @@ export function ProductFormDialog({
                     type="button"
                     onClick={() =>
                       setImageSlots((prev) => {
-                        const next = [...prev] as [string, string, string, string];
+                        const next = [...prev];
                         next[idx] = "";
                         return next;
                       })
@@ -1114,6 +1117,13 @@ export function ProductFormDialog({
             </div>
           ) : (
             <div className="space-y-2">
+              <div className="grid grid-cols-12 gap-2 text-[11px] font-medium text-[#6B7280]">
+                <span className="col-span-2">Size / Pack</span>
+                <span className="col-span-2">Color</span>
+                <span className="col-span-3">SKU</span>
+                <span className="col-span-2">Price (₹)</span>
+                <span className="col-span-2">Stock</span>
+              </div>
               {variants.map((v, idx) => (
                 <div
                   key={idx}
@@ -1132,7 +1142,7 @@ export function ProductFormDialog({
                     }
                   />
                   <Input
-                    className="col-span-3"
+                    className="col-span-2"
                     placeholder="Color"
                     value={v.color}
                     onChange={(e) =>
@@ -1158,9 +1168,33 @@ export function ProductFormDialog({
                   <Input
                     className="col-span-2"
                     type="number"
+                    step="0.01"
                     min={0}
-                    placeholder="Stock"
-                    value={v.stock}
+                    placeholder="Price"
+                    title="Leave empty to use the product price"
+                    value={v.price ?? ""}
+                    onChange={(e) =>
+                      setVariants((prev) =>
+                        prev.map((item, i) =>
+                          i === idx
+                            ? {
+                                ...item,
+                                price:
+                                  e.target.value === ""
+                                    ? null
+                                    : Number(e.target.value),
+                              }
+                            : item
+                        )
+                      )
+                    }
+                  />
+                  <Input
+                    className="col-span-2"
+                    type="number"
+                    min={0}
+                    placeholder="0"
+                    value={v.stock || ""}
                     onChange={(e) =>
                       setVariants((prev) =>
                         prev.map((item, i) =>
@@ -1171,7 +1205,7 @@ export function ProductFormDialog({
                       )
                     }
                   />
-                  <div className="col-span-2 flex justify-end">
+                  <div className="col-span-1 flex justify-end">
                     <Button
                       type="button"
                       size="sm"

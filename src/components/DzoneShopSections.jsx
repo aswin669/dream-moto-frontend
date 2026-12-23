@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { needsOptions } from '@/lib/productOptions';
+import { productPath } from '@/lib/seo/site';
 
 /**
  * The D-Zone shop's landing page, laid out like the marketplace design in
@@ -403,7 +404,25 @@ export function ProductCard({ product: p, saved, onOpen, onAdd, onToggleWishlist
         </button>
       </div>
       <div className="dzs-card-info">
-        <h3 className="dzs-card-name">{p.name}</h3>
+        <h3 className="dzs-card-name">
+          {p.slug ? (
+            // A real link to the product page, for crawlers and new-tab opens; a plain click opens it in place.
+            <a
+              href={productPath(p.slug)}
+              tabIndex={-1}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                onOpen(p);
+              }}
+            >
+              {p.name}
+            </a>
+          ) : (
+            p.name
+          )}
+        </h3>
         <div className="dzs-pricing">
           <b>{money(p.price)}</b>
           {off > 0 && <s>{money(p.oldPrice)}</s>}

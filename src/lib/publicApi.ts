@@ -89,7 +89,9 @@ export async function getPublicCategoryBySlug(
 }
 
 export async function getPublicProducts(
-  query?: PublicProductQuery
+  query?: PublicProductQuery,
+  /** Extra fetch options, e.g. `{ next: { revalidate } }` for server rendering. */
+  init?: RequestInit
 ): Promise<{ data: Product[]; meta: ProductListMeta }> {
   const params = new URLSearchParams();
   if (query?.store) params.set("store", query.store);
@@ -109,7 +111,8 @@ export async function getPublicProducts(
 
   const qs = params.toString();
   const res = await publicRequest<Product[]>(
-    `/api/products${qs ? `?${qs}` : ""}`
+    `/api/products${qs ? `?${qs}` : ""}`,
+    init
   );
 
   const meta = (res.meta as unknown as ProductListMeta) || {
@@ -182,13 +185,16 @@ export async function getStorefrontHome(store: CategoryStore): Promise<Storefron
 
 export async function getPublicProduct(
   idOrSlug: string,
-  store?: CategoryStore
+  store?: CategoryStore,
+  /** Extra fetch options, e.g. `{ next: { revalidate } }` for server rendering. */
+  init?: RequestInit
 ): Promise<Product> {
   const params = new URLSearchParams();
   if (store) params.set("store", store);
   const qs = params.toString();
   const res = await publicRequest<Product>(
-    `/api/products/${encodeURIComponent(idOrSlug)}${qs ? `?${qs}` : ""}`
+    `/api/products/${encodeURIComponent(idOrSlug)}${qs ? `?${qs}` : ""}`,
+    init
   );
   return res.data;
 }

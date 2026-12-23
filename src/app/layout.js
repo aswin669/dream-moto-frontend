@@ -1,4 +1,6 @@
 import { Hanken_Grotesk, Plus_Jakarta_Sans, Playfair_Display, Inter, Barlow_Condensed, Fraunces } from 'next/font/google';
+import OrganizationJsonLd from '@/components/seo/OrganizationJsonLd';
+import { SITE, getSiteUrl } from '@/lib/seo/site';
 
 const hankenGrotesk = Hanken_Grotesk({
   subsets: ['latin'],
@@ -41,9 +43,26 @@ const barlow = Barlow_Condensed({
 });
 
 export const metadata = {
-  title: 'D-ZONE — Everyday Products for a Better Lifestyle | Dream Moto & Decore Dreams',
-  description:
-    'D-ZONE is an Indian multi-category consumer products company uniting Dream Moto Accessories, Decore Dreams, and Dream Plastics.',
+  // Resolves relative canonical / Open Graph URLs against the public origin.
+  metadataBase: new URL(getSiteUrl()),
+  title: SITE.title,
+  description: SITE.description,
+  applicationName: SITE.name,
+  openGraph: {
+    type: 'website',
+    siteName: SITE.name,
+    locale: SITE.locale,
+    title: SITE.title,
+    description: SITE.description,
+    images: [{ url: SITE.ogImage, alt: SITE.name }]
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: SITE.title,
+    description: SITE.description,
+    images: [SITE.ogImage]
+  },
+  robots: { index: true, follow: true },
   icons: {
     icon: '/assets/favicon.png',
     shortcut: '/assets/favicon.png',
@@ -57,7 +76,10 @@ export default function RootLayout({ children }) {
       lang="en"
       className={`${hankenGrotesk.variable} ${plusJakarta.variable} ${playfair.variable} ${inter.variable} ${barlow.variable} ${fraunces.variable}`}
     >
-      <body style={{ margin: 0 }}>{children}</body>
+      <body style={{ margin: 0 }}>
+        <OrganizationJsonLd />
+        {children}
+      </body>
     </html>
   );
 }

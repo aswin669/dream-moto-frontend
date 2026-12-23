@@ -48,10 +48,14 @@ async function reviewRequest<T>(
   return json.data as T;
 }
 
-export async function getProductReviews(productId: string): Promise<ProductReview[]> {
+export async function getProductReviews(
+  productId: string,
+  /** Extra fetch options, e.g. `{ next: { revalidate } }` for server rendering. */
+  init?: RequestInit
+): Promise<ProductReview[]> {
   const data = await reviewRequest<ProductReview[]>(
     `/api/products/${encodeURIComponent(productId)}/reviews`,
-    { method: "GET" }
+    { ...init, method: "GET" }
   );
   return Array.isArray(data) ? data : [];
 }

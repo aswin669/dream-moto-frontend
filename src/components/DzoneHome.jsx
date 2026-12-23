@@ -10,6 +10,7 @@ import {
   loginCustomer,
   registerCustomer,
 } from '@/lib/customerAuth';
+import { needsOptions } from '@/lib/productOptions';
 import { checkPincode, createOrder, getMyOrders, quoteShipping } from '@/lib/ordersApi';
 import { lastPaymentFailure, payCheckoutOnline } from '@/lib/paymentsApi';
 import { captureReferral, getReferral } from '@/lib/affiliateRef';
@@ -73,9 +74,15 @@ function Stars({ count }) {
 }
 
 const SHOP_PATH = '/shop';
+// /shop or a product page under it (/shop/<slug>).
+const isShopPath = (path) => path === SHOP_PATH || path.startsWith(`${SHOP_PATH}/`);
 
-/** The D-Zone home page; with startInShop (the /shop page) it opens with the shop showing. */
-export default function DzoneHome({ startInShop = false }) {
+/**
+ * The D-Zone home page; with startInShop (the /shop page) it opens with the shop showing.
+ * /shop/[slug] also passes the product (and its approved reviews) loaded on the server,
+ * so the product page is in the first HTML response.
+ */
+export default function DzoneHome({ startInShop = false, initialShopProduct = null, initialReviews = null }) {
   const [bestsellers, setBestsellers] = useState([]);
   const [loadingBestsellers, setLoadingBestsellers] = useState(true);
   const [serverSubtotal, setServerSubtotal] = useState(null);
@@ -162,7 +169,7 @@ export default function DzoneHome({ startInShop = false }) {
   const [showAllProducts, setShowAllProducts] = useState(false);
   // The shop is an overlay on this page, but it has its own address: /shop.
   const [shopOpen, setShopOpen] = useState(startInShop);
-  const [shopProduct, setShopProduct] = useState(null);
+  const [shopProduct, setShopProduct] = useState(initialShopProduct);
   // True when opening the shop added the /shop history entry, so closing can step back over it.
   const shopPushedRef = useRef(false);
   const openShop = (product = null) => {
@@ -176,7 +183,14 @@ export default function DzoneHome({ startInShop = false }) {
   const closeShop = () => {
     setShopOpen(false);
     setShopProduct(null);
-    if (window.location.pathname !== SHOP_PATH) return;
+    const path = window.location.pathname;
+    if (!isShopPath(path)) return;
+    if (path !== SHOP_PATH) {
+      // Closed from a product page: go straight to the home page.
+      shopPushedRef.current = false;
+      window.history.replaceState(null, '', '/');
+      return;
+    }
     if (shopPushedRef.current) {
       shopPushedRef.current = false;
       window.history.back();
@@ -190,7 +204,7 @@ export default function DzoneHome({ startInShop = false }) {
     const prev = window.history.scrollRestoration;
     window.history.scrollRestoration = 'manual';
     const onPop = () => {
-      const inShop = window.location.pathname === SHOP_PATH;
+      const inShop = isShopPath(window.location.pathname);
       setShopOpen(inShop);
       if (!inShop) {
         setShopProduct(null);
@@ -494,6 +508,12 @@ export default function DzoneHome({ startInShop = false }) {
   }, [checkoutOpen]);
 
   const addToCart = async (product, opts = {}) => {
+    // Without a choice the order could not tell which variant was wanted.
+    if (!opts.size && !opts.color && needsOptions(product)) {
+      setModalMode(null);
+      openShop(product);
+      return;
+    }
     try {
       const updated = await addCartItem({
         productId: String(product.id),
@@ -533,8 +553,9 @@ export default function DzoneHome({ startInShop = false }) {
     }
   };
 
-  const updateCartQty = async (id, delta) => {
-    const line = cart.find((c) => c.id === id);
+  // By cart line, not product: one product can be in the cart in several variants.
+  const updateCartQty = async (itemId, delta) => {
+    const line = cart.find((c) => c.itemId === itemId);
     if (!line?.itemId) return;
     try {
       const updated = await updateCartItemQty(line.itemId, line.qty + delta);
@@ -544,8 +565,8 @@ export default function DzoneHome({ startInShop = false }) {
     }
   };
 
-  const removeFromCart = async (id) => {
-    const line = cart.find((c) => c.id === id);
+  const removeFromCart = async (itemId) => {
+    const line = cart.find((c) => c.itemId === itemId);
     if (!line?.itemId) return;
     try {
       const updated = await removeCartItem(line.itemId);
@@ -578,17 +599,25 @@ export default function DzoneHome({ startInShop = false }) {
   // Exact delivery charge for the cart and pincode, as the order will charge it.
   const [shipQuote, setShipQuote] = useState(null); // { key, loading } | { key, fee } | { key, failed }
   const quoteSeq = useRef(0);
-  const quoteItems = cart.map((line) => ({ productId: String(line.id), qty: Number(line.qty || 1), originStore: 'd-zone' }));
-  const quoteKey = quotePin && quoteItems.length ? [quotePin, payMethod, JSON.stringify(quoteItems)].join('|') : '';
+  // Cart lines as the order and the delivery quote send them. Size and colour
+  // pick the variant, and so its price and stock.
+  const orderItems = cart.map((line) => ({
+    productId: String(line.id),
+    qty: Number(line.qty || 1),
+    originStore: 'd-zone',
+    ...(line.size ? { size: line.size } : {}),
+    ...(line.color ? { color: line.color } : {}),
+  }));
+  const quoteKey = quotePin && orderItems.length ? JSON.stringify([quotePin, payMethod, orderItems]) : '';
   useEffect(() => {
     const seq = ++quoteSeq.current;
     if (!quoteKey) {
       setShipQuote(null);
       return;
     }
-    const [pincode, paymentMethod, items] = quoteKey.split('|');
+    const [pincode, paymentMethod, items] = JSON.parse(quoteKey);
     setShipQuote({ key: quoteKey, loading: true });
-    quoteShipping({ pincode, paymentMethod, originStore: 'd-zone', items: JSON.parse(items) })
+    quoteShipping({ pincode, paymentMethod, originStore: 'd-zone', items })
       .then((r) => {
         if (seq === quoteSeq.current) setShipQuote({ key: quoteKey, fee: Number(r.shippingFee) || 0 });
       })
@@ -771,7 +800,7 @@ export default function DzoneHome({ startInShop = false }) {
             ) : (
               displayedProducts.map((p) => {
                 const saved = wishlist.includes(p.id);
-                const needsChoice = p.raw?.sizes?.length || p.raw?.colors?.length;
+                const needsChoice = needsOptions(p.raw);
                 return (
                   <article
                     key={p.id}
@@ -1040,6 +1069,7 @@ export default function DzoneHome({ startInShop = false }) {
       {shopOpen && (
         <DzoneShop
           initialProduct={shopProduct}
+          initialReviews={initialReviews}
           onClose={closeShop}
           openModal={setModalMode}
           onSubscribed={() => showToast("Subscribed to D-Zone launches & offers!")}
@@ -1095,17 +1125,22 @@ export default function DzoneHome({ startInShop = false }) {
                   <div>
                     <small style={{ color: '#ff5b64', fontSize: 9, fontWeight: 700 }}>{brand}</small>
                     <div style={{ fontSize: 13, fontWeight: 600, marginTop: 2 }}>{title}</div>
+                    {(line.size || line.color) && (
+                      <div style={{ fontSize: 12, color: '#ccc', marginTop: 2 }}>
+                        {[line.size, line.color].filter(Boolean).join(' / ')}
+                      </div>
+                    )}
                     <div style={{ fontSize: 12, color: '#aaa', marginTop: 2 }}>{money(price)}</div>
                     <div className="dz-qty-bar">
-                      <button type="button" onClick={() => updateCartQty(line.id, -1)}>−</button>
+                      <button type="button" onClick={() => updateCartQty(line.itemId, -1)}>−</button>
                       <span style={{ fontSize: 12, minWidth: 18, textAlign: 'center' }}>{line.qty}</span>
-                      <button type="button" onClick={() => updateCartQty(line.id, 1)}>+</button>
+                      <button type="button" onClick={() => updateCartQty(line.itemId, 1)}>+</button>
                     </div>
                   </div>
                   <button
                     type="button"
                     className="dz-close-btn"
-                    onClick={() => removeFromCart(line.id)}
+                    onClick={() => removeFromCart(line.itemId)}
                     style={{ fontSize: 14, color: '#888' }}
                     title="Remove"
                   >
@@ -1521,11 +1556,7 @@ export default function DzoneHome({ startInShop = false }) {
                         },
                         paymentMethod,
                         affiliate: getReferral(),
-                        items: cart.map((line) => ({
-                          productId: String(line.id),
-                          qty: Number(line.qty || 1),
-                          originStore: 'd-zone',
-                        })),
+                        items: orderItems,
                       });
                       setCheckoutResult(result);
                       setPayFailure('');
