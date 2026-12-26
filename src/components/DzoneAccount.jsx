@@ -15,8 +15,6 @@ import { DzoneMyOrders } from './DzoneOrders';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
 
-const STORE_NAMES = { 'd-zone': 'D-Zone', 'dream-moto': 'Dream Moto', 'dream-decore': 'Decore Dreams' };
-const STORE_PAGES = { 'dream-moto': '/dream-moto-store', 'dream-decore': '/dream-decore' };
 
 const TABS = [
   { key: 'orders', icon: '📦', label: 'My Orders' },
@@ -401,8 +399,6 @@ function WishlistTab({ wishlist, onToggleWishlist, onAddToCart }) {
       ) : (
         <div className="dzo-list">
           {items.map((p) => {
-            const store = p.store || 'd-zone';
-            const otherStore = STORE_PAGES[store];
             const image = p.image || (Array.isArray(p.images) ? p.images[0] : '');
             return (
               <div key={p.id} className="dzo-card dza-wish">
@@ -410,24 +406,18 @@ function WishlistTab({ wishlist, onToggleWishlist, onAddToCart }) {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <b className="dza-wish-name">{p.name}</b>
                   <div className="dzo-muted">
-                    {STORE_NAMES[store] || store} • {money(p.price)}
+                    {money(p.price)}
                     {Number(p.stock) === 0 ? ' • Out of stock' : ''}
                   </div>
                   <div className="dzo-actions">
-                    {otherStore ? (
-                      <a className="dzo-btn" href={`${otherStore}#/product/${encodeURIComponent(p.id)}`}>
-                        View in {STORE_NAMES[store]} ↗
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        className="dzo-btn"
-                        disabled={Number(p.stock) === 0}
-                        onClick={() => onAddToCart(p)}
-                      >
-                        Add to cart
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="dzo-btn"
+                      disabled={Number(p.stock) === 0}
+                      onClick={() => onAddToCart(p)}
+                    >
+                      Add to cart
+                    </button>
                     <button type="button" className="dzo-btn dzo-btn-danger" onClick={() => onToggleWishlist(p.id)}>
                       Remove
                     </button>

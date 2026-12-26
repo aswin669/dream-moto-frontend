@@ -63,6 +63,45 @@ async function publicRequest<T>(
   return { data: json.data, meta: json.meta };
 }
 
+const CACHE_PREFIX = "dz_api:";
+const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Shows the last loaded copy at once, then the fresh one if it differs.
+ * `onData` therefore runs once or twice. Rejects only when there is nothing
+ * to show. For public catalogue data only, never cart or account data.
+ */
+export async function loadWithCache<T>(
+  key: string,
+  load: () => Promise<T>,
+  onData: (data: T) => void
+): Promise<void> {
+  let cached: string | null = null;
+  try {
+    const entry = JSON.parse(localStorage.getItem(CACHE_PREFIX + key) || "null");
+    if (entry && Date.now() - entry.at < CACHE_MAX_AGE_MS) {
+      cached = JSON.stringify(entry.data);
+      onData(entry.data as T);
+    }
+  } catch {
+    // no usable copy
+  }
+
+  let fresh: T;
+  try {
+    fresh = await load();
+  } catch (err) {
+    if (cached !== null) return;
+    throw err;
+  }
+  if (JSON.stringify(fresh) !== cached) onData(fresh);
+  try {
+    localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ at: Date.now(), data: fresh }));
+  } catch {
+    // storage full or blocked
+  }
+}
+
 export async function getPublicCategories(
   store?: CategoryStore
 ): Promise<Category[]> {

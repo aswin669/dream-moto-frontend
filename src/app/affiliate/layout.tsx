@@ -35,7 +35,7 @@ export default function AffiliateLayout({ children }: { children: ReactNode }) {
           <span>© {new Date().getFullYear()} D-ZONE. Dream Moto · Decore Dreams</span>
           <span>
             <a href="/">D-ZONE home</a>
-            <a href="/dream-moto-store/#/privacy">Privacy Policy</a>
+            <a href="/affiliate/privacy">Privacy Policy</a>
           </span>
         </div>
       </footer>

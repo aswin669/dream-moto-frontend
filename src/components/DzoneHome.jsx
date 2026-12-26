@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Lenis from 'lenis';
 import { TESTIMONIALS } from '../data/dzoneData';
-import { getPublicBestsellers, getPublicProducts } from '@/lib/publicApi';
+import { DZONE_INFO } from '../data/dzoneInfo';
+import { getPublicBestsellers, getPublicProducts, loadWithCache } from '@/lib/publicApi';
 import {
   clearCustomerSession,
   getCustomerToken,
@@ -30,8 +32,10 @@ import {
 } from '@/lib/wishlistApi';
 import { submitContactForm } from '@/lib/analyticsAndContactApi';
 import { getFeaturedReviews } from '@/lib/reviewsApi';
+import { validateCoupon } from '@/lib/marketingApi';
 import DzoneFooter from './DzoneFooter';
 import DzoneShop from './DzoneShop';
+import { HeartIcon } from './DzoneShopSections';
 import DzoneAccount from './DzoneAccount';
 import { listAddresses } from '@/lib/accountApi';
 import { AwaitingPaymentNote, DzoneTrackOrder, isAwaitingPayment, payByText, statusLabel } from './DzoneOrders';
@@ -223,8 +227,6 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
   const [cartOpen, setCartOpen] = useState(false);
   const [modalMode, setModalMode] = useState(null); // { type: 'story' | 'enquiry' | 'info', title?, key? }
   const [toastMsg, setToastMsg] = useState('');
-  const scrollLockRef = useRef(false);
-  const scrollTimerRef = useRef(null);
 
   // ?ref=CODE from an influencer link: record the visit and keep it for checkout.
   useEffect(() => {
@@ -255,17 +257,19 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
     };
 
     // Only D-Zone's own products here; clicks open them in the D-Zone shop.
-    getPublicBestsellers({ store: 'd-zone', limit: 8 })
-      .then(async (items) => {
+    loadWithCache(
+      'home-products',
+      async () => {
+        const items = await getPublicBestsellers({ store: 'd-zone', limit: 8 });
+        if (items.length > 0) return items;
+        return (await getPublicProducts({ store: 'd-zone', limit: 8 })).data;
+      },
+      (items) => {
         if (!active) return;
-        if (Array.isArray(items) && items.length > 0) {
-          setBestsellers(items.map(mapProduct));
-          return;
-        }
-        const fallback = await getPublicProducts({ store: 'd-zone', limit: 8 });
-        if (!active) return;
-        setBestsellers((fallback.data || []).map(mapProduct));
-      })
+        setBestsellers(items.map(mapProduct));
+        setLoadingBestsellers(false);
+      }
+    )
       .catch(() => {
         if (active) setBestsellers([]);
       })
@@ -318,105 +322,59 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
     setServerSubtotal(typeof serverCart.subtotal === 'number' ? serverCart.subtotal : null);
   };
 
+  // The signed-in customer's D-Zone wishlist, after adding what was saved here
+  // as a guest (they may have signed in on another store).
+  const loadAccountWishlist = async (guestIds) => {
+    try {
+      if (guestIds.length) {
+        await syncWishlist(guestIds.map(String));
+        localStorage.removeItem('dzone_wishlist_v1');
+      }
+      setWishlist(extractWishlistProductIds(await getWishlist()));
+    } catch {
+      /* keep the current wishlist; the next visit tries again */
+    }
+  };
+
   useEffect(() => {
     setCustomerUser(getCustomerUser());
     getCart().then(syncServerCart).catch(() => {});
-    if (getCustomerToken()) {
-      getWishlist()
-        .then((data) => {
-          const ids = extractWishlistProductIds(data);
-          setWishlist(ids);
-        })
-        .catch(() => {});
-    } else {
-      try {
-        const savedWish = JSON.parse(localStorage.getItem('dzone_wishlist_v1') || '[]');
-        if (Array.isArray(savedWish)) setWishlist(savedWish);
-      } catch {
-        /* ignore corrupted local storage */
-      }
+    let guestWish = [];
+    try {
+      const saved = JSON.parse(localStorage.getItem('dzone_wishlist_v1') || '[]');
+      if (Array.isArray(saved)) guestWish = saved;
+    } catch {
+      /* ignore corrupted local storage */
     }
+    if (getCustomerToken()) loadAccountWishlist(guestWish);
+    else setWishlist(guestWish);
   }, []);
 
+  // Smooth, eased page scrolling. Drawers, dialogs and the shop scroll on their own.
+  const lenisRef = useRef(null);
   useEffect(() => {
-    const HEADER_H = 80;
-    const getStops = () => {
-      const selectors = [
-        '#top',
-        '#featured',
-        '#brands',
-        '#about',
-        '.dh-why',
-        '.dh-voices-section',
-        '#contact'
-      ];
-      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      return selectors
-        .map((sel) => {
-          const el = document.querySelector(sel);
-          if (!el) return null;
-          if (sel === '#top') return 0;
-          if (sel === '#contact') return maxScroll;
-          const top = Math.round(el.getBoundingClientRect().top + window.scrollY - HEADER_H);
-          return Math.min(maxScroll, Math.max(0, top));
-        })
-        .filter((v) => v !== null);
+    const lenis = new Lenis({ autoRaf: true, allowNestedScroll: true, respectReducedMotion: true });
+    lenisRef.current = lenis;
+    // End any glide still running when a section link is clicked, or it cancels the jump.
+    const endGlide = (e) => {
+      if (lenis.isStopped || !e.target.closest?.('a[href^="#"]')) return;
+      lenis.stop();
+      lenis.start();
     };
-
-    const stepSection = (dir) => {
-      if (scrollLockRef.current) return;
-      const stops = getStops();
-      if (!stops.length) return;
-
-      const y = window.scrollY;
-      const sorted = [...new Set(stops)].sort((a, b) => a - b);
-      const next = dir > 0
-        ? sorted.find((s) => s > y + 8)
-        : [...sorted].reverse().find((s) => s < y - 8);
-      if (next === undefined) return;
-
-      // Sections taller than the screen are paged through before moving on,
-      // so no part of them is skipped.
-      const page = Math.round((window.innerHeight - HEADER_H) * 0.85);
-      const target = Math.abs(next - y) > window.innerHeight - HEADER_H ? y + dir * page : next;
-
-      scrollLockRef.current = true;
-      window.scrollTo({ top: target, behavior: 'smooth' });
-      clearTimeout(scrollTimerRef.current);
-      scrollTimerRef.current = setTimeout(() => {
-        scrollLockRef.current = false;
-      }, 680);
-    };
-
-    const handleWheel = (e) => {
-      if (window.innerWidth < 1024 || cartOpen || modalMode || e.ctrlKey) return;
-      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-      if (Math.abs(e.deltaY) < 6) return;
-      e.preventDefault();
-      stepSection(e.deltaY > 0 ? 1 : -1);
-    };
-
-    const handleKeyDown = (e) => {
-      if (window.innerWidth < 1024 || cartOpen || modalMode) return;
-      const tag = document.activeElement?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.key === 'ArrowDown' || e.key === 'PageDown') {
-        e.preventDefault();
-        stepSection(1);
-      } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
-        e.preventDefault();
-        stepSection(-1);
-      }
-    };
-
-    window.addEventListener('wheel', handleWheel, { passive: false });
-    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('click', endGlide, true);
     return () => {
-      window.removeEventListener('wheel', handleWheel);
-      window.removeEventListener('keydown', handleKeyDown);
-      clearTimeout(scrollTimerRef.current);
+      document.removeEventListener('click', endGlide, true);
+      lenis.destroy();
+      lenisRef.current = null;
     };
-  }, [cartOpen, modalMode]);
+  }, []);
+
+  // Hold the page still while something is open on top of it.
+  const pageCovered = Boolean(cartOpen || modalMode || shopOpen);
+  useEffect(() => {
+    if (pageCovered) lenisRef.current?.stop();
+    else lenisRef.current?.start();
+  }, [pageCovered]);
 
   const showToast = (msg) => {
     setToastMsg(msg);
@@ -458,7 +416,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
 
   const loadMyOrders = () => {
     setOrdersLoading(true);
-    getMyOrders()
+    getMyOrders('d-zone')
       .then((list) => setMyOrders(list))
       .catch((err) => showToast(err.message || 'Failed to load orders'))
       .finally(() => setOrdersLoading(false));
@@ -635,7 +593,45 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
         : shipFee === 0
           ? 'FREE'
           : money(shipFee);
-  const checkoutTotal = cartSubtotal + (shipFee || 0);
+
+  // Coupon checked by the backend. It holds for the subtotal it was checked
+  // against, so changing the cart means applying it again.
+  const [coupon, setCoupon] = useState(null); // { code, discount, subtotal }
+  const [couponInput, setCouponInput] = useState('');
+  const [couponError, setCouponError] = useState('');
+  const [couponChecking, setCouponChecking] = useState(false);
+  const activeCoupon = coupon && coupon.subtotal === cartSubtotal ? coupon : null;
+  const couponNote = couponError || (coupon && !activeCoupon ? 'Your cart changed. Please apply the coupon again.' : '');
+  const clearCoupon = () => {
+    setCoupon(null);
+    setCouponInput('');
+    setCouponError('');
+  };
+  const applyCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (couponChecking) return;
+    setCoupon(null);
+    if (!code) {
+      setCouponError('Please enter a coupon code.');
+      return;
+    }
+    setCouponError('');
+    setCouponChecking(true);
+    try {
+      const r = await validateCoupon({ code, store: 'd-zone', subtotal: cartSubtotal });
+      if (r.valid === false) throw new Error('Invalid or expired coupon code.');
+      setCoupon({
+        code: r.code || code,
+        discount: Math.min(Math.max(Number(r.discount) || 0, 0), cartSubtotal),
+        subtotal: cartSubtotal,
+      });
+    } catch (err) {
+      setCouponError(err instanceof Error && err.message ? err.message : 'Invalid or expired coupon code.');
+    } finally {
+      setCouponChecking(false);
+    }
+  };
+  const checkoutTotal = cartSubtotal - (activeCoupon?.discount || 0) + (shipFee || 0);
 
   const displayedProducts = showAllProducts ? bestsellers : bestsellers.slice(0, 4);
   const maxTestimonialOffset = Math.max(0, testimonials.length - 2);
@@ -814,17 +810,12 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                       <img src={p.image} alt={p.name} loading="lazy" />
                       <button
                         type="button"
-                        className="dh-wish"
+                        className={`dh-wish ${saved ? 'on' : ''}`}
                         onClick={(e) => { e.stopPropagation(); toggleWishlist(p.id); }}
                         aria-label={`${saved ? 'Remove' : 'Save'} ${p.name} ${saved ? 'from' : 'to'} wishlist`}
                         aria-pressed={saved}
                       >
-                        <img
-                          src={`${HOME}/${saved ? 'icon-wishlist-active' : 'icon-wishlist'}.svg`}
-                          width="32"
-                          height="32"
-                          alt=""
-                        />
+                        <HeartIcon />
                       </button>
                     </div>
                     <div className="dh-card-body">
@@ -1098,7 +1089,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
       <aside className={`dz-drawer ${cartOpen ? 'open' : ''}`} aria-label="D-Zone Cart">
         <div className="dz-drawer-head">
           <div>
-            <small>D-ZONE UNIFIED BAG</small>
+            <small>D-ZONE BAG</small>
             <h3>Your Cart ({totalCartItems})</h3>
           </div>
           <button type="button" className="dz-close-btn" onClick={closeOverlays}>✕</button>
@@ -1109,7 +1100,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
             <div style={{ textAlign: 'center', padding: '60px 10px', color: '#888' }}>
               Your D-Zone bag is empty.
               <br />
-              Add bestsellers or explore Dream Moto &amp; Decore Dreams.
+              Add bestsellers or explore the shop.
             </div>
           ) : (
             cart.map((line) => {
@@ -1313,19 +1304,20 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
           </div>
         )}
 
-        {modalMode?.type === 'info' && (
+        {modalMode?.type === 'info' && DZONE_INFO[modalMode.key] && (
           <div>
             <small style={{ color: '#ff4d57', fontSize: 10, fontWeight: 800, letterSpacing: '1.5px' }}>
               D-ZONE SUPPORT
             </small>
             <h2 style={{ margin: '6px 0 12px', fontSize: 22 }}>
-              {modalMode.key === 'warranty' ? 'D-Zone Product Warranty' : 'Product Care Guide'}
+              {DZONE_INFO[modalMode.key].title}
             </h2>
-            <p style={{ color: '#ccc', fontSize: 13, lineHeight: 1.7, margin: '0 0 18px' }}>
-              {modalMode.key === 'warranty'
-                ? 'All D-Zone, Dream Moto, and Decore Dreams products manufactured via Dream Plastics carry a 12-month standard manufacturing defect warranty across India.'
-                : 'Clean polymer organizers and ABS motorcycle holders with a damp microfiber cloth and mild neutral soap. Avoid abrasive solvents on ceramic glazes and helmet visors.'}
-            </p>
+            {DZONE_INFO[modalMode.key].blocks.map(([heading, text]) => (
+              <div key={text} style={{ margin: '0 0 18px' }}>
+                {heading && <h3 style={{ margin: '0 0 4px', fontSize: 14 }}>{heading}</h3>}
+                <p style={{ color: '#ccc', fontSize: 13, lineHeight: 1.7, margin: 0 }}>{text}</p>
+              </div>
+            ))}
             <button type="button" className="dz-btn-primary" onClick={closeOverlays} style={{ border: 0 }}>
               Got It
             </button>
@@ -1391,27 +1383,19 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                       setCustomerUser(session.user);
                       setAuthPassword('');
                       mergeCart(
-                        cart.map((c) => ({
-                          productId: String(c.id),
-                          size: c.size,
-                          color: c.color,
-                          qty: Number(c.qty || 1),
-                        }))
+                        cart
+                          .filter((c) => !c.itemId)
+                          .map((c) => ({
+                            productId: String(c.id),
+                            size: c.size,
+                            color: c.color,
+                            qty: Number(c.qty || 1),
+                            store: 'd-zone',
+                          }))
                       )
                         .then(syncServerCart)
                         .catch(() => {});
-                      if (wishlist.length > 0) {
-                        syncWishlist(wishlist.map((id) => String(id)))
-                          .then((data) => {
-                            const ids = extractWishlistProductIds(data);
-                            if (ids.length > 0 || Array.isArray(data)) setWishlist(ids);
-                          })
-                          .catch(() => {});
-                      } else {
-                        getWishlist()
-                          .then((data) => setWishlist(extractWishlistProductIds(data)))
-                          .catch(() => {});
-                      }
+                      loadAccountWishlist(wishlist);
                       if (pendingCheckout) {
                         setPendingCheckout(false);
                         setCheckoutError('');
@@ -1477,7 +1461,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
         {modalMode?.type === 'checkout' && (
           <div style={{ paddingTop: 6 }}>
             <small style={{ color: '#ff4d57', fontSize: 10, fontWeight: 800, letterSpacing: '1.5px' }}>
-              UNIFIED MULTI-STORE CHECKOUT
+              D-ZONE CHECKOUT
             </small>
             {checkoutResult ? (
               <div>
@@ -1537,6 +1521,10 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                   key={checkoutAddr?.id || 'blank'}
                   onSubmit={async (e) => {
                     e.preventDefault();
+                    if (couponInput.trim() && !activeCoupon) {
+                      setCouponError('Press Apply to use this coupon, or clear the box to order without it.');
+                      return;
+                    }
                     setCheckoutError('');
                     setCheckoutSubmitting(true);
                     const fd = new FormData(e.currentTarget);
@@ -1555,11 +1543,13 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                           country: 'India',
                         },
                         paymentMethod,
+                        couponCode: activeCoupon?.code,
                         affiliate: getReferral(),
                         items: orderItems,
                       });
                       setCheckoutResult(result);
                       setPayFailure('');
+                      clearCoupon();
                       setCart([]);
                       setServerSubtotal(0);
                       clearServerCart().catch(() => {});
@@ -1644,11 +1634,58 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                       </option>
                     </select>
                   </div>
+                  <div className="dz-form-field">
+                    <label htmlFor="dzCoupon">COUPON CODE</label>
+                    {activeCoupon ? (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, fontSize: 13 }}>
+                        <span role="status" style={{ color: '#7ddc9b' }}>
+                          <strong>{activeCoupon.code}</strong> applied
+                        </span>
+                        <button type="button" className="dzo-btn" disabled={checkoutSubmitting} onClick={clearCoupon}>
+                          Remove
+                        </button>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <input
+                          id="dzCoupon"
+                          value={couponInput}
+                          maxLength={40}
+                          autoComplete="off"
+                          placeholder="Enter code"
+                          style={{ flex: 1, minWidth: 0, textTransform: 'uppercase' }}
+                          disabled={couponChecking}
+                          onChange={(e) => {
+                            setCouponInput(e.target.value);
+                            setCouponError('');
+                          }}
+                          onKeyDown={(e) => {
+                            // Enter applies the coupon instead of placing the order.
+                            if (e.key !== 'Enter') return;
+                            e.preventDefault();
+                            applyCoupon();
+                          }}
+                        />
+                        <button type="button" className="dzo-btn" disabled={couponChecking} onClick={applyCoupon}>
+                          {couponChecking ? 'Checking…' : 'Apply'}
+                        </button>
+                      </div>
+                    )}
+                    {!activeCoupon && couponNote && (
+                      <div role="alert" style={{ fontSize: 12, color: '#ff8b8e' }}>{couponNote}</div>
+                    )}
+                  </div>
                   <div style={{ borderTop: '1px solid #2a2a2a', margin: '4px 0 14px', paddingTop: 10, fontSize: 13, display: 'grid', gap: 6 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span>Subtotal</span>
                       <span>{money(cartSubtotal)}</span>
                     </div>
+                    {activeCoupon && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#7ddc9b' }}>
+                        <span>Discount ({activeCoupon.code})</span>
+                        <span>−{money(activeCoupon.discount)}</span>
+                      </div>
+                    )}
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span>Delivery</span>
                       <span style={{ color: shipFee === 0 ? '#7ddc9b' : undefined }}>{shipLabel}</span>
@@ -1658,7 +1695,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                       <span>{money(checkoutTotal)}</span>
                     </div>
                   </div>
-                  <button type="submit" disabled={checkoutSubmitting || pinBlocked} className="dz-btn-primary" style={{ width: '100%', justifyContent: 'center', border: 0 }}>
+                  <button type="submit" disabled={checkoutSubmitting || pinBlocked || couponChecking} className="dz-btn-primary" style={{ width: '100%', justifyContent: 'center', border: 0 }}>
                     <span>{checkoutSubmitting ? 'Placing Order...' : `Place Order (${money(checkoutTotal)})`}</span>
                   </button>
                 </form>

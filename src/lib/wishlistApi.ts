@@ -4,6 +4,9 @@ import { customerFetch } from "@/lib/customerHttp";
 import type { CategoryStore } from "@/types/category";
 import type { Product } from "@/types/product";
 
+/** This client serves the D-Zone storefront; every store has its own wishlist. */
+const STORE: CategoryStore = "d-zone";
+
 export interface WishlistEntry {
   id?: string;
   productId?: string;
@@ -58,14 +61,9 @@ export function extractWishlistProductIds(data: unknown): string[] {
   return [];
 }
 
-export async function getWishlist(
-  store?: CategoryStore
-): Promise<WishlistResponseData> {
-  const params = new URLSearchParams();
-  if (store) params.set("store", store);
-  const qs = params.toString();
+export async function getWishlist(): Promise<WishlistResponseData> {
   return wishlistRequest<WishlistResponseData>(
-    `/api/wishlist${qs ? `?${qs}` : ""}`,
+    `/api/wishlist?store=${STORE}`,
     { method: "GET" }
   );
 }
@@ -75,7 +73,7 @@ export async function toggleWishlistItem(
 ): Promise<WishlistResponseData> {
   return wishlistRequest<WishlistResponseData>("/api/wishlist/toggle", {
     method: "POST",
-    body: JSON.stringify({ productId }),
+    body: JSON.stringify({ productId, store: STORE }),
   });
 }
 
@@ -84,7 +82,7 @@ export async function syncWishlist(
 ): Promise<WishlistResponseData> {
   return wishlistRequest<WishlistResponseData>("/api/wishlist/sync", {
     method: "POST",
-    body: JSON.stringify({ productIds }),
+    body: JSON.stringify({ productIds, store: STORE }),
   });
 }
 
@@ -92,7 +90,7 @@ export async function removeWishlistItem(
   productId: string
 ): Promise<WishlistResponseData> {
   return wishlistRequest<WishlistResponseData>(
-    `/api/wishlist/${encodeURIComponent(productId)}`,
+    `/api/wishlist/${encodeURIComponent(productId)}?store=${STORE}`,
     { method: "DELETE" }
   );
 }

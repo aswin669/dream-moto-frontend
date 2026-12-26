@@ -41,6 +41,7 @@ export default function ChildStoreRunner({ title, cssHref, dataSrc, appSrc, mark
 
     return () => {
       cancelled = true;
+      window.__stopChildStore?.();
       document.querySelectorAll('[data-child-style], [data-child-script]').forEach((el) => el.remove());
     };
   }, [title, cssHref, dataSrc, appSrc, markup]);

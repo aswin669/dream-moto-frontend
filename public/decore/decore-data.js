@@ -1,6 +1,10 @@
 // Dream Decore Centralized State and Mock Database
 // Persists in localStorage under 'dream_decore_db_v1' with complete seed fallback
 
+// Wrapped so the file can load again in the same tab (leaving a store and coming back).
+(function () {
+'use strict';
+
 const DEFAULT_DECORE_DB = {
   settings: {
     storeName: "Dream Decore",
@@ -554,3 +558,5 @@ class DecoreDBManager {
 }
 
 window.DB = new DecoreDBManager();
+
+})();

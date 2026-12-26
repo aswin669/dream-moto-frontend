@@ -4,6 +4,12 @@
 (function () {
   'use strict';
 
+  // Each load replaces the last one in this tab: stop its page-wide listeners
+  // and timer first, or every click would be handled twice.
+  if (window.__stopChildStore) window.__stopChildStore();
+  const lifetime = new AbortController();
+  window.__stopChildStore = () => lifetime.abort();
+
   const DB = window.DB;
 
   // Catalog (categories + products) hydration state for the public storefront
@@ -45,7 +51,8 @@
     if (options.body && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json';
     }
-    const res = await fetch(`${API_BASE_URL}${path}`, Object.assign({}, options, { headers }));
+    // Every store has its own cart.
+    const res = await fetch(`${API_BASE_URL}${path}?store=${encodeURIComponent(STORE_SLUG)}`, Object.assign({}, options, { headers }));
     const json = await res.json().catch(() => null);
     if (!res.ok || !json || json.status !== 'success') {
       const err = new Error((json && (json.message || json.error)) || `Request failed (${res.status})`);
@@ -57,9 +64,17 @@
     return json.data;
   }
 
+  // Whether a cart line is this store's: where it was added or, for older
+  // lines without that, where the product is sold.
+  function isOwnCartItem(it) {
+    if (it.originStore) return it.originStore === STORE_SLUG;
+    const p = it.product || {};
+    return (p.stores || [p.store || STORE_SLUG]).includes(STORE_SLUG);
+  }
+
   function syncServerCart(serverCart) {
     if (!serverCart || !Array.isArray(serverCart.items)) return;
-    State.cart = serverCart.items.map(it => {
+    State.cart = serverCart.items.filter(isOwnCartItem).map(it => {
       if (it.product && !DB.getProduct(it.productId)) {
         DB.data.products.push(it.product);
       }
@@ -74,6 +89,22 @@
     });
     persistState();
     if (State.currentRoute === 'cart') renderCartPage();
+  }
+
+  // Set while the saved wishlist has guest changes the account does not have yet.
+  const GUEST_WISH_KEY = 'dd-wish-guest';
+
+  // The signed-in customer's wishlist for this store, after adding what was
+  // saved here as a guest (they may have signed in on another store).
+  async function loadAccountWishlist(justSignedIn = false) {
+    if (State.wishlist.length && (justSignedIn || localStorage.getItem(GUEST_WISH_KEY))) {
+      await customerApiFetch('/api/wishlist/sync', {
+        method: 'POST',
+        body: JSON.stringify({ productIds: State.wishlist.map(String), store: STORE_SLUG })
+      }, true);
+    }
+    localStorage.removeItem(GUEST_WISH_KEY);
+    return customerApiFetch(`/api/wishlist?store=${encodeURIComponent(STORE_SLUG)}`, {}, true);
   }
 
   function getCustomerToken() {
@@ -202,60 +233,111 @@
     hydratePublicStorefront();
   }
 
+  // The store's public data as last loaded, shown at once on the next visit
+  // while a fresh copy loads. Checkout always uses the server's own prices.
+  const CATALOG_CACHE_KEY = 'dd-catalog-cache';
+  const CATALOG_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+  function applyPublicData(data) {
+    if (Array.isArray(data.cats)) DB.data.categories = data.cats;
+    if (Array.isArray(data.prods)) DB.data.products = data.prods.slice(); // cart sync may add to this list
+    if (Array.isArray(data.flashSales)) DB.data.flashSales = data.flashSales;
+    if (Array.isArray(data.deals)) {
+      DB.data.deals = data.deals;
+      DB.data.limitedDeals = data.deals;
+    }
+    if (Array.isArray(data.banners)) DB.data.banners = data.banners;
+    if (data.settings && typeof data.settings === 'object') {
+      DB.data.settings = Object.assign({}, DB.data.settings || {}, data.settings);
+    }
+  }
+
   async function hydratePublicStorefront() {
+    const q = `?store=${encodeURIComponent(STORE_SLUG)}`;
+    const shown = {}; // what is on screen, as JSON per part
+    const publicData = {};
+    // Applies newly loaded parts; true when any of them differs from what is shown.
+    const apply = parts => {
+      let changed = false;
+      for (const key of Object.keys(parts)) {
+        if (parts[key] === null || parts[key] === undefined) continue;
+        publicData[key] = parts[key];
+        const json = JSON.stringify(parts[key]);
+        if (shown[key] !== json) changed = true;
+        shown[key] = json;
+      }
+      applyPublicData(parts);
+      return changed;
+    };
+
+    const cached = readJSON(CATALOG_CACHE_KEY, null);
+    if (cached && cached.data && Date.now() - cached.at < CATALOG_CACHE_MAX_AGE_MS &&
+        Array.isArray(cached.data.cats) && Array.isArray(cached.data.prods)) {
+      apply(cached.data);
+      catalogStatus = 'ready';
+      updateHeaderCounts();
+      rerenderCurrentView();
+    }
+
+    // Everything is requested at once; none of these needs the catalog first.
+    const secondary = Promise.all([
+      cartApiFetch('/api/cart').catch(() => null),
+      getCustomerToken() ? loadAccountWishlist().catch(() => null) : Promise.resolve(null),
+      publicApiFetch(`/api/marketing/flash-sales${q}`).catch(() => null),
+      publicApiFetch(`/api/marketing/deals${q}`).catch(() => null),
+      publicApiFetch(`/api/settings${q}`).catch(() => null),
+      publicApiFetch(`/api/marketing/banners${q}`).catch(() => null)
+    ]);
+
     let attempt = 0;
     for (;;) {
       attempt += 1;
       try {
         const [cats, prods] = await Promise.all([
-          publicApiFetch(`/api/categories?store=${encodeURIComponent(STORE_SLUG)}`),
-          publicApiFetch(`/api/products?store=${encodeURIComponent(STORE_SLUG)}&limit=50`)
+          publicApiFetch(`/api/categories${q}`),
+          publicApiFetch(`/api/products${q}&limit=50`)
         ]);
-        if (Array.isArray(cats)) DB.data.categories = cats;
-        if (Array.isArray(prods)) DB.data.products = prods;
+        const changed = apply({ cats, prods });
+        const wasReady = catalogStatus === 'ready';
         catalogStatus = 'ready';
+        updateHeaderCounts();
+        if (changed || !wasReady) rerenderCurrentView();
         break;
       } catch (err) {
         console.error(`[storefront] catalog load failed (attempt ${attempt}/${CATALOG_MAX_ATTEMPTS})`, err);
+        const haveCatalog = catalogStatus === 'ready'; // the saved copy stays up
         if (attempt >= CATALOG_MAX_ATTEMPTS) {
-          catalogStatus = 'error';
+          if (!haveCatalog) {
+            catalogStatus = 'error';
+            rerenderCurrentView();
+          }
           break;
         }
-        catalogStatus = 'loading';
-        rerenderCurrentView();
+        if (!haveCatalog) {
+          catalogStatus = 'loading';
+          rerenderCurrentView();
+        }
         await new Promise(resolve => setTimeout(resolve, CATALOG_RETRY_DELAY_MS));
       }
     }
 
     try {
-      const [serverCart, serverWish, flashSales, deals, storeSettings, banners] = await Promise.all([
-        cartApiFetch('/api/cart').catch(() => null),
-        getCustomerToken() ? customerApiFetch(`/api/wishlist?store=${encodeURIComponent(STORE_SLUG)}`, {}, true).catch(() => null) : Promise.resolve(null),
-        publicApiFetch(`/api/marketing/flash-sales?store=${encodeURIComponent(STORE_SLUG)}`).catch(() => null),
-        publicApiFetch(`/api/marketing/deals?store=${encodeURIComponent(STORE_SLUG)}`).catch(() => null),
-        publicApiFetch(`/api/settings?store=${encodeURIComponent(STORE_SLUG)}`).catch(() => null),
-        publicApiFetch(`/api/marketing/banners?store=${encodeURIComponent(STORE_SLUG)}`).catch(() => null)
-      ]);
-      if (Array.isArray(flashSales)) DB.data.flashSales = flashSales;
-      if (Array.isArray(deals)) {
-        DB.data.deals = deals;
-        DB.data.limitedDeals = deals;
-      }
-      if (Array.isArray(banners)) DB.data.banners = banners;
-      if (storeSettings && typeof storeSettings === 'object') {
-        DB.data.settings = Object.assign({}, DB.data.settings || {}, storeSettings);
-      }
+      const [serverCart, serverWish, flashSales, deals, settings, banners] = await secondary;
+      const before = JSON.stringify([State.cart, State.wishlist]);
+      let changed = apply({ flashSales, deals, settings, banners });
       if (serverCart) syncServerCart(serverCart);
       if (serverWish) {
         State.wishlist = extractWishlistIds(serverWish);
         persistState();
       }
+      if (JSON.stringify([State.cart, State.wishlist]) !== before) changed = true;
       updateHeaderCounts();
+      if (changed) rerenderCurrentView();
     } catch (err) {
       console.error('[storefront] secondary data load failed', err);
     }
 
-    rerenderCurrentView();
+    if (publicData.cats && publicData.prods) writeJSON(CATALOG_CACHE_KEY, { at: Date.now(), data: publicData });
   }
 
   // Saved values can be missing, "undefined" or broken; fall back instead of crashing.
@@ -316,15 +398,35 @@
     updateHeaderCounts();
   }
 
+  const HEART_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 20.3 4.9 13.4C3.3 11.8 2.5 10.4 2.5 8.7a4.7 4.7 0 0 1 8.3-3l1.2 1.3 1.2-1.3a4.7 4.7 0 0 1 8.3 3c0 1.7-.8 3.1-2.4 4.7Z"/></svg>';
+
+  // Fill the hearts of saved products, on every card and the product page.
+  function paintHearts() {
+    $$('.wish-toggle').forEach(btn => {
+      const id = btn.getAttribute('data-wish-toggle') || (State.currentDetailProduct && State.currentDetailProduct.id);
+      const saved = State.wishlist.some(w => String(w) === String(id));
+      btn.classList.toggle('saved', saved);
+      btn.setAttribute('aria-pressed', String(saved));
+    });
+  }
+
   function updateHeaderCounts() {
-    const cartTotalCount = State.cart.reduce((sum, item) => sum + item.qty, 0);
+    paintHearts();
+    // Count what the cart and wishlist pages show: they skip products that are
+    // no longer in the store.
+    const cartTotalCount = State.cart.reduce((sum, item) => sum + (DB.getProduct(item.id) ? Number(item.qty || 0) : 0), 0);
+    const wishTotalCount = State.wishlist.filter(id => DB.getProduct(id)).length;
+    const setBadge = (el, count) => {
+      el.textContent = count > 99 ? '99+' : count;
+      el.hidden = count === 0;
+    };
     const cartCountEl = $('#cartCount');
     const drawerCartCountEl = $('#drawerCartCount');
     const wishCountEl = $('#wishCount');
 
-    if (cartCountEl) cartCountEl.textContent = cartTotalCount;
+    if (cartCountEl) setBadge(cartCountEl, cartTotalCount);
     if (drawerCartCountEl) drawerCartCountEl.textContent = `(${cartTotalCount})`;
-    if (wishCountEl) wishCountEl.textContent = State.wishlist.length;
+    if (wishCountEl) setBadge(wishCountEl, wishTotalCount);
   }
 
   // Drawers and Modal Controls
@@ -831,7 +933,7 @@
     // Wishlist state on detail
     const wishBtn = $('#detailWishBtn');
     const isSaved = State.wishlist.includes(product.id);
-    wishBtn.textContent = isSaved ? '♥' : '♡';
+    wishBtn.innerHTML = HEART_SVG;
     wishBtn.classList.toggle('saved', isSaved);
 
     // Specs Table
@@ -2192,28 +2294,19 @@
           await cartApiFetch('/api/cart/merge', {
             method: 'POST',
             body: JSON.stringify({
-              items: State.cart.map(c => ({
+              // The server already has the guest cart; send only lines that never reached it.
+              items: State.cart.filter(c => !c.itemId).map(c => ({
                 productId: String(c.id),
                 size: c.size,
                 color: c.color,
-                qty: Number(c.qty || 1)
+                qty: Number(c.qty || 1),
+                store: STORE_SLUG
               }))
             })
           }, true).then(syncServerCart).catch(() => {});
-          if (State.wishlist.length) {
-            await customerApiFetch('/api/wishlist/sync', {
-              method: 'POST',
-              body: JSON.stringify({ productIds: State.wishlist.map(String) })
-            }, true).then(w => {
-              const ids = extractWishlistIds(w);
-              if (ids.length || Array.isArray(w)) State.wishlist = ids;
-              persistState();
-            }).catch(() => {});
-          } else {
-            await customerApiFetch(`/api/wishlist?store=${encodeURIComponent(STORE_SLUG)}`, {}, true)
-              .then(w => { State.wishlist = extractWishlistIds(w); persistState(); })
-              .catch(() => {});
-          }
+          await loadAccountWishlist(true)
+            .then(w => { State.wishlist = extractWishlistIds(w); persistState(); })
+            .catch(() => {});
           closeAllModalsAndDrawers();
           toast(`Welcome back, ${data.user?.name || data.user?.email}!`);
           if (State.pendingCheckoutRedirect) {
@@ -2253,28 +2346,19 @@
           await cartApiFetch('/api/cart/merge', {
             method: 'POST',
             body: JSON.stringify({
-              items: State.cart.map(c => ({
+              // The server already has the guest cart; send only lines that never reached it.
+              items: State.cart.filter(c => !c.itemId).map(c => ({
                 productId: String(c.id),
                 size: c.size,
                 color: c.color,
-                qty: Number(c.qty || 1)
+                qty: Number(c.qty || 1),
+                store: STORE_SLUG
               }))
             })
           }, true).then(syncServerCart).catch(() => {});
-          if (State.wishlist.length) {
-            await customerApiFetch('/api/wishlist/sync', {
-              method: 'POST',
-              body: JSON.stringify({ productIds: State.wishlist.map(String) })
-            }, true).then(w => {
-              const ids = extractWishlistIds(w);
-              if (ids.length || Array.isArray(w)) State.wishlist = ids;
-              persistState();
-            }).catch(() => {});
-          } else {
-            await customerApiFetch(`/api/wishlist?store=${encodeURIComponent(STORE_SLUG)}`, {}, true)
-              .then(w => { State.wishlist = extractWishlistIds(w); persistState(); })
-              .catch(() => {});
-          }
+          await loadAccountWishlist(true)
+            .then(w => { State.wishlist = extractWishlistIds(w); persistState(); })
+            .catch(() => {});
           closeAllModalsAndDrawers();
           toast(`Account created! Welcome, ${data.user?.name || data.user?.email}.`);
           if (State.pendingCheckoutRedirect) {
@@ -2352,8 +2436,8 @@
         <div class="product-image" data-view-product="${p.id}">
           <img src="${p.image}" alt="${p.name}" loading="lazy">
           <span class="product-tag">${p.tag || 'NEW DROP'}</span>
-          <button class="wish-toggle ${isSaved ? 'saved' : ''}" data-wish-toggle="${p.id}" aria-label="Toggle wishlist for ${p.name}">
-            ${isSaved ? '♥' : '♡'}
+          <button class="wish-toggle ${isSaved ? 'saved' : ''}" data-wish-toggle="${p.id}" aria-pressed="${isSaved}" aria-label="Toggle wishlist for ${p.name}">
+            ${HEART_SVG}
           </button>
         </div>
         <div class="product-info">
@@ -2375,7 +2459,7 @@
   // =========================================================================
   function setupEventListeners() {
     // Hash change router listener
-    window.addEventListener('hashchange', handleRoute);
+    window.addEventListener('hashchange', handleRoute, { signal: lifetime.signal });
 
     // Global click delegation
     document.addEventListener('click', e => {
@@ -2394,7 +2478,8 @@
 
       // Quick view product click
       const viewEl = e.target.closest('[data-view-product]');
-      if (viewEl) {
+      // The heart sits inside the clickable image; it saves instead of opening the product.
+      if (viewEl && !e.target.closest('[data-wish-toggle]')) {
         const id = viewEl.getAttribute('data-view-product');
         navigateTo(`#/product/${id}`);
         return;
@@ -2589,7 +2674,7 @@
         resetShopFilters();
         return;
       }
-    });
+    }, { signal: lifetime.signal });
 
     // Header actions
     $('#cartBtn').onclick = () => {
@@ -2662,10 +2747,7 @@
       const pathParts = State.currentRoute.split('/');
       const id = (State.currentDetailProduct && State.currentDetailProduct.id) || pathParts[1];
       if (!id) return;
-      toggleWishlist(id);
-      const isSaved = State.wishlist.includes(id);
-      $('#detailWishBtn').textContent = isSaved ? '♥' : '♡';
-      $('#detailWishBtn').classList.toggle('saved', isSaved);
+      toggleWishlist(id); // repaints the heart once saved
     };
 
     // Write review button
@@ -2946,7 +3028,7 @@
       try {
         const res = await customerApiFetch('/api/wishlist/toggle', {
           method: 'POST',
-          body: JSON.stringify({ productId: prodId })
+          body: JSON.stringify({ productId: prodId, store: STORE_SLUG })
         }, true);
         const serverIds = extractWishlistIds(res);
         if (serverIds.length || Array.isArray(res)) {
@@ -2966,6 +3048,7 @@
     }
 
     if (!p) return;
+    localStorage.setItem(GUEST_WISH_KEY, '1');
     if (State.wishlist.includes(prodId)) {
       State.wishlist = State.wishlist.filter(id => id !== prodId);
       toast(`${p.name} removed from wishlist`);
@@ -3078,12 +3161,12 @@
     handleRoute();
     hydratePublicStorefront();
 
-    window.addEventListener('pageshow', syncAdminIndicators);
-    window.addEventListener('storage', syncAdminIndicators);
-    window.addEventListener(ADMIN_SESSION_EVENT, syncAdminIndicators);
+    window.addEventListener('pageshow', syncAdminIndicators, { signal: lifetime.signal });
+    window.addEventListener('storage', syncAdminIndicators, { signal: lifetime.signal });
+    window.addEventListener(ADMIN_SESSION_EVENT, syncAdminIndicators, { signal: lifetime.signal });
 
     // Start flash sale timer tick
-    setInterval(() => {
+    const saleTimer = setInterval(() => {
       const s = $('#timerSecs');
       if (s) {
         let val = Number(s.textContent) - 1;
@@ -3091,6 +3174,7 @@
         s.textContent = val < 10 ? '0' + val : val;
       }
     }, 1000);
+    lifetime.signal.addEventListener('abort', () => clearInterval(saleTimer));
   }
 
   // Expose API for external scripts & tests

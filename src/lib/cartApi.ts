@@ -4,6 +4,9 @@ import { customerFetch } from "@/lib/customerHttp";
 
 const GUEST_CART_ID_KEY = "dzone_guest_cart_id";
 
+/** This client serves the D-Zone storefront; every store has its own cart. */
+const STORE = "d-zone";
+
 export interface ServerCartItem {
   id: string;
   productId: string;
@@ -13,6 +16,8 @@ export interface ServerCartItem {
   unitPrice?: number;
   availableStock?: number;
   store?: string;
+  /** Storefront the item was added on; null for older items. */
+  originStore?: string | null;
   product?: {
     id: string;
     name: string;
@@ -20,6 +25,7 @@ export interface ServerCartItem {
     image?: string;
     price?: number;
     store?: string;
+    stores?: string[];
   };
 }
 
@@ -43,31 +49,47 @@ export function getGuestCartId(): string {
   return id;
 }
 
-async function cartRequest<T>(
+/** Only D-Zone's own items, should the server answer with every store's. */
+function ownCart(cart: ServerCart): ServerCart {
+  if (!Array.isArray(cart?.items)) return cart;
+  const items = cart.items.filter((it) =>
+    it.originStore
+      ? it.originStore === STORE
+      : (it.product?.stores ?? [it.product?.store ?? STORE]).includes(STORE)
+  );
+  if (items.length === cart.items.length) return cart;
+  const subtotal = items.reduce(
+    (sum, it) => sum + Number(it.unitPrice ?? it.product?.price ?? 0) * it.qty,
+    0
+  );
+  return { ...cart, items, subtotal: Number(subtotal.toFixed(2)) };
+}
+
+async function cartRequest(
   path: string,
   init: RequestInit = {},
   includeGuestHeader = true
-): Promise<T> {
+): Promise<ServerCart> {
   const headers = new Headers(init.headers);
   const token = getCustomerToken();
   if (includeGuestHeader || !token) {
     headers.set("x-cart-id", getGuestCartId());
   }
 
-  const res = await customerFetch(path, { ...init, headers });
+  const res = await customerFetch(`${path}?store=${STORE}`, { ...init, headers });
 
   const json = (await res.json().catch(() => null)) as
-    | ({ status: string; data?: T } & ApiErrorPayload)
+    | ({ status: string; data?: ServerCart } & ApiErrorPayload)
     | null;
   if (!res.ok || !json || json.status !== "success") {
     throw buildApiError(res.status, json);
   }
 
-  return json.data as T;
+  return ownCart(json.data as ServerCart);
 }
 
 export async function getCart(): Promise<ServerCart> {
-  return cartRequest<ServerCart>("/api/cart", { method: "GET" });
+  return cartRequest("/api/cart", { method: "GET" });
 }
 
 export async function addCartItem(payload: {
@@ -77,7 +99,7 @@ export async function addCartItem(payload: {
   qty: number;
   store?: string;
 }): Promise<ServerCart> {
-  return cartRequest<ServerCart>("/api/cart/items", {
+  return cartRequest("/api/cart/items", {
     method: "POST",
     body: JSON.stringify(payload),
   });
@@ -87,7 +109,7 @@ export async function updateCartItemQty(
   itemId: string,
   qty: number
 ): Promise<ServerCart> {
-  return cartRequest<ServerCart>(
+  return cartRequest(
     `/api/cart/items/${encodeURIComponent(itemId)}`,
     {
       method: "PATCH",
@@ -97,7 +119,7 @@ export async function updateCartItemQty(
 }
 
 export async function removeCartItem(itemId: string): Promise<ServerCart> {
-  return cartRequest<ServerCart>(
+  return cartRequest(
     `/api/cart/items/${encodeURIComponent(itemId)}`,
     {
       method: "DELETE",
@@ -106,13 +128,17 @@ export async function removeCartItem(itemId: string): Promise<ServerCart> {
 }
 
 export async function clearCart(): Promise<ServerCart> {
-  return cartRequest<ServerCart>("/api/cart", { method: "DELETE" });
+  return cartRequest("/api/cart", { method: "DELETE" });
 }
 
+/**
+ * Moves the guest cart into the signed-in customer's. The server already has
+ * the guest cart, so `items` is only for lines that never reached it.
+ */
 export async function mergeCart(
-  items: Array<{ productId: string; size?: string; color?: string; qty: number }> = []
+  items: Array<{ productId: string; size?: string; color?: string; qty: number; store?: string }> = []
 ): Promise<ServerCart> {
-  return cartRequest<ServerCart>(
+  return cartRequest(
     "/api/cart/merge",
     {
       method: "POST",

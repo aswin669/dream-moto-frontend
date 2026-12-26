@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { getPublicCategories, getPublicProducts, getStorefrontHome } from '@/lib/publicApi';
+import Lenis from 'lenis';
+import { getPublicCategories, getPublicProducts, getStorefrontHome, loadWithCache } from '@/lib/publicApi';
 import '../app/dzone-market.css';
 import DzoneFooter from './DzoneFooter';
 import DzoneReviews from './DzoneReviews';
@@ -12,6 +13,7 @@ import {
   CategoryBand,
   CategoryTiles,
   FeatureRow,
+  HeartIcon,
   HeroBanners,
   HomeSkeleton,
   LoadError,
@@ -118,8 +120,7 @@ export default function DzoneShop({
 
   useEffect(() => {
     let active = true;
-    getPublicCategories('d-zone')
-      .then((list) => active && setCategories(list))
+    loadWithCache('shop-categories', () => getPublicCategories('d-zone'), (list) => active && setCategories(list))
       .catch(() => active && setCategories([]));
     return () => {
       active = false;
@@ -131,8 +132,7 @@ export default function DzoneShop({
   useEffect(() => {
     let active = true;
     setHomeError('');
-    getStorefrontHome('d-zone')
-      .then((data) => active && setHome(data))
+    loadWithCache('shop-home', () => getStorefrontHome('d-zone'), (data) => active && setHome(data))
       .catch((e) => active && setHomeError(e instanceof Error ? e.message : 'Could not load the shop.'));
     return () => {
       active = false;
@@ -226,7 +226,32 @@ export default function DzoneShop({
     setDetail(null);
   };
 
-  const scrollTop = () => document.querySelector('.az-shop')?.scrollTo({ top: 0 });
+  // The shop scrolls inside its own full-screen panel, so it gets its own smooth scroller.
+  const shopRef = useRef(null);
+  const lenisRef = useRef(null);
+  useEffect(() => {
+    const lenis = new Lenis({
+      wrapper: shopRef.current,
+      content: shopRef.current,
+      // Read the height live: the panel's content changes with every view.
+      naiveDimensions: true,
+      autoRaf: true,
+      allowNestedScroll: true,
+      respectReducedMotion: true,
+    });
+    lenisRef.current = lenis;
+    return () => {
+      lenis.destroy();
+      lenisRef.current = null;
+    };
+  }, []);
+
+  // Jumps go through Lenis so they win over a glide that is still running.
+  const scrollTop = () => lenisRef.current?.scrollTo(0, { immediate: true, force: true });
+  const scrollToId = (id) => {
+    const el = document.getElementById(id);
+    if (el) lenisRef.current?.scrollTo(el);
+  };
 
   // Back to the landing view: no category, search or price filter.
   const goLanding = () => {
@@ -250,7 +275,7 @@ export default function DzoneShop({
   // "Today's deals": the landing page's deals row.
   const showDeals = () => {
     if (!landing || detail) goLanding();
-    setTimeout(() => document.getElementById('dzs-deals')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    setTimeout(() => scrollToId('dzs-deals'), 60);
   };
 
   const pickFromLanding = (slug) => {
@@ -349,7 +374,7 @@ export default function DzoneShop({
   const last = Math.min(total, page * PAGE_SIZE);
 
   return (
-    <div className="az-shop" role="dialog" aria-label="D-Zone Shop">
+    <div className="az-shop" ref={shopRef} role="dialog" aria-label="D-Zone Shop">
       <ShopHeader
         categories={categories}
         category={category}
@@ -364,7 +389,7 @@ export default function DzoneShop({
         onCategory={(slug) => { pickCategory(slug); scrollTop(); }}
         onAllCategories={() => { setCategory(''); showAll(); }}
         onDeals={showDeals}
-        onLogo={() => { setDetail(null); onClose(); }}
+        onLogo={goLanding}
         user={user}
         onAccount={() => (onOpenAccount ? onOpenAccount(user ? 'orders' : undefined) : onSignIn())}
         onWishlist={() => (onOpenAccount ? onOpenAccount('wishlist') : onSignIn())}
@@ -411,7 +436,7 @@ export default function DzoneShop({
                 className="az-rating-link"
                 onClick={(e) => {
                   e.preventDefault();
-                  document.getElementById('dz-reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  scrollToId('dz-reviews');
                 }}
               >
                 {detail.ratingCount ? (
@@ -475,8 +500,9 @@ export default function DzoneShop({
               >
                 Buy Now
               </button>
-              <button type="button" className="az-btn-wish" onClick={() => onToggleWishlist(detail.id)}>
-                {wishlist.includes(detail.id) ? '♥ Saved to Wishlist' : '♡ Add to Wishlist'}
+              <button type="button" className={`az-btn-wish ${wishlist.includes(detail.id) ? 'on' : ''}`} onClick={() => onToggleWishlist(detail.id)}>
+                <HeartIcon />
+                {wishlist.includes(detail.id) ? 'Saved to Wishlist' : 'Add to Wishlist'}
               </button>
               <p className="az-sold">Sold by <b>D-Zone</b></p>
             </aside>
@@ -684,14 +710,14 @@ export default function DzoneShop({
         <DzoneFooter
           openModal={openModal}
           onSubscribed={onSubscribed}
-          onHomeLink={(hash) => {
-            onClose();
-            // The home page's sections are under the shop; scroll once it closes.
-            setTimeout(() => {
-              if (hash === '#top') window.scrollTo({ top: 0, behavior: 'smooth' });
-              else document.querySelector(hash)?.scrollIntoView({ behavior: 'smooth' });
-            }, 0);
-          }}
+          shopLinks={[
+            { label: 'Shop Home', onClick: goLanding },
+            { label: 'All Products', onClick: () => { goLanding(); showAll(); } },
+            ...categories.slice(0, 4).map((c) => ({
+              label: c.name,
+              onClick: () => { goLanding(); pickCategory(c.slug); },
+            })),
+          ]}
         />
       )}
     </div>

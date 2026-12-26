@@ -497,7 +497,7 @@ export default function PartnerApplyPage() {
                 <input type="checkbox" checked={acceptPrivacy} onChange={(e) => setAcceptPrivacy(e.target.checked)} />
                 <span>
                   I agree that D-ZONE may store and review the details above as described in the{" "}
-                  <a href={program?.privacyUrl ?? "/dream-moto-store/#/privacy"} target="_blank" rel="noreferrer">privacy policy</a>.
+                  <a href={program?.privacyUrl ?? "/affiliate/privacy"} target="_blank" rel="noreferrer">privacy policy</a>.
                 </span>
               </label>
               {captchaNeeded && <Turnstile onToken={setCaptcha} resetKey={captchaReset} />}

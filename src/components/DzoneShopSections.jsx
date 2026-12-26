@@ -68,6 +68,14 @@ const TILE_TINTS = ['#ffe7ed', '#e5eefe', '#fdf6cf', '#fce4fe', '#fde6ed', '#e7f
 
 /* ---------------- Header ---------------- */
 
+export function HeartIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path d="M12 20.3 4.9 13.4C3.3 11.8 2.5 10.4 2.5 8.7a4.7 4.7 0 0 1 8.3-3l1.2 1.3 1.2-1.3a4.7 4.7 0 0 1 8.3 3c0 1.7-.8 3.1-2.4 4.7Z" />
+    </svg>
+  );
+}
+
 export function ShopHeader({
   categories,
   category,
@@ -114,7 +122,7 @@ export function ShopHeader({
 
       <header className="dzs-header">
         <div className="dzs-wrap dzs-header-inner">
-          <button type="button" className="dzs-logo" aria-label="D-ZONE home" onClick={onLogo}>
+          <button type="button" className="dzs-logo" aria-label="D-ZONE shop home" onClick={onLogo}>
             <img src="/assets/home/logo-header.svg" width="176" height="32" alt="D-ZONE" />
           </button>
           <form
@@ -384,9 +392,7 @@ export function ProductCard({ product: p, saved, onOpen, onAdd, onToggleWishlist
           aria-pressed={saved}
           onClick={(e) => { e.stopPropagation(); onToggleWishlist(p.id); }}
         >
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-            <path d="M12 20.3 4.9 13.4C3.3 11.8 2.5 10.4 2.5 8.7a4.7 4.7 0 0 1 8.3-3l1.2 1.3 1.2-1.3a4.7 4.7 0 0 1 8.3 3c0 1.7-.8 3.1-2.4 4.7Z" />
-          </svg>
+          <HeartIcon />
         </button>
         <button
           type="button"
