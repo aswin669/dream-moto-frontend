@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { Lock, LogOut, Plus, Save, Shield, Trash2 } from "lucide-react";
+import { DeliveryPricingSettings } from "@/components/admin/DeliveryPricingSettings";
 import { AdminLoginDialog } from "@/components/admin/AdminLoginDialog";
 import {
   Button,
@@ -39,6 +40,7 @@ import {
 } from "@/lib/analyticsAndContactApi";
 import { ApiError } from "@/lib/apiError";
 import {
+  deliveryPriceMode,
   getAdminSettings,
   updateAdminSettings,
   type StoreSettings,
@@ -201,12 +203,10 @@ export default function AdminSettingsPage() {
       notify("Fill in all four default package fields, or leave them all empty.", "error");
       return;
     }
-    const { defaultPackage: _oldPackage, ...otherShipping } = settings.shippingConfig ?? {};
-    void _oldPackage;
-    const shippingConfig =
-      pkgFilled === 4
+    const shippingConfig = {
+      priceMode: deliveryPriceMode(settings),
+      ...(pkgFilled === 4
         ? {
-            ...otherShipping,
             defaultPackage: {
               weightGrams: Math.round(Number(pkgDraft.weightGrams)),
               lengthCm: Number(pkgDraft.lengthCm),
@@ -214,9 +214,8 @@ export default function AdminSettingsPage() {
               heightCm: Number(pkgDraft.heightCm),
             },
           }
-        : Object.keys(otherShipping).length
-          ? otherShipping
-          : null;
+        : {}),
+    };
     setSavingSettings(true);
     try {
       const updated = await updateAdminSettings(store, { ...settings, shippingConfig });
@@ -443,7 +442,7 @@ export default function AdminSettingsPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <label className="block text-xs font-medium text-[#374151] mb-1">
                       Free Shipping Threshold
@@ -460,26 +459,6 @@ export default function AdminSettingsPage() {
                     />
                     <p className="mt-1 text-[11px] text-[#6B7280]">
                       Orders at or above this amount ship free. 0 = never free.
-                    </p>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-[#374151] mb-1">
-                      Delivery Fee
-                    </label>
-                    <Input
-                      type="number"
-                      min={0}
-                      value={settings.standardShippingFee ?? 0}
-                      onChange={(e) =>
-                        setSettings({
-                          ...settings,
-                          standardShippingFee: Number(e.target.value) || 0,
-                        })
-                      }
-                    />
-                    <p className="mt-1 text-[11px] text-[#6B7280]">
-                      Charged on every order. 0 = charge the courier&apos;s price
-                      for the parcel instead.
                     </p>
                   </div>
                   <div>
@@ -509,6 +488,12 @@ export default function AdminSettingsPage() {
                     />
                   </div>
                 </div>
+
+                <DeliveryPricingSettings
+                  store={store}
+                  settings={settings}
+                  onChange={setSettings}
+                />
 
                 <div>
                   <p className="text-xs font-semibold text-[#111827] mb-1">

@@ -1,6 +1,7 @@
 import '../../dzone.css';
 import '../../dzone-home.css';
 import { notFound, permanentRedirect } from 'next/navigation';
+import { connection } from 'next/server';
 import DzoneHome from '../../../components/DzoneHome';
 import BreadcrumbJsonLd from '@/components/seo/BreadcrumbJsonLd';
 import ProductJsonLd from '@/components/seo/ProductJsonLd';
@@ -11,15 +12,6 @@ import {
   getProductReviewsForPage,
 } from '@/lib/seo/serverCatalog';
 import { productPath } from '@/lib/seo/site';
-
-// Must be a literal (Next.js segment config); keep in step with CATALOG_REVALIDATE_SECONDS.
-export const revalidate = 300;
-
-// No pages are built ahead of time; each product page is rendered on its first
-// request, then cached and refreshed in the background (ISR).
-export async function generateStaticParams() {
-  return [];
-}
 
 const safeDecode = (s) => {
   try {
@@ -55,6 +47,10 @@ export async function generateMetadata({ params }) {
  * server with its Product and BreadcrumbList structured data.
  */
 export default async function ProductPage({ params }) {
+  // Render per request; the product data itself stays cached (serverCatalog).
+  // A page cached as a whole answers a slow API with a bare 500 instead of
+  // error.js, which finishes loading in the browser.
+  await connection();
   const { slug } = await params;
   const product = await getProductForPage(slug);
   if (!product) notFound();

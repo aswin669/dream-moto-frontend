@@ -13,7 +13,10 @@ import { getProductReviews, type ProductReview } from "@/lib/reviewsApi";
 import type { Product } from "@/types/product";
 
 export const CATALOG_REVALIDATE_SECONDS = 300;
-const TIMEOUT_MS = 8000;
+// The API's free host sleeps when idle and takes about a minute to wake. Live
+// pages give up early and finish loading in the browser (shop/[slug]/error.js);
+// in development just wait, so the error overlay doesn't appear.
+const TIMEOUT_MS = process.env.NODE_ENV === "production" ? 8000 : 90000;
 
 const serverInit = (revalidate = CATALOG_REVALIDATE_SECONDS): RequestInit => ({
   next: { revalidate },
