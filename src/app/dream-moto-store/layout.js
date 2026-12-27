@@ -1,4 +1,5 @@
 import { pageMetadata } from '@/lib/seo/metadata';
+import { preloadChildStore } from '@/lib/preloadChildStore';
 
 // The store page is a client component that sets document.title at runtime;
 // this gives crawlers the same title in the first HTML response.
@@ -11,5 +12,10 @@ export const metadata = pageMetadata({
 });
 
 export default function Layout({ children }) {
+  preloadChildStore({
+    css: '/moto/styles.css',
+    scripts: ['/moto/store-data.js', '/moto/app.js'],
+    image: '/moto/assets/hero-dock.webp',
+  });
   return children;
 }
