@@ -101,7 +101,7 @@ export default function AdminReportsPage() {
             Sales &amp; Visitors
           </h2>
           <p className="text-xs sm:text-sm text-[#6B7280] mt-0.5">
-            Cancelled orders and orders awaiting payment are not counted. Refunds are not taken off.
+            Cancelled orders and orders awaiting payment are not counted. Completed refunds are taken off revenue, but not off the category and product figures.
           </p>
         </div>
 
