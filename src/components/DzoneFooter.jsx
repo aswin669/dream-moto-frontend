@@ -1,14 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import { submitContactForm } from '@/lib/analyticsAndContactApi';
 
 const HOME = '/assets/home';
 
 const SOCIAL = [
   ['Instagram', 'https://www.instagram.com/dream_.moto/', 'social-instagram'],
   ['YouTube', 'https://youtube.com/@dreammoto', 'social-youtube'],
-  ['Facebook', 'https://facebook.com/', 'social-facebook'],
-  ['LinkedIn', 'https://linkedin.com/', 'social-linkedin'],
 ];
 
 /**
@@ -21,6 +20,27 @@ const SOCIAL = [
  */
 export default function DzoneFooter({ openModal, onSubscribed, shopLinks, id }) {
   const [newsEmail, setNewsEmail] = useState('');
+  const [newsState, setNewsState] = useState(''); // '' | 'sending' | an error message
+
+  // Sign-ups arrive with the contact messages in the admin.
+  const subscribe = async (e) => {
+    e.preventDefault();
+    setNewsState('sending');
+    try {
+      await submitContactForm({
+        store: 'd-zone',
+        name: 'Newsletter subscriber',
+        email: newsEmail.trim(),
+        subject: 'Newsletter signup',
+        message: 'Please add this email address to the newsletter.',
+      });
+      setNewsEmail('');
+      setNewsState('');
+      onSubscribed();
+    } catch (err) {
+      setNewsState(err?.message || 'Could not subscribe right now. Please try again.');
+    }
+  };
   const enquiry = (title) => (e) => {
     e.preventDefault();
     openModal({ type: 'enquiry', title });
@@ -108,14 +128,7 @@ export default function DzoneFooter({ openModal, onSubscribed, shopLinks, id }) 
           <div className="dh-footer-col dh-footer-news">
             <h4>Stay Connected</h4>
             <p>Get product updates, new launches and exclusive offers.</p>
-            <form
-              className="dh-news-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setNewsEmail('');
-                onSubscribed();
-              }}
-            >
+            <form className="dh-news-form" onSubmit={subscribe}>
               <input
                 type="email"
                 required
@@ -124,10 +137,11 @@ export default function DzoneFooter({ openModal, onSubscribed, shopLinks, id }) 
                 placeholder="Enter your email address"
                 aria-label="Email address"
               />
-              <button type="submit" aria-label="Subscribe">
+              <button type="submit" aria-label="Subscribe" disabled={newsState === 'sending'}>
                 <img src={`${HOME}/icon-send.svg`} width="24" height="24" alt="" />
               </button>
             </form>
+            {newsState && newsState !== 'sending' && <p role="alert">{newsState}</p>}
             <div className="dh-social">
               {SOCIAL.map(([label, href, icon]) => (
                 <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={label}>

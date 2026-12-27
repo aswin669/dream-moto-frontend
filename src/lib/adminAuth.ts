@@ -136,6 +136,18 @@ export function refreshAdminSession(): Promise<string> {
 }
 
 async function doRefreshAdminSession(): Promise<string> {
+  const before = getAdminRefreshToken();
+  if (typeof navigator === "undefined" || !navigator.locks) return exchangeAdminSession();
+  // A refresh token works once. One tab at a time, so a second open tab
+  // uses the new token instead of being signed out.
+  return navigator.locks.request("doRefreshAdminSession", async () => {
+    const access = getAdminToken();
+    if (access && getAdminRefreshToken() !== before) return access;
+    return exchangeAdminSession();
+  });
+}
+
+async function exchangeAdminSession(): Promise<string> {
   const refreshToken = getAdminRefreshToken();
   if (!refreshToken) {
     throw new ApiError("Admin session expired. Please sign in again.", 401, "UNAUTHORIZED");

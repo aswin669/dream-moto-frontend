@@ -789,3 +789,5 @@
   .dh-footer-col:nth-child(4) { grid-column: auto; }
   .dh-social { gap: 16px; }
 }
+
+.dh-slider-nav[hidden] { display: none; }

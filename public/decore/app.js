@@ -20,6 +20,7 @@
   // Helper selector shortcuts
   const $ = (s, ctx = document) => ctx.querySelector(s);
   const $$ = (s, ctx = document) => Array.from(ctx.querySelectorAll(s));
+  const escHTML = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = n => '₹' + Number(n || 0).toLocaleString('en-IN');
 
   const API_BASE_URL = 'https://dzone-backend.onrender.com';
@@ -81,8 +82,8 @@
       return {
         itemId: it.id,
         id: it.productId,
-        size: it.size || 'Standard',
-        color: it.color || 'Default',
+        size: it.size || '',
+        color: it.color || '',
         qty: Number(it.qty || 1),
         unitPrice: it.unitPrice
       };
@@ -115,7 +116,6 @@
     localStorage.setItem(CUSTOMER_TOKEN_KEY, data.accessToken);
     localStorage.setItem(CUSTOMER_USER_KEY, JSON.stringify(data.user || null));
     State.user = data.user || State.user;
-    writeJSON('dd-user', State.user);
   }
 
   function clearCustomerSession() {
@@ -244,12 +244,12 @@
     if (Array.isArray(data.flashSales)) DB.data.flashSales = data.flashSales;
     if (Array.isArray(data.deals)) {
       DB.data.deals = data.deals;
-      DB.data.limitedDeals = data.deals;
     }
     if (Array.isArray(data.banners)) DB.data.banners = data.banners;
     if (data.settings && typeof data.settings === 'object') {
-      DB.data.settings = Object.assign({}, DB.data.settings || {}, data.settings);
+      DB.data.settings = data.settings;
     }
+    applySettings();
   }
 
   async function hydratePublicStorefront() {
@@ -357,12 +357,14 @@
     } catch (_) {}
   }
 
+  const GUEST_USER = { id: 0, name: 'Guest', email: '', phone: '' };
+
   // Application State
   const State = {
     cart: readJSON('dd-cart', []),
     wishlist: readJSON('dd-wish', []),
     appliedCoupon: readJSON('dd-coupon', null),
-    user: readJSON('dd-user', null) || ((window.DB && window.DB.currentUser) ? window.DB.currentUser : { id: 101, name: 'Meera Nair', email: 'meera.interiors@gmail.com', phone: '+91 98801 44556', role: 'customer' }),
+    user: (getCustomerToken() && readJSON(CUSTOMER_USER_KEY, null)) || GUEST_USER,
     adminUser: readJSON(ADMIN_USER_KEY, null),
     currentRoute: '',
     selectedDetailSize: null,
@@ -394,7 +396,6 @@
     writeJSON('dd-cart', State.cart);
     writeJSON('dd-wish', State.wishlist);
     writeJSON('dd-coupon', State.appliedCoupon);
-    writeJSON('dd-user', State.user);
     updateHeaderCounts();
   }
 
@@ -513,7 +514,7 @@
       renderCategoriesPage();
     } else if (mainView === 'product') {
       $('#viewProductDetail').classList.add('active');
-      renderProductDetailPage(param || 101);
+      renderProductDetailPage(param);
     } else if (mainView === 'wishlist') {
       $('#viewWishlist').classList.add('active');
       renderWishlistPage();
@@ -561,8 +562,145 @@
   // PUBLIC STOREFRONT RENDERING
   // =========================================================================
 
+  // Contact details and delivery terms come from the store's settings (admin).
+  function applySettings() {
+    const settings = DB.getSettings();
+    $$('[data-setting]').forEach(el => {
+      const value = settings[el.dataset.setting];
+      el.textContent = value || '';
+      (el.closest('[data-setting-card]') || el).hidden = !value;
+    });
+    const freeFrom = Number(settings.freeShippingThreshold) || 0;
+    $$('[data-free-ship]').forEach(el => {
+      el.textContent = freeFrom > 0 ? el.dataset.freeShip.replace('{amount}', money(freeFrom)) : el.dataset.noFreeShip || '';
+      el.hidden = !el.textContent;
+    });
+    const fee = Number(settings.standardShippingFee) || 0;
+    $$('[data-ship-fee]').forEach(el => {
+      el.textContent = fee > 0
+        ? `${money(fee)}${freeFrom > 0 ? ` for orders below ${money(freeFrom)}` : ' per order'}.`
+        : 'Based on your pincode, and shown at checkout before you pay.';
+    });
+    const tax = Number(settings.taxPercentage) || 0;
+    $$('[data-tax]').forEach(el => { el.textContent = tax > 0 ? `Tax (${tax}% GST)` : 'Tax'; });
+  }
+
+  // Category tiles on the home page: the store's own categories.
+  function renderHomeCategories() {
+    const row = $('#homeCategories');
+    if (!row) return;
+    const cats = DB.getCategories().slice(0, 5);
+    (row.closest('section')).hidden = catalogStatus === 'ready' && !cats.length;
+    row.style.setProperty('--cats', cats.length + 1);
+    row.innerHTML = [{ id: 'All', name: 'All decore', icon: '◉' }, ...cats].map(c => `
+      <button class="category ${c.id === State.shopCategory ? 'active' : ''}" data-category="${escHTML(c.id)}"><span class="cat-icon">${escHTML(c.icon || '◆')}</span><b>${escHTML(c.name.toUpperCase())}</b></button>`).join('');
+  }
+
+  function categoryName(id) {
+    const c = DB.getCategories().find(x => x.id === id);
+    return c ? c.name : 'this category';
+  }
+
+  // Where a banner's button goes. Links to this store's own page with a
+  // category open that category here instead of reloading the page.
+  function bannerLink(banner) {
+    const url = banner.ctaUrl || '';
+    const wanted = (/[?&]category=([^&#]+)/.exec(url) || [])[1];
+    if (wanted) {
+      const word = decodeURIComponent(wanted).toLowerCase().replace(/s$/, '');
+      const c = DB.getCategories().find(x => x.id === wanted || `${x.slug} ${x.name}`.toLowerCase().includes(word));
+      if (c) return `href="#/shop" data-select-cat="${escHTML(c.id)}"`;
+    }
+    return `href="${escHTML(!url || url.startsWith('/dream-decore') ? '#/shop' : url)}"`;
+  }
+
+  function showRating(rating, count) {
+    const n = Number(count) || 0;
+    const value = n ? Math.max(0, Math.min(5, Number(rating) || 0)) : 0;
+    const stars = '★'.repeat(Math.round(value)) + '☆'.repeat(5 - Math.round(value));
+    const reviews = `${n} review${n === 1 ? '' : 's'}`;
+    $('#detailStars').textContent = stars;
+    $('#detailRatingText').textContent = n ? `${value.toFixed(1)} (${reviews})` : 'No reviews yet';
+    $('#detailBigScore').textContent = n ? value.toFixed(1) : '–';
+    $('#detailBigStars').textContent = stars;
+    $('#detailTotalReviewsText').textContent = n ? `Based on ${reviews}` : 'No reviews yet';
+  }
+
+  // Average and star breakdown worked out from the product's reviews.
+  function showReviewSummary(reviews) {
+    const ratings = reviews.map(r => Math.round(Number(r.rating) || 0));
+    const n = ratings.length;
+    showRating(n ? ratings.reduce((a, b) => a + b, 0) / n : 0, n);
+    $$('.score-breakdown .score-row').forEach((row, i) => {
+      const pct = n ? Math.round((ratings.filter(r => r === 5 - i).length / n) * 100) : 0;
+      row.querySelector('.score-fill').style.width = `${pct}%`;
+      row.lastElementChild.textContent = `${pct}%`;
+    });
+  }
+
+  // "Pack of 2, Black" for a cart line; older carts hold filler words to skip.
+  function lineOptions(line) {
+    return [line.size, line.color]
+      .filter(v => v && !['Standard', 'Default', 'One Size'].includes(v))
+      .map(escHTML)
+      .join(', ');
+  }
+
+  // Fills empty checkout fields from the signed-in customer's account.
+  async function prefillCheckout() {
+    if (!getCustomerToken()) return;
+    const fill = (sel, value) => {
+      const el = $(sel);
+      if (el && !el.value && value) el.value = value;
+    };
+    try {
+      const addrs = await customerApiFetch('/api/account/addresses', {}, true);
+      DB.data.addresses = Array.isArray(addrs) ? addrs : [];
+    } catch {
+      /* the customer can type the address */
+    }
+    // One address as a whole: never mix a saved one with what was typed.
+    const typed = ['#chkAddress', '#chkCity', '#chkState', '#chkPincode'].some(sel => $(sel) && $(sel).value);
+    const a = typed ? null : DB.data.addresses.find(x => x.isDefault);
+    if (a) {
+      fill('#chkName', a.name);
+      fill('#chkPhone', a.phone);
+      fill('#chkAddress', [a.line1, a.line2].filter(Boolean).join(', '));
+      fill('#chkCity', a.city);
+      fill('#chkState', a.state);
+      fill('#chkPincode', a.postalCode || a.pincode);
+      checkCheckoutPincode();
+      refreshShippingQuote();
+    }
+    fill('#chkName', State.user.name);
+    fill('#chkEmail', State.user.email);
+    fill('#chkPhone', State.user.phone);
+  }
+
+  function showAccountName() {
+    const name = (State.user && State.user.name) || 'Guest';
+    $('#accGreetName').textContent = name;
+    $('#accGreetEmail').textContent = (State.user && State.user.email) || '';
+    $('#accInitials').textContent = name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  }
+
+  // The hero shows the banner set in the admin; without one, the designed hero.
+  function renderHeroBanner() {
+    const hero = $('#home');
+    const b = DB.data.banners.find(x => x && x.desktopImage);
+    if (!hero || !b) return;
+    const phone = window.matchMedia('(max-width:760px)').matches;
+    hero.style.backgroundImage = `url("${encodeURI((phone && b.mobileImage) || b.desktopImage)}")`;
+    $('#heroTitle').textContent = b.title;
+    $('#heroTitle').classList.toggle('long', b.title.length > 18);
+    $('#heroCopy').textContent = b.subtitle || '';
+    $('#heroCta').innerHTML = `<a class="btn btn-red" ${bannerLink(b)}>${escHTML(b.ctaText || 'Shop now')} <span>↗</span></a>`;
+  }
+
   // 1. Home Page Rendering
   function renderHomePage() {
+    renderHeroBanner();
+    renderHomeCategories();
     renderHomeFeatured();
     renderHomeFlashSale();
     renderHomeTestimonials();
@@ -589,9 +727,10 @@
   function renderHomeFlashSale() {
     const container = $('#homeFlashSaleBanner');
     if (!container) return;
-    const sales = DB.getFlashSales().filter(s => s && s.isActive !== false);
-    const sale = sales[0];
-    const deals = (DB.data.deals || DB.getLimitedDeals() || []).filter(d => d && d.isActive !== false);
+    const running = x => x && x.isActive !== false && (!x.endTime || new Date(x.endTime).getTime() > Date.now());
+    const sale = DB.data.flashSales.find(running);
+    const deals = DB.data.deals.filter(d => running(d) && (d.product || DB.getProduct(d.productId)));
+    container.dataset.ends = sale && sale.endTime ? new Date(sale.endTime).getTime() : '';
 
     if (!sale && !deals.length) {
       container.innerHTML = '';
@@ -600,7 +739,7 @@
 
     let flashHtml = '';
     if (sale) {
-      const endMs = sale.endTime ? new Date(sale.endTime).getTime() : Date.now() + 18 * 3600000;
+      const endMs = sale.endTime ? new Date(sale.endTime).getTime() : 0;
       const diffSec = Math.max(0, Math.floor((endMs - Date.now()) / 1000));
       const hrs = String(Math.floor(diffSec / 3600)).padStart(2, '0');
       const mins = String(Math.floor((diffSec % 3600) / 60)).padStart(2, '0');
@@ -610,10 +749,10 @@
         <div>
           <span style="background:var(--red); color:#fff; font-size:10px; font-weight:800; padding:4px 8px; letter-spacing:1.5px;">⚡ LIMITED TIME FLASH DROP</span>
           <h3 style="font:800 36px var(--display); margin:10px 0 6px;">${(sale.name || 'FLASH SALE').toUpperCase()}</h3>
-          <p style="color:#aaa; font-size:13px; margin:0;">Save up to <strong style="color:#fff;">${sale.discountPercent}% OFF</strong> on select architectural lamps, walnut furniture & studio racks.</p>
+          <p style="color:#aaa; font-size:13px; margin:0;">Save up to <strong style="color:#fff;">${sale.discountPercent}% OFF</strong> on selected products.</p>
         </div>
         <div style="display:flex; align-items:center; gap:20px;">
-          <div style="display:flex; gap:10px; font-family:var(--display); text-align:center;">
+          <div style="display:${sale.endTime ? 'flex' : 'none'}; gap:10px; font-family:var(--display); text-align:center;">
             <div style="background:#1e1e1e; padding:8px 12px; border:1px solid #333;"><b style="font-size:24px; color:#fff;" id="timerHours">${hrs}</b><br><small style="font-size:9px; color:#888;">HOURS</small></div>
             <div style="background:#1e1e1e; padding:8px 12px; border:1px solid #333;"><b style="font-size:24px; color:#fff;" id="timerMins">${mins}</b><br><small style="font-size:9px; color:#888;">MINS</small></div>
             <div style="background:#1e1e1e; padding:8px 12px; border:1px solid #333;"><b style="font-size:24px; color:var(--red);" id="timerSecs">${secs}</b><br><small style="font-size:9px; color:#888;">SECS</small></div>
@@ -634,7 +773,7 @@
           <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:14px;">
             ${deals.slice(0, 4).map(d => {
               const p = d.product || DB.getProduct(d.productId);
-              const title = p ? p.name : 'Limited Drop';
+              const title = escHTML(p.name);
               const img = p && Array.isArray(p.images) && p.images[0] ? p.images[0] : (p?.image || '');
               const pct = d.originalPrice > 0 ? Math.round(((d.originalPrice - d.dealPrice) / d.originalPrice) * 100) : 0;
               return `
@@ -642,7 +781,7 @@
                   ${img ? `<img src="${img}" alt="${title}" style="width:100%; height:130px; object-fit:cover;">` : ''}
                   <div style="display:flex; justify-content:space-between; align-items:center;">
                     <span style="background:var(--red); color:#fff; font-size:9px; font-weight:800; padding:2px 6px;">${pct > 0 ? `${pct}% OFF` : 'HOT DEAL'}</span>
-                    <small style="color:#888; font-size:10px;">Ends ${d.endTime ? new Date(d.endTime).toLocaleDateString('en-IN') : 'Soon'}</small>
+                    ${d.endTime ? `<small style="color:#888; font-size:10px;">Ends ${new Date(d.endTime).toLocaleDateString('en-IN')}</small>` : ''}
                   </div>
                   <b style="font-size:13px; color:#fff;">${title}</b>
                   <div style="display:flex; align-items:baseline; gap:8px;">
@@ -671,16 +810,17 @@
         list = items.map(r => ({
           rating: Math.max(1, Math.min(5, Number(r.rating) || 5)),
           text: r.comment || r.title || '',
-          author: r.authorName || r.user?.name || r.customer?.name || r.customerName || 'Verified Client',
-          role: r.product?.name || 'Verified Buyer',
-          city: r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) : 'India',
+          author: r.authorName || r.user?.name || r.customer?.name || r.customerName || 'Customer',
+          role: r.product?.name || '',
+          city: r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) : '',
           avatar: ''
         }));
       }
     } catch {
-      /* fallback to static testimonials */
+      /* the section stays hidden */
     }
-    if (!list.length) list = DB.data.testimonials || [];
+    list = list.filter(t => t.text);
+    container.closest('section').hidden = !list.length;
     container.innerHTML = list.map(t => {
       const rating = t.rating || 5;
       const initials = (t.author || 'C').slice(0, 1).toUpperCase();
@@ -688,15 +828,15 @@
       <div style="background:#141414; border:1px solid #282828; padding:24px; display:flex; flex-direction:column; justify-content:space-between;">
         <div>
           <div class="stars" style="margin-bottom:12px;">${'★'.repeat(rating)}${'☆'.repeat(5 - rating)}</div>
-          <p style="color:#ccc; font-size:13px; line-height:1.7; font-style:italic; margin:0 0 20px;">"${t.text}"</p>
+          <p style="color:#ccc; font-size:13px; line-height:1.7; font-style:italic; margin:0 0 20px;">"${escHTML(t.text)}"</p>
         </div>
         <div style="display:flex; align-items:center; gap:12px; border-top:1px solid #222; padding-top:14px;">
           ${t.avatar
             ? `<img src="${t.avatar}" style="width:42px; height:42px; border-radius:50%; object-fit:cover;" alt="${t.author}">`
             : `<div style="width:42px; height:42px; border-radius:50%; background:#d4a853; color:#000; display:flex; align-items:center; justify-content:center; font-weight:800;">${initials}</div>`}
           <div>
-            <b style="font-size:13px; display:block;">${t.author}</b>
-            <span style="font-size:11px; color:#888;">${t.role} • ${t.city}</span>
+            <b style="font-size:13px; display:block;">${escHTML(t.author)}</b>
+            <span style="font-size:11px; color:#888;">${escHTML([t.role, t.city].filter(Boolean).join(' • '))}</span>
           </div>
         </div>
       </div>
@@ -780,14 +920,14 @@
 
     // Summary text
     if (summary) {
-      summary.textContent = `Showing ${list.length} product${list.length === 1 ? '' : 's'}${State.shopCategory !== 'All' ? ` in ${State.shopCategory}` : ''}${State.shopSearch ? ` for "${State.shopSearch}"` : ''}`;
+      summary.textContent = `Showing ${list.length} product${list.length === 1 ? '' : 's'}${State.shopCategory !== 'All' ? ` in ${escHTML(categoryName(State.shopCategory))}` : ''}${State.shopSearch ? ` for "${State.shopSearch}"` : ''}`;
     }
 
     // Active chips
     if (chips) {
       const activeChips = [];
       if (State.shopCategory !== 'All') {
-        activeChips.push(`<span class="filter-pill">Category: ${State.shopCategory} <button data-clear-cat>✕</button></span>`);
+        activeChips.push(`<span class="filter-pill">Category: ${escHTML(categoryName(State.shopCategory))} <button data-clear-cat>✕</button></span>`);
       }
       if (State.shopSearch) {
         activeChips.push(`<span class="filter-pill">Search: "${State.shopSearch}" <button data-clear-search>✕</button></span>`);
@@ -838,9 +978,9 @@
             <span style="position:absolute; top:12px; left:12px; background:#090909dd; border:1px solid #444; padding:4px 8px; font-size:10px; font-weight:800;">${count} PRODUCTS</span>
           </div>
           <div style="padding:22px;">
-            <div style="font-size:28px; margin-bottom:8px;">${c.icon}</div>
+            <div style="font-size:28px; margin-bottom:8px;">${c.icon || ''}</div>
             <h3 style="font:800 28px var(--display); margin:0 0 8px;">${c.name.toUpperCase()}</h3>
-            <p style="color:#aaa; font-size:12px; line-height:1.6; margin:0 0 20px;">${c.description}</p>
+            <p style="color:#aaa; font-size:12px; line-height:1.6; margin:0 0 20px;">${c.description || ''}</p>
             <a href="#/shop" class="btn btn-red" style="width:100%;" data-select-cat="${c.id}">EXPLORE ${c.name.toUpperCase()} ↗</a>
           </div>
         </div>
@@ -857,8 +997,12 @@
         if (product && !DB.getProducts().some(p => p.id === product.id)) {
           DB.data.products.push(product);
         }
-      } catch {
-        product = DB.getProducts()[0];
+      } catch (err) {
+        if ((State.currentRoute || '').startsWith('product')) {
+          toast(err.status === 404 ? 'This product is no longer available.' : 'This product could not be loaded. Please try again.');
+          navigateTo('#/shop');
+        }
+        return;
       }
     }
     if (!product) return;
@@ -866,12 +1010,16 @@
     const categoryName = (product.category && product.category.name) || product.category || 'Catalog';
 
     // Reset local selection
+    // Fresh data re-renders the open page; that must not undo the shopper's choice.
+    const keepSelection = !!State.currentDetailProduct && State.currentDetailProduct.id === product.id &&
+      !!findDetailVariant(product, State.selectedDetailSize, State.selectedDetailColor);
     State.currentDetailProduct = product;
     const detailOpts = detailOptions(product);
-    const firstVariant = (Array.isArray(product.variants) ? product.variants : [])
-      .find(v => Number(v.stock || 0) > 0) || (product.variants || [])[0];
-    State.selectedDetailSize = (firstVariant && firstVariant.size) || detailOpts.sizes[0] || 'One Size';
-    State.selectedDetailColor = (firstVariant && firstVariant.color) || detailOpts.colors[0] || 'Default';
+    if (!keepSelection) {
+      const firstVariant = defaultDetailVariant(product, detailOpts);
+      State.selectedDetailSize = (firstVariant && firstVariant.size) || detailOpts.sizes[0] || 'One Size';
+      State.selectedDetailColor = (firstVariant && firstVariant.color) || detailOpts.colors[0] || 'Default';
+    }
     State.detailQty = 1;
 
     // Breadcrumbs
@@ -882,7 +1030,8 @@
     // Gallery
     $('#detailMainImg').src = product.image;
     $('#detailMainImg').alt = product.name;
-    $('#detailTag').textContent = product.tag || 'STUDIO CURATED';
+    $('#detailTag').textContent = product.tag || '';
+    $('#detailTag').hidden = !product.tag;
 
     const thumbs = $('#detailThumbnails');
     const gallery = Array.from(
@@ -896,36 +1045,18 @@
 
     // Meta & Title
     $('#detailCategory').textContent = String(categoryName).toUpperCase();
-    $('#detailSku').textContent = `SKU: ${product.sku || 'DD-' + product.id}`;
+    $('#detailSku').textContent = product.sku ? `SKU: ${product.sku}` : '';
     $('#detailName').textContent = product.name;
-    $('#detailStars').textContent = '★'.repeat(Math.round(product.rating)) + '☆'.repeat(5 - Math.round(product.rating));
-    $('#detailRatingText').textContent = `${product.rating} (${product.ratingCount || 18} reviews)`;
+    showRating(product.rating, product.ratingCount);
 
     // Stock Badge
     updateDetailStockBadge(product);
 
-    // Pricing
-    $('#detailPrice').textContent = money(product.price);
-    $('#detailOldPrice').textContent = money(product.old);
-    $('#detailDiscount').textContent = `${product.discount}% OFF`;
-    $('#detailDesc').textContent = product.description;
+    $('#detailDesc').textContent = product.description || '';
     updateDetailStockBadge(product);
 
-    // Color chips
-    const colorChips = $('#detailColorChips');
-    if (detailOpts.colors.length) {
-      colorChips.innerHTML = detailOpts.colors.map(c => detailChipHTML(product, 'color', c, State.selectedDetailColor)).join('');
-    } else {
-      colorChips.innerHTML = `<span style="font-size:12px; color:#888;">Standard Colorway</span>`;
-    }
-
-    // Size chips
-    const sizeChips = $('#detailSizeChips');
-    if (detailOpts.sizes.length) {
-      sizeChips.innerHTML = detailOpts.sizes.map(s => detailChipHTML(product, 'size', s, State.selectedDetailSize)).join('');
-    } else {
-      sizeChips.innerHTML = `<button class="chip-btn active" data-size-val="One Size">One Size</button>`;
-    }
+    // Size and color chips
+    renderDetailChips(product);
 
     // Quantity
     $('#detailQtyVal').textContent = '1';
@@ -938,13 +1069,11 @@
 
     // Specs Table
     const specsTable = $('#detailSpecsTable');
-    if (product.specs) {
-      specsTable.innerHTML = Object.entries(product.specs).map(([k, v]) => `
-        <tr><td>${k}</td><td>${v}</td></tr>
+    const specs = Object.entries(product.specs || {});
+    specsTable.parentElement.hidden = !specs.length;
+    specsTable.innerHTML = specs.map(([k, v]) => `
+        <tr><td>${escHTML(k)}</td><td>${escHTML(v)}</td></tr>
       `).join('');
-    } else {
-      specsTable.innerHTML = `<tr><td>Certification</td><td>ECE 22.06 / CE Certified</td></tr>`;
-    }
 
     // Reviews List
     renderProductReviews(product.id);
@@ -964,13 +1093,17 @@
       const data = await publicApiFetch(`/api/products/${encodeURIComponent(productId)}/reviews`);
       reviews = Array.isArray(data) ? data : (Array.isArray(data?.reviews) ? data.reviews : []);
     } catch {
-      reviews = DB.getReviews().filter(r => String(r.productId) === String(productId) && r.status === 'Approved');
+      listEl.innerHTML = '<p style="color:#888;">Reviews could not be loaded. Please try again later.</p>';
+      return;
     }
+    // Another product may have been opened meanwhile.
+    if (State.currentDetailProduct && State.currentDetailProduct.id !== productId) return;
+    showReviewSummary(reviews);
 
     if (!reviews.length) {
       listEl.innerHTML = `
         <div style="background:#141414; border:1px solid #282828; padding:30px; text-align:center; color:#888;">
-          <p>No verified customer reviews yet for this model.</p>
+          <p>No customer reviews yet for this product.</p>
           <small>Be the first to review this piece in your space!</small>
         </div>
       `;
@@ -978,21 +1111,20 @@
     }
 
     listEl.innerHTML = reviews.map(r => {
-      const reviewer = r.authorName || r.user?.name || r.customer?.name || r.customerName || r.author || 'Verified Client';
+      const reviewer = r.authorName || r.user?.name || r.customer?.name || r.customerName || r.author || 'Customer';
       const dateStr = r.date || (r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
       const rating = Math.max(1, Math.min(5, Number(r.rating) || 5));
       return `
       <div class="review-card">
         <div class="review-card-head">
           <div>
-            <span class="reviewer-name">${reviewer}</span>
-            <span style="background:#064e3b33; color:#4ade80; border:1px solid #05966944; font-size:9px; font-weight:800; padding:2px 6px; margin-left:8px;">VERIFIED CLIENT</span>
+            <span class="reviewer-name">${escHTML(reviewer)}</span>
           </div>
           <span class="review-date">${dateStr}</span>
         </div>
         <div class="stars" style="font-size:12px; margin-bottom:6px;">${'★'.repeat(rating)}${'☆'.repeat(5 - rating)}</div>
-        <h4 class="review-title">${r.title || ''}</h4>
-        <p class="review-desc">${r.comment || ''}</p>
+        <h4 class="review-title">${escHTML(r.title)}</h4>
+        <p class="review-desc">${escHTML(r.comment)}</p>
       </div>
     `;
     }).join('');
@@ -1042,9 +1174,9 @@
         <div class="cart-line" style="background:#141414; border:1px solid var(--line); padding:20px; margin-bottom:12px;">
           <img src="${p.image}" alt="${p.name}">
           <div>
-            <span style="font-size:10px; color:#888; text-transform:uppercase;">${p.category}</span>
+            <span style="font-size:10px; color:#888; text-transform:uppercase;">${escHTML(getProductCatName(p))}</span>
             <h4 style="font-size:14px; margin:4px 0;">${p.name}</h4>
-            <p style="font-size:13px; font-weight:800; margin:4px 0 12px;">${money(line.unitPrice ?? p.price)} <span style="font-size:11px; color:#777; font-weight:normal;">(Size: ${line.size || 'M'}, Color: ${line.color || 'Standard'})</span></p>
+            <p style="font-size:13px; font-weight:800; margin:4px 0 12px;">${money(line.unitPrice ?? p.price)} <span style="font-size:11px; color:#777; font-weight:normal;">${lineOptions(line)}</span></p>
             <div class="qty">
               <button data-cart-delta="-1" data-cart-id="${line.id}" data-cart-size="${line.size}">−</button>
               <span>${line.qty}</span>
@@ -1118,7 +1250,7 @@
           <img src="${p.image}" alt="${p.name}">
           <div>
             <h4 style="font-size:12px; margin:4px 0 6px;">${p.name}</h4>
-            <p style="font-size:12px; margin:0 0 10px;">${money(line.unitPrice ?? p.price)} <small style="color:#888;">(${line.size})</small></p>
+            <p style="font-size:12px; margin:0 0 10px;">${money(line.unitPrice ?? p.price)} <small style="color:#888;">${lineOptions(line)}</small></p>
             <div class="qty">
               <button data-cart-delta="-1" data-cart-id="${line.id}" data-cart-size="${line.size}">−</button>
               <span>${line.qty}</span>
@@ -1166,7 +1298,7 @@
               <img src="${p.image}" style="width:40px; height:40px; object-fit:cover; border:1px solid #333;" alt="">
               <div>
                 <b>${p.name}</b><br>
-                <small style="color:#888;">Qty: ${line.qty} • Size: ${line.size}</small>
+                <small style="color:#888;">Qty: ${line.qty}${lineOptions(line) ? ` • ${lineOptions(line)}` : ''}</small>
               </div>
             </div>
             <b>${money((line.unitPrice ?? p.price) * line.qty)}</b>
@@ -1180,15 +1312,7 @@
     showCheckoutTotals();
 
     // Pre-populate default address if available
-    const defaultAddr = (DB.data.addresses || []).find(a => a.isDefault);
-    if (defaultAddr) {
-      if ($('#chkName')) $('#chkName').value = defaultAddr.name;
-      if ($('#chkPhone')) $('#chkPhone').value = defaultAddr.phone;
-      if ($('#chkAddress')) $('#chkAddress').value = `${defaultAddr.line1}, ${defaultAddr.line2}`;
-      if ($('#chkCity')) $('#chkCity').value = defaultAddr.city;
-      if ($('#chkState')) $('#chkState').value = defaultAddr.state;
-      if ($('#chkPincode')) $('#chkPincode').value = defaultAddr.pincode;
-    }
+    prefillCheckout();
     checkCheckoutPincode();
     refreshShippingQuote();
   }
@@ -1360,8 +1484,8 @@
   function quoteItems() {
     return State.cart.map(line => ({
       productId: String(line.id),
-      size: line.size,
-      color: line.color,
+      size: line.size || undefined,
+      color: line.color || undefined,
       qty: Number(line.qty || 1),
       originStore: STORE_SLUG
     }));
@@ -1586,7 +1710,7 @@
   }
 
   async function renderOrderConfirmationPage(orderId) {
-    let order = (State.lastCheckout && Array.isArray(State.lastCheckout.orders) && State.lastCheckout.orders.find(o => o.id === orderId || o.orderNumber === orderId)) || DB.getOrder(orderId);
+    let order = (State.lastCheckout && Array.isArray(State.lastCheckout.orders) && State.lastCheckout.orders.find(o => o.id === orderId || o.orderNumber === orderId));
     if (!order && orderId && getCustomerToken()) {
       try {
         order = await customerApiFetch(`/api/orders/${encodeURIComponent(orderId)}`, {}, true);
@@ -1594,7 +1718,10 @@
         order = null;
       }
     }
-    if (!order) return;
+    if (!order) {
+      navigateTo(`#/track/${encodeURIComponent(orderId || '')}`); // looks the order up, or says it was not found
+      return;
+    }
 
     const orderNum = order.orderNumber || order.id;
     const customerName = order.customerName || (order.customer && order.customer.name) || '';
@@ -1761,7 +1888,7 @@
 
     const targetId = (orderId || '').trim();
     const cachedOrder = targetId
-      ? ((State.lastCheckout && Array.isArray(State.lastCheckout.orders) && State.lastCheckout.orders.find(o => o.id === targetId || o.orderNumber === targetId)) || DB.getOrder(targetId))
+      ? ((State.lastCheckout && Array.isArray(State.lastCheckout.orders) && State.lastCheckout.orders.find(o => o.id === targetId || o.orderNumber === targetId)))
       : null;
     let order = null;
 
@@ -1784,11 +1911,16 @@
 
     if (!order) order = cachedOrder;
 
+    if (!order && !targetId) {
+      card.innerHTML = '<div class="empty-state"><p>Your order number is on your order confirmation page and under My Orders.</p></div>';
+      return;
+    }
+
     if (!order) {
       card.innerHTML = `
         <div class="empty-state">
           <h3>No order found matching "${trackEsc(targetId)}"</h3>
-          <p>Enter a valid Order Number (e.g., DD-48291-A1) to view live order tracking.</p>
+          <p>Enter a valid Order Number to view live order tracking.</p>
         </div>
       `;
       return;
@@ -1880,6 +2012,7 @@
   async function renderAccountPage(tab = 'orders') {
     const content = $('#accountTabContent');
     if (!content) return;
+    showAccountName();
 
     if (tab === 'orders') {
       if (!getCustomerToken()) {
@@ -1954,7 +2087,7 @@
         content.querySelectorAll('.cancel-my-order-btn').forEach(btn => {
           btn.onclick = async () => {
             const orderId = btn.getAttribute('data-order-id');
-            const reason = window.prompt('Reason for cancelling this order?', 'Ordered wrong size');
+            const reason = window.prompt('Reason for cancelling this order?', '');
             if (reason === null) return;
             try {
               await customerApiFetch(`/api/orders/${encodeURIComponent(orderId)}/cancel`, {
@@ -2027,7 +2160,7 @@
           writeJSON(CUSTOMER_USER_KEY, State.user);
           persistState();
           toast('Profile updated successfully!');
-          if ($('#accGreetName')) $('#accGreetName').textContent = State.user.name;
+          showAccountName();
         } catch (err) {
           toast(err.message || 'Failed to update profile.');
         }
@@ -2096,12 +2229,12 @@
   function openAddressModal(addrId = null) {
     const isEdit = !!addrId;
     const addr = isEdit ? DB.data.addresses.find(a => a.id === addrId) : {
-      name: State.user.name || '',
+      name: State.user.id ? State.user.name || '' : '',
       phone: State.user.phone || '',
       line1: '',
       line2: '',
-      city: 'Bangalore',
-      state: 'Karnataka',
+      city: '',
+      state: '',
       pincode: '',
       type: 'Home',
       isDefault: false
@@ -2226,7 +2359,7 @@
         <form id="authLoginForm" style="display:flex; flex-direction:column; gap:12px;">
           <div class="form-group">
             <label>EMAIL ADDRESS *</label>
-            <input id="loginEmail" type="email" required placeholder="rider@dzone.test">
+            <input id="loginEmail" type="email" required placeholder="you@example.com">
           </div>
           <div class="form-group">
             <label>PASSWORD *</label>
@@ -2239,15 +2372,15 @@
         <form id="authRegisterForm" style="display:flex; flex-direction:column; gap:12px;">
           <div class="form-group">
             <label>FULL NAME *</label>
-            <input id="regName" required placeholder="Aarav Rider">
+            <input id="regName" required placeholder="Your full name">
           </div>
           <div class="form-group">
             <label>EMAIL ADDRESS *</label>
-            <input id="regEmail" type="email" required placeholder="rider@dzone.test">
+            <input id="regEmail" type="email" required placeholder="you@example.com">
           </div>
           <div class="form-group">
             <label>MOBILE NUMBER</label>
-            <input id="regPhone" placeholder="+91 98801 44556">
+            <input id="regPhone" placeholder="Mobile number">
           </div>
           <div class="form-group">
             <label>CREATE PASSWORD *</label>
@@ -2260,7 +2393,7 @@
           <p style="font-size:12px; color:#aaa; margin:0 0 10px;">Enter your registered client email and we will send you a password reset verification link.</p>
           <div class="form-group">
             <label>REGISTERED EMAIL *</label>
-            <input id="forgotEmail" type="email" required placeholder="meera.interiors@gmail.com">
+            <input id="forgotEmail" type="email" required placeholder="you@example.com">
           </div>
           <button class="btn btn-red" type="submit" style="margin-top:6px;">TRANSMIT RESET LINK ↗</button>
         </form>
@@ -2500,9 +2633,9 @@
         e.stopPropagation();
         const id = quickAddEl.getAttribute('data-quick-add');
         const prod = DB.getProduct(id);
-        const defSize = (prod && prod.sizes && prod.sizes[0]) || 'Standard';
-        const defColor = (prod && prod.colors && prod.colors[0]) || 'Default';
-        addToCart(id, defSize, defColor, 1);
+        const opts = prod ? detailOptions(prod) : { sizes: [], colors: [] };
+        const first = prod ? defaultDetailVariant(prod, opts) : null;
+        addToCart(id, first ? first.size : opts.sizes[0], first ? first.color : opts.colors[0], 1);
         return;
       }
 
@@ -2555,18 +2688,14 @@
       // Product detail size chip
       const sizeChip = e.target.closest('[data-size-val]');
       if (sizeChip) {
-        State.selectedDetailSize = sizeChip.getAttribute('data-size-val');
-        $$('#detailSizeChips button').forEach(b => b.classList.toggle('active', b === sizeChip));
-        if (State.currentDetailProduct) updateDetailStockBadge(State.currentDetailProduct);
+        selectDetailOption('size', sizeChip.getAttribute('data-size-val'));
         return;
       }
 
       // Product detail color chip
       const colorChip = e.target.closest('[data-color-val]');
       if (colorChip) {
-        State.selectedDetailColor = colorChip.getAttribute('data-color-val');
-        $$('#detailColorChips button').forEach(b => b.classList.toggle('active', b === colorChip));
-        if (State.currentDetailProduct) updateDetailStockBadge(State.currentDetailProduct);
+        selectDetailOption('color', colorChip.getAttribute('data-color-val'));
         return;
       }
 
@@ -2624,8 +2753,13 @@
 
       // Customer logout
       if (e.target.id === 'customerLogoutBtn') {
-        State.user = { id: 0, name: 'Guest Client', email: '', phone: '' };
+        clearCustomerSession();
+        State.user = GUEST_USER;
+        State.cart = [];
+        State.wishlist = [];
+        DB.data.addresses = [];
         persistState();
+        cartApiFetch('/api/cart').then(syncServerCart).catch(() => {});
         toast('Logged out successfully.');
         navigateTo('#/');
         return;
@@ -2773,8 +2907,8 @@
     // Review submit
     $('#writeReviewForm').onsubmit = async e => {
       e.preventDefault();
-      const pathParts = State.currentRoute.split('/');
-      const id = pathParts[1] || '';
+      if (!State.currentDetailProduct) return;
+      const id = State.currentDetailProduct.id;
       const payload = {
         rating: State.newReviewRating || 5,
         title: $('#revTitle').value.trim(),
@@ -2939,10 +3073,31 @@
     };
 
     // Newsletter form
-    $('#newsletterForm').onsubmit = e => {
+    // Sign-ups arrive with the contact messages in the admin.
+    $('#newsletterForm').onsubmit = async e => {
       e.preventDefault();
-      toast("You're subscribed to Dream Decore Studio Drops by Dzone!");
-      $('#newsletterForm').reset();
+      const form = $('#newsletterForm');
+      const email = form.querySelector('input').value.trim();
+      const button = form.querySelector('button');
+      button.disabled = true;
+      try {
+        await publicApiFetch('/api/contact', {
+          method: 'POST',
+          body: JSON.stringify({
+            store: STORE_SLUG,
+            name: 'Newsletter subscriber',
+            email,
+            subject: 'Newsletter signup',
+            message: 'Please add this email address to the newsletter.'
+          })
+        });
+        toast("You're subscribed to Dream Decore Studio Drops by Dzone!");
+        form.reset();
+      } catch (err) {
+        toast(err.message || 'Could not subscribe right now. Please try again.');
+      } finally {
+        button.disabled = false;
+      }
     };
 
     // Contact form
@@ -2973,8 +3128,16 @@
   // =========================================================================
   // ACTIONS: CART & WISHLIST
   // =========================================================================
-  async function addToCart(productId, size = 'M', color = 'Standard', qty = 1, showToast = true) {
+  // A size or colour the product really has; anything else is left out of the order.
+  function realOption(product, kind, value) {
+    if (!value || !product) return value || undefined;
+    return detailOptions(product)[kind].includes(String(value)) ? value : undefined;
+  }
+
+  async function addToCart(productId, size, color, qty = 1, showToast = true) {
     const product = DB.getProduct(productId);
+    size = realOption(product, 'sizes', size);
+    color = realOption(product, 'colors', color);
     try {
       const updated = await cartApiFetch('/api/cart/items', {
         method: 'POST',
@@ -3080,12 +3243,29 @@
   // ADMIN MODALS & ACTIONS
   // =========================================================================
 
+  /** Small to large: "Pack of 2" before "Pack of 10", S before XL. Other text keeps its order. */
+  const SIZE_ORDER = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', 'XXXL', '3XL'];
+  function sortSizes(sizes) {
+    const rank = (s) => {
+      const letter = SIZE_ORDER.indexOf(String(s).trim().toUpperCase());
+      if (letter >= 0) return letter;
+      const n = String(s).match(/\d+(\.\d+)?/);
+      return n ? 100 + Number(n[0]) : 10000;
+    };
+    return [...sizes].sort((a, b) => rank(a) - rank(b));
+  }
+
+  /** The API returns variants in no fixed order, so colours are listed A–Z. */
+  function sortColors(colors) {
+    return [...colors].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
+  }
+
   // Size / colour choices come from the product's variants when it has any.
   function detailOptions(product) {
     const uniq = arr => Array.from(new Set(arr.filter(v => v != null && String(v).trim() !== '').map(String)));
     const vs = Array.isArray(product.variants) ? product.variants : [];
-    if (vs.length) return { sizes: uniq(vs.map(v => v.size)), colors: uniq(vs.map(v => v.color)) };
-    return { sizes: uniq(product.sizes || []), colors: uniq(product.colors || []) };
+    if (vs.length) return { sizes: sortSizes(uniq(vs.map(v => v.size))), colors: sortColors(uniq(vs.map(v => v.color))) };
+    return { sizes: sortSizes(uniq(product.sizes || [])), colors: uniq(product.colors || []) };
   }
 
   function findDetailVariant(product, size, color) {
@@ -3094,13 +3274,78 @@
     return vs.find(v => fits(v.size, size) && fits(v.color, color)) || null;
   }
 
+  // Selected when the page opens: the smallest size in stock, cheapest colour first.
+  function defaultDetailVariant(product, opts) {
+    const vs = Array.isArray(product.variants) ? product.variants : [];
+    const inStock = vs.filter(v => Number(v.stock || 0) > 0);
+    const price = v => Number(v.price != null && v.price !== '' ? v.price : product.price);
+    return (inStock.length ? inStock : vs).slice().sort((a, b) =>
+      opts.sizes.indexOf(a.size) - opts.sizes.indexOf(b.size) || price(a) - price(b))[0] || null;
+  }
+
+  // Not every colour comes in every size. When the pair does not exist or is
+  // sold out, move the other choice to the first one that is available.
+  function selectDetailOption(kind, value) {
+    const product = State.currentDetailProduct;
+    if (kind === 'size') State.selectedDetailSize = value;
+    else State.selectedDetailColor = value;
+    if (!product) return;
+    if (!detailSelectionInStock()) {
+      const opts = detailOptions(product);
+      const pair = other => kind === 'size' ? [value, other] : [other, value];
+      const other = (kind === 'size' ? opts.colors : opts.sizes).find(o => {
+        const v = findDetailVariant(product, ...pair(o));
+        return v && Number(v.stock || 0) > 0;
+      });
+      if (other !== undefined) [State.selectedDetailSize, State.selectedDetailColor] = pair(other);
+    }
+    renderDetailChips(product);
+    updateDetailStockBadge(product);
+  }
+
+  function renderDetailChips(product) {
+    const opts = detailOptions(product);
+    // Redrawing replaces the clicked button, so put keyboard focus back on it.
+    const focused = document.activeElement;
+    const attr = focused && ['data-size-val', 'data-color-val'].find(a => focused.hasAttribute(a));
+    const focusedValue = attr && focused.getAttribute(attr);
+
+    $('#detailColorChips').innerHTML = opts.colors.length
+      ? opts.colors.map(c => detailChipHTML(product, 'color', c, State.selectedDetailColor)).join('')
+      : `<span style="font-size:12px; color:#888;">Standard Colorway</span>`;
+    $('#detailSizeChips').innerHTML = opts.sizes.length
+      ? opts.sizes.map(s => detailChipHTML(product, 'size', s, State.selectedDetailSize)).join('')
+      : `<button class="chip-btn active" data-size-val="One Size">One Size</button>`;
+
+    // Packs are not a size: name them so, without the size guide link.
+    const packs = opts.sizes.length > 0 && opts.sizes.every(s => /^(pack|set)\b/i.test(s));
+    const group = $('#detailSizeChips').closest('.variant-selector-group');
+    const title = group && group.querySelector('.variant-title');
+    if (title) {
+      if (!title.dataset.label) title.dataset.label = title.textContent;
+      title.textContent = packs ? 'PACK SIZE' : title.dataset.label;
+      const guide = group.querySelector('a');
+      if (guide) guide.style.display = packs ? 'none' : '';
+    }
+
+    if (attr) {
+      const again = $$('.chip-btn').find(b => b.getAttribute(attr) === focusedValue);
+      if (again) again.focus({ preventScroll: true });
+    }
+  }
+
   function detailChipHTML(product, kind, value, selected) {
     const vs = Array.isArray(product.variants) ? product.variants : [];
     const withValue = vs.filter(v => v[kind] === value);
+    // Sold, but not together with the other current choice: dimmed, still clickable.
+    const pair = kind === 'size' ? findDetailVariant(product, value, State.selectedDetailColor)
+      : findDetailVariant(product, State.selectedDetailSize, value);
+    const otherOnly = vs.length > 0 && !(pair && Number(pair.stock || 0) > 0);
     const soldOut = withValue.length > 0 && withValue.every(v => Number(v.stock || 0) <= 0);
     const attr = kind === 'size' ? 'data-size-val' : 'data-color-val';
     const safe = String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-    return `<button class="chip-btn ${value === selected ? 'active' : ''}" ${attr}="${safe}"${soldOut ? ' disabled title="Out of stock" style="opacity:.4;text-decoration:line-through;cursor:not-allowed"' : ''}>${safe}</button>`;
+    const label = kind === 'color' ? safe.replace(/(^|\s)[a-z]/g, c => c.toUpperCase()) : safe;
+    return `<button class="chip-btn ${value === selected ? 'active' : ''}${otherOnly && !soldOut ? ' other-only' : ''}" aria-pressed="${value === selected}" ${attr}="${safe}"${soldOut ? ' disabled title="Out of stock" style="opacity:.4;text-decoration:line-through;cursor:not-allowed"' : ''}>${label}</button>`;
   }
 
   function detailSelectionInStock() {
@@ -3115,13 +3360,10 @@
     if (!stockBadge || !product) return;
     let availStock = Number(product.stock || 0);
     let unavailableCombo = false;
+    let price = Number(product.price);
     if (Array.isArray(product.variants) && product.variants.length) {
       const match = findDetailVariant(product, State.selectedDetailSize, State.selectedDetailColor);
-      const priceEl = $('#detailPrice');
-      if (priceEl) {
-        const vp = match && match.price != null && match.price !== '' ? Number(match.price) : null;
-        priceEl.textContent = money(vp != null && !Number.isNaN(vp) ? vp : product.price);
-      }
+      if (match && match.price != null && match.price !== '' && !Number.isNaN(Number(match.price))) price = Number(match.price);
       if (match) {
         availStock = Number(match.stock || 0);
       } else {
@@ -3129,6 +3371,11 @@
         unavailableCombo = true;
       }
     }
+    const old = Number(product.oldPrice || 0);
+    $('#detailPrice').textContent = money(price);
+    $('#detailOldPrice').textContent = old > price ? money(old) : '';
+    $('#detailDiscount').textContent = old > price ? `${Math.round((1 - price / old) * 100)}% OFF` : '';
+    $('#detailDiscount').hidden = !(old > price);
     if (availStock > 5) {
       stockBadge.className = 'stock-badge';
       stockBadge.textContent = `✓ In Stock (${availStock} units available)`;
@@ -3158,6 +3405,7 @@
     syncAdminIndicators();
     updateHeaderCounts();
     setupEventListeners();
+    applySettings();
     handleRoute();
     hydratePublicStorefront();
 
@@ -3167,12 +3415,17 @@
 
     // Start flash sale timer tick
     const saleTimer = setInterval(() => {
-      const s = $('#timerSecs');
-      if (s) {
-        let val = Number(s.textContent) - 1;
-        if (val < 0) val = 59;
-        s.textContent = val < 10 ? '0' + val : val;
+      const ends = Number($('#homeFlashSaleBanner')?.dataset.ends || 0);
+      if (!ends || !$('#timerSecs')) return;
+      const left = Math.floor((ends - Date.now()) / 1000);
+      if (left <= 0) {
+        renderHomeFlashSale();
+        return;
       }
+      const two = n => String(n).padStart(2, '0');
+      $('#timerHours').textContent = two(Math.floor(left / 3600));
+      $('#timerMins').textContent = two(Math.floor((left % 3600) / 60));
+      $('#timerSecs').textContent = two(left % 60);
     }, 1000);
     lifetime.signal.addEventListener('abort', () => clearInterval(saleTimer));
   }

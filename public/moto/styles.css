@@ -302,6 +302,10 @@
   cursor: pointer;
   transition: 0.2s;
 }
+.chip-btn.other-only {
+  color: #8a8a8a;
+  border-style: dashed;
+}
 .chip-btn:hover, .chip-btn.active {
   background: #351013;
   border-color: var(--red);
@@ -1476,3 +1480,7 @@
 .product-grid .product-image{height:220px}
 @media(max-width:1100px){.dm-card{flex-basis:calc((100% - 16px)/2)}}
 @media(max-width:760px){.dm-beloved-track{margin-top:40px}.dm-card{flex-basis:min(300px,82vw);min-height:0}.product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.product-grid .product-image{height:170px}.product-info{padding:10px}.product-info h3{margin-top:6px;font-size:15px;line-height:20px}.product-category{font-size:10px}.price-row{gap:0 8px}.price-row .price{font-size:18px;line-height:24px}.price-row .old-price{font-size:13px}.price-row .discount{margin-left:0;font-size:11px}.price-row+.add-btn{margin-top:12px}.add-btn{height:42px;font-size:15px}}
+
+/* As many category tiles as the store has */
+@media(min-width:761px){.dm-cats-row{grid-template-columns:repeat(var(--cats,5),1fr)}}
+[hidden]{display:none!important}

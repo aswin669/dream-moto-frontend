@@ -71,6 +71,18 @@ export function refreshCustomerSession(): Promise<string> {
 }
 
 async function doRefreshCustomerSession(): Promise<string> {
+  const before = getCustomerRefreshToken();
+  if (typeof navigator === "undefined" || !navigator.locks) return exchangeCustomerSession();
+  // A refresh token works once. One tab at a time, so a second open tab
+  // uses the new token instead of being signed out.
+  return navigator.locks.request("doRefreshCustomerSession", async () => {
+    const access = getCustomerToken();
+    if (access && getCustomerRefreshToken() !== before) return access;
+    return exchangeCustomerSession();
+  });
+}
+
+async function exchangeCustomerSession(): Promise<string> {
   const refreshToken = getCustomerRefreshToken();
   if (!refreshToken) {
     throw new ApiError("Session expired. Please sign in again.", 401, "UNAUTHORIZED");

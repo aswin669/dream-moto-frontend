@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Lenis from 'lenis';
-import { TESTIMONIALS } from '../data/dzoneData';
 import { DZONE_INFO } from '../data/dzoneInfo';
 import { getPublicBestsellers, getPublicProducts, loadWithCache } from '@/lib/publicApi';
 import {
@@ -222,7 +221,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
     };
   }, []);
   const [testimonialOffset, setTestimonialOffset] = useState(0);
-  const [testimonials, setTestimonials] = useState(TESTIMONIALS);
+  const [testimonials, setTestimonials] = useState([]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [modalMode, setModalMode] = useState(null); // { type: 'story' | 'enquiry' | 'info', title?, key? }
@@ -287,7 +286,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
               r.user?.name ||
               r.customer?.name ||
               r.customerName ||
-              'Verified Customer';
+              'Customer';
             return {
               id: r.id,
               stars: Math.max(1, Math.min(5, Number(r.rating) || 5)),
@@ -986,13 +985,15 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
       {/* SECTION 6: CUSTOMER VOICES + PARTNER WITH US */}
       <section className="dh-section dh-voices-section">
         <div className="dh-wrap">
+          {testimonials.length > 0 && (
+          <>
           <Eyebrow bold>CUSTOMER VOICES</Eyebrow>
           <div className="dh-head">
             <h2 className="dh-title">
               <span>Voices of</span>
               <em>trust</em>
             </h2>
-            <div className="dh-slider-nav">
+            <div className="dh-slider-nav" hidden={maxTestimonialOffset === 0}>
               <button
                 type="button"
                 className="dh-nav-btn dh-nav-prev"
@@ -1029,6 +1030,8 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
               ))}
             </div>
           </div>
+          </>
+          )}
 
           <div className="dh-partner" id="business">
             <div className="dh-partner-bg">
