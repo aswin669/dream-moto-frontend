@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Bell, ChevronDown, ChevronRight, Globe, LogOut, Menu, Search } from "lucide-react";
 import { DateRangeFilter } from "@/components/admin/DateRangeFilter";
 import { useAdminBrand, type BrandFilterValue } from "@/context/AdminBrandContext";
@@ -53,8 +53,32 @@ const ROUTE_TITLES: Record<string, { title: string; crumbs: Array<{ label: strin
     title: "Flash Sales & Deals",
     crumbs: [{ label: "Admin", href: "/admin" }, { label: "Flash Sales & Deals" }],
   },
+  "/admin/coupons": {
+    title: "Coupons",
+    crumbs: [{ label: "Admin", href: "/admin" }, { label: "Coupons" }],
+  },
+  "/admin/banners": {
+    title: "Banners",
+    crumbs: [{ label: "Admin", href: "/admin" }, { label: "Banners" }],
+  },
+  "/admin/newsletter": {
+    title: "Newsletter",
+    crumbs: [{ label: "Admin", href: "/admin" }, { label: "Newsletter" }],
+  },
+  "/admin/returns": {
+    title: "Returns",
+    crumbs: [{ label: "Admin", href: "/admin" }, { label: "Returns" }],
+  },
+  "/admin/reviews": {
+    title: "Product Reviews",
+    crumbs: [{ label: "Admin", href: "/admin" }, { label: "Product Reviews" }],
+  },
+  "/admin/contacts": {
+    title: "Messages",
+    crumbs: [{ label: "Admin", href: "/admin" }, { label: "Messages" }],
+  },
   "/admin/reports": {
-    title: "Reports, Reviews & Inquiries",
+    title: "Reports",
     crumbs: [{ label: "Admin", href: "/admin" }, { label: "Reports" }],
   },
   "/admin/settings": {
@@ -74,8 +98,8 @@ const ROUTE_TITLES: Record<string, { title: string; crumbs: Array<{ label: strin
     crumbs: [{ label: "Admin", href: "/admin" }, { label: "Influencer Management" }, { label: "Referral Tracking" }],
   },
   "/admin/influencers/coupons": {
-    title: "Coupon Codes",
-    crumbs: [{ label: "Admin", href: "/admin" }, { label: "Influencer Management" }, { label: "Coupon Codes" }],
+    title: "Influencer Coupons",
+    crumbs: [{ label: "Admin", href: "/admin" }, { label: "Influencer Management" }, { label: "Influencer Coupons" }],
   },
   "/admin/influencers/commissions": {
     title: "Commission Management",
@@ -93,6 +117,7 @@ const ROUTE_TITLES: Record<string, { title: string; crumbs: Array<{ label: strin
 
 export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { selectedBrand, setSelectedBrand, storeQuery, brandOptions } = useAdminBrand();
   const { dateRange, setDateRange, globalSearch, setGlobalSearch } = useAffiliateStore();
   const [notifOpen, setNotifOpen] = useState(false);
@@ -187,46 +212,9 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
         .replace(/\b\w/g, (c) => c.toUpperCase())
     : "Admin";
 
-  return (
-    <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-[#E5E7EB]">
-      <div className="px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-        {/* Left: Mobile Trigger + Title & Breadcrumbs */}
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={onOpenMobile}
-            className="lg:hidden p-2 rounded-lg text-[#4B5563] hover:bg-[#F3F4F6]"
-            aria-label="Open navigation"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-
-          <div className="min-w-0">
-            <div className="hidden sm:flex items-center gap-1 text-[11px] text-[#6B7280] capitalize">
-              {meta.crumbs.map((c, idx) => (
-                <React.Fragment key={c.label}>
-                  {idx > 0 && <ChevronRight className="w-3 h-3 text-[#9CA3AF]" />}
-                  {c.href ? (
-                    <Link href={c.href} className="hover:text-[#111111]">
-                      {c.label}
-                    </Link>
-                  ) : (
-                    <span className={idx === meta.crumbs.length - 1 ? "text-[#111111] font-medium" : ""}>
-                      {c.label}
-                    </span>
-                  )}
-                </React.Fragment>
-              ))}
-            </div>
-            <h1 className="text-base sm:text-lg font-semibold text-[#111111] truncate">
-              {meta.title}
-            </h1>
-          </div>
-        </div>
-
-        {/* Right: Brand Filter, Search, Date Filter, Notifications, Profile */}
-        <div className="flex items-center gap-2.5 sm:gap-3">
-          <div className="flex items-center gap-1.5 h-9 px-2.5 rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] text-xs text-[#111111]">
+  // On phones these sit in a second row, so the page title keeps its room.
+  const brandFilter = (
+    <div className="flex shrink-0 items-center gap-1.5 h-9 px-2.5 rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] text-xs text-[#111111]">
             <Globe className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
             <select
               aria-label="Global brand filter"
@@ -247,10 +235,13 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
               ))}
             </select>
           </div>
-          <div className="hidden md:flex items-center relative w-56 lg:w-64">
+  );
+  const searchBox = (
+    <div className="flex items-center relative w-full">
             <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 pointer-events-none" />
             <input
               type="search"
+              aria-label="Search products, orders and customers"
               value={globalSearch}
               onChange={(e) => setGlobalSearch(e.target.value)}
               onFocus={() => {
@@ -261,7 +252,7 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
               className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] text-xs text-[#111111] placeholder:text-[#9CA3AF] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#ED1F24]/20 focus:border-[#ED1F24]"
             />
             {searchOpen && searchResults && (
-              <div className="absolute left-0 top-11 w-80 bg-white border border-[#E5E7EB] rounded-xl shadow-lg p-2 z-40 max-h-80 overflow-y-auto text-xs">
+              <div className="absolute left-auto right-0 md:left-0 md:right-auto top-11 w-80 max-w-[calc(100vw-2rem)] bg-white border border-[#E5E7EB] rounded-xl shadow-lg p-2 z-40 max-h-80 overflow-y-auto text-xs">
                 {!(searchResults.products?.length || searchResults.orders?.length || searchResults.customers?.length) ? (
                   <p className="p-2 text-[#6B7280] text-center">No matching records found.</p>
                 ) : (
@@ -288,7 +279,7 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
                         {searchResults.orders.map((o) => (
                           <Link
                             key={o.id}
-                            href="/admin/orders"
+                            href={`/admin/orders?order=${o.id}`}
                             onClick={() => setSearchOpen(false)}
                             className="flex justify-between px-2 py-1.5 rounded hover:bg-[#F3F4F6]"
                           >
@@ -319,10 +310,53 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
               </div>
             )}
           </div>
+  );
+  // Only the influencer pages can be narrowed to dates here.
+  const usesDates = pathname.startsWith("/admin/influencers");
+  const dateFilter = <DateRangeFilter value={dateRange} onChange={setDateRange} compact />;
 
-          <div className="hidden xl:block">
-            <DateRangeFilter value={dateRange} onChange={setDateRange} compact />
+  return (
+    <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-[#E5E7EB]">
+      <div className="px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        {/* Left: Mobile Trigger + Title & Breadcrumbs */}
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={onOpenMobile}
+            className="lg:hidden p-2 rounded-lg text-[#4B5563] hover:bg-[#F3F4F6]"
+            aria-label="Open navigation"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+
+          <div className="min-w-0">
+            <div className="hidden sm:flex items-center gap-1 whitespace-nowrap text-[11px] text-[#6B7280] capitalize">
+              {meta.crumbs.map((c, idx) => (
+                <React.Fragment key={c.label}>
+                  {idx > 0 && <ChevronRight className="w-3 h-3 text-[#9CA3AF]" />}
+                  {c.href ? (
+                    <Link href={c.href} className="hover:text-[#111111]">
+                      {c.label}
+                    </Link>
+                  ) : (
+                    <span className={idx === meta.crumbs.length - 1 ? "text-[#111111] font-medium" : ""}>
+                      {c.label}
+                    </span>
+                  )}
+                </React.Fragment>
+              ))}
+            </div>
+            <h1 className="text-base sm:text-lg font-semibold text-[#111111] truncate">
+              {meta.title}
+            </h1>
           </div>
+        </div>
+
+        {/* Right: Brand Filter, Search, Date Filter, Notifications, Profile */}
+        <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="hidden md:block">{brandFilter}</div>
+          <div className="hidden md:block w-56 lg:w-64">{searchBox}</div>
+          {usesDates && <div className="hidden 2xl:block">{dateFilter}</div>}
 
           {/* Notifications */}
           <div className="relative">
@@ -344,7 +378,7 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
             </button>
 
             {notifOpen && (
-              <div className="absolute right-0 mt-2 w-72 bg-white border border-[#E5E7EB] rounded-xl shadow-lg p-3 z-40">
+              <div className="absolute -right-12 sm:right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white border border-[#E5E7EB] rounded-xl shadow-lg p-3 z-40">
                 <div className="flex items-center justify-between pb-2 border-b border-[#E5E7EB]">
                   <span className="text-xs font-semibold text-[#111111]">Notifications</span>
                   <div className="flex items-center gap-2">
@@ -369,9 +403,13 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
                 <div className="py-2 space-y-2 text-xs max-h-72 overflow-y-auto">
                   {notifications.length > 0 ? (
                     notifications.map((n) => (
-                      <div
+                      <button
+                        type="button"
                         key={n.id}
                         onClick={() => {
+                          setNotifOpen(false);
+                          // Straight to the order; /admin/orders/<id> only redirects there.
+                          if (n.link?.startsWith("/admin/")) router.push(n.link.replace(/^\/admin\/orders\/([^/?]+)$/, "/admin/orders?order=$1"));
                           if (!n.isRead) {
                             markAdminNotificationRead(n.id)
                               .then(() =>
@@ -382,13 +420,13 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
                               .catch(() => {});
                           }
                         }}
-                        className={`p-2 rounded-lg cursor-pointer hover:bg-[#F8F9FA] ${
+                        className={`block w-full text-left p-2 rounded-lg cursor-pointer hover:bg-[#F8F9FA] ${
                           n.isRead ? "opacity-60" : "bg-[#FFF5F5]"
                         }`}
                       >
                         <p className="font-medium text-[#111111]">{n.title}</p>
                         {n.message && <p className="text-[#6B7280] mt-0.5">{n.message}</p>}
-                      </div>
+                      </button>
                     ))
                   ) : (
                     <p className="p-2 text-[#6B7280] text-center">No new notifications.</p>
@@ -469,6 +507,11 @@ export function Header({ onOpenMobile }: { onOpenMobile: () => void }) {
           </div>
         </div>
       </div>
+      <div className="md:hidden flex items-center gap-2 px-4 pb-3">
+        {brandFilter}
+        <div className="min-w-0 flex-1">{searchBox}</div>
+      </div>
+      {usesDates && <div className="2xl:hidden px-4 sm:px-6 lg:px-8 pb-3">{dateFilter}</div>}
     </header>
   );
 }

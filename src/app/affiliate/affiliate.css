@@ -171,3 +171,16 @@
 .pp-brand-tile p { color: #b4b4bb; }
 .pp-footer { background: #111214; border-top-color: #1d1e22; color: #b4b4bb; }
 .pp-footer a { color: #fff; }
+
+/* Phones: 16px fields (iPhones zoom into smaller ones) and no sideways movement. */
+@media (max-width: 640px) {
+  .pp-shell { overflow-x: clip; }
+  .pp-hero-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .pp-hero-stats strong { font-size: 24px; }
+  .pp-shell :is(.pp-input, .pp-select, .pp-textarea) { font-size: 16px; }
+  .pp-input, .pp-select { height: 48px; }
+  .pp-btn { height: 48px; }
+  .pp-btn-sm { height: 40px; }
+  .pp-footer .pp-wrap { flex-direction: column; gap: 6px; }
+  .pp-footer a { display: inline-block; margin: 0 20px 0 0; padding: 8px 0; }
+}

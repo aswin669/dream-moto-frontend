@@ -163,7 +163,7 @@ export function CategoryFormDialog({
         typeof err === "object" && err !== null && "status" in err
           ? Number((err as { status: number }).status)
           : 0;
-      if (statusCode === 401 || statusCode === 403) {
+      if (statusCode === 401) {
         onAuthError?.();
       }
       const impacts =

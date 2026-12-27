@@ -6,6 +6,8 @@ export interface CustomerUser {
   email: string;
   name: string;
   role: string;
+  phone?: string | null;
+  emailVerified?: boolean;
 }
 
 export interface CustomerSession {
@@ -40,6 +42,8 @@ export interface CreateOrderPayload {
   couponCode?: string;
   /** Referral captured from a ?ref= link. */
   affiliate?: { code: string; clickId: string } | null;
+  /** Item total on screen; the server answers PRICE_CHANGED if it is now higher. */
+  expectedSubtotal?: number;
   items: CreateOrderItemInput[];
 }
 
@@ -54,6 +58,8 @@ export interface OrderItem {
   qty: number;
   image?: string;
 }
+
+export type ReturnStatus = "REQUESTED" | "APPROVED" | "REJECTED" | "COMPLETED";
 
 export interface Order {
   id: string;
@@ -82,6 +88,10 @@ export interface Order {
   cancelledAt?: string | null;
   invoiceNumber?: string | null;
   invoicedAt?: string | null;
+  /** The customer's request to send this order back, if there is one. */
+  returnRequest?: { status: ReturnStatus; adminNote: string | null } | null;
+  /** Until when a return can be asked for; null when it cannot. */
+  returnBy?: string | null;
   items: OrderItem[];
   createdAt?: string;
   updatedAt?: string;

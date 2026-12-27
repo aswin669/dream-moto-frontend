@@ -28,7 +28,7 @@ function formatDate(iso) {
  * a 5-to-1 star breakdown, approved reviews, and a form to write one. New
  * reviews wait for admin approval (Admin → Reports) before they show.
  */
-export default function DzoneReviews({ product, user, initialReviews = null }) {
+export default function DzoneReviews({ product, user, onSignIn, initialReviews = null }) {
   // initialReviews: approved reviews loaded on the server for this product, so
   // they're in the first HTML (and match the page's structured data).
   const [reviews, setReviews] = useState(() => (Array.isArray(initialReviews) ? initialReviews : []));
@@ -41,7 +41,6 @@ export default function DzoneReviews({ product, user, initialReviews = null }) {
   const [hover, setHover] = useState(0);
   const [title, setTitle] = useState('');
   const [comment, setComment] = useState('');
-  const [name, setName] = useState('');
   const [sending, setSending] = useState(false);
   const [formError, setFormError] = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -99,7 +98,6 @@ export default function DzoneReviews({ product, user, initialReviews = null }) {
         rating,
         title: title.trim() || undefined,
         comment: comment.trim(),
-        authorName: user ? undefined : name.trim() || undefined,
       });
       setSubmitted(true);
       setFormOpen(false);
@@ -139,14 +137,14 @@ export default function DzoneReviews({ product, user, initialReviews = null }) {
 
         <div className="dzr-cta">
           <h3>Review this product</h3>
-          <p>Share your thoughts with other customers.</p>
+          <p>Bought it? Share your thoughts once it has been delivered.</p>
           {submitted ? (
             <p className="dzr-thanks" role="status">
               Thank you! Your review has been sent and will appear here once it is approved.
             </p>
           ) : (
-            <button type="button" className="dzr-write" onClick={() => setFormOpen((o) => !o)} aria-expanded={formOpen}>
-              {formOpen ? 'Cancel' : 'Write a review'}
+            <button type="button" className="dzr-write" onClick={() => (user ? setFormOpen((o) => !o) : onSignIn())} aria-expanded={formOpen}>
+              {!user ? 'Sign in to write a review' : formOpen ? 'Cancel' : 'Write a review'}
             </button>
           )}
         </div>
@@ -189,14 +187,7 @@ export default function DzoneReviews({ product, user, initialReviews = null }) {
                 placeholder="What did you like or dislike? How did you use it?"
               />
             </label>
-            {user ? (
-              <p className="dzr-as">Posting as <b>{user.name || user.email}</b></p>
-            ) : (
-              <label className="dzr-field">
-                <span>Your name</span>
-                <input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="Shown with your review" />
-              </label>
-            )}
+            {user && <p className="dzr-as">Posting as <b>{user.name || user.email}</b></p>}
             {formError && <p className="dzr-error" role="alert">{formError}</p>}
             <div className="dzr-actions">
               <button type="submit" className="dzr-submit" disabled={sending}>
@@ -219,7 +210,7 @@ export default function DzoneReviews({ product, user, initialReviews = null }) {
         ) : (
           <ul className="dzr-list">
             {reviews.map((r) => {
-              const author = r.authorName || r.customerName || r.user?.name || 'Verified Customer';
+              const author = r.authorName || r.customerName || r.user?.name || 'Customer';
               return (
                 <li key={r.id} className="dzr-item">
                   <div className="dzr-author">

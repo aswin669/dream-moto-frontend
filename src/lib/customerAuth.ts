@@ -118,6 +118,7 @@ export async function registerCustomer(params: {
   email: string;
   password: string;
   name: string;
+  phone?: string;
 }): Promise<CustomerSession> {
   const res = await fetch(`${API_BASE_URL}/api/auth/register`, {
     method: "POST",
@@ -126,6 +127,7 @@ export async function registerCustomer(params: {
       email: params.email.trim(),
       password: params.password,
       name: params.name.trim(),
+      phone: params.phone?.trim() || undefined,
     }),
   });
 
@@ -162,6 +164,22 @@ export async function loginCustomer(params: {
 
   setCustomerSession(json.data);
   return json.data;
+}
+
+/** Confirms the email address a verification link was sent to. */
+export async function verifyEmail(token: string): Promise<{ message?: string }> {
+  const res = await fetch(`${API_BASE_URL}/api/auth/verify-email`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token }),
+  });
+  const json = (await res.json().catch(() => null)) as
+    | ({ status: string; data?: { message?: string } } & ApiErrorPayload)
+    | null;
+  if (!res.ok || !json || json.status !== "success") {
+    throw buildApiError(res.status, json, "Your email could not be verified.");
+  }
+  return json.data || {};
 }
 
 export async function forgotPassword(email: string): Promise<{ message?: string }> {

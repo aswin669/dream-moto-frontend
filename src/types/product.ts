@@ -56,7 +56,7 @@ export interface Product {
   isFeatured: boolean;
   isBestseller: boolean;
   isNewArrival?: boolean;
-  tag?: string;
+  tag?: string | null;
   image?: string;
   gallery?: string[];
   description?: string;
@@ -95,10 +95,10 @@ export interface ProductPayload {
   isFeatured?: boolean;
   isBestseller?: boolean;
   isNewArrival?: boolean;
-  tag?: string;
+  tag?: string | null;
   image?: string;
   gallery?: string[];
-  description?: string;
+  description?: string | null;
   specs?: Record<string, string>;
   sizes?: string[];
   colors?: string[];

@@ -1,4 +1,4 @@
-// Dream Decore Complete Storefront & Admin Dashboard Controller (Dzone Child Website)
+// Decore Dreams Complete Storefront & Admin Dashboard Controller (Dzone Child Website)
 // Fully reactive, hash-routed single page application
 
 (function () {
@@ -31,6 +31,7 @@
   const ADMIN_SESSION_EVENT = 'dzone:admin-session-change';
   const CUSTOMER_TOKEN_KEY = 'dzone_customer_token';
   const CUSTOMER_USER_KEY = 'dzone_customer_user';
+  const CUSTOMER_REFRESH_KEY = 'dzone_customer_refresh';
   const GUEST_CART_ID_KEY = 'dzone_guest_cart_id';
 
   function getGuestCartId() {
@@ -44,16 +45,67 @@
     return id;
   }
 
-  async function cartApiFetch(path, options = {}, includeGuestHeader = true) {
-    const headers = Object.assign({}, options.headers || {});
-    const token = getCustomerToken();
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-    if (includeGuestHeader || !token) headers['x-cart-id'] = getGuestCartId();
-    if (options.body && !headers['Content-Type']) {
-      headers['Content-Type'] = 'application/json';
+  // Requests with the customer's sign-in. The sign-in lasts a day; when it has
+  // run out it is renewed once and the request sent again.
+  async function authFetch(path, options, extraHeaders) {
+    const send = () => {
+      const token = getCustomerToken();
+      const headers = Object.assign({}, options.headers || {}, extraHeaders ? extraHeaders(token) : {});
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+      return fetch(`${API_BASE_URL}${path}`, Object.assign({}, options, { headers }));
+    };
+    const res = await send();
+    if (res.status !== 401 || !getCustomerToken()) return res;
+    try {
+      await refreshCustomerSession();
+    } catch (err) {
+      if (!err.signedOut) return res; // the server could not be reached: stay signed in
     }
+    return send();
+  }
+
+  let refreshInFlight = null;
+  function refreshCustomerSession() {
+    if (!refreshInFlight) {
+      const before = localStorage.getItem(CUSTOMER_REFRESH_KEY);
+      // A refresh token works once: one tab at a time, the others use its result.
+      const run = () => {
+        const now = localStorage.getItem(CUSTOMER_REFRESH_KEY);
+        return getCustomerToken() && now !== before ? undefined : exchangeRefreshToken(now);
+      };
+      refreshInFlight = Promise.resolve(navigator.locks ? navigator.locks.request('doRefreshCustomerSession', run) : run())
+        .finally(() => { refreshInFlight = null; });
+    }
+    return refreshInFlight;
+  }
+
+  async function exchangeRefreshToken(refreshToken) {
+    if (refreshToken) {
+      const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken })
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json && json.data && json.data.accessToken) {
+        localStorage.setItem(CUSTOMER_TOKEN_KEY, json.data.accessToken);
+        localStorage.setItem(CUSTOMER_REFRESH_KEY, json.data.refreshToken || refreshToken);
+        return;
+      }
+      if (res.status >= 500 || res.status === 429) throw new Error('Could not renew the sign-in.');
+    }
+    clearCustomerSession();
+    State.user = GUEST_USER;
+    const err = new Error('Please sign in again.');
+    err.signedOut = true;
+    throw err;
+  }
+
+  async function cartApiFetch(path, options = {}, includeGuestHeader = true) {
     // Every store has its own cart.
-    const res = await fetch(`${API_BASE_URL}${path}?store=${encodeURIComponent(STORE_SLUG)}`, Object.assign({}, options, { headers }));
+    const res = await authFetch(`${path}?store=${encodeURIComponent(STORE_SLUG)}`, options,
+      token => (includeGuestHeader || !token ? { 'x-cart-id': getGuestCartId() } : {}));
     const json = await res.json().catch(() => null);
     if (!res.ok || !json || json.status !== 'success') {
       const err = new Error((json && (json.message || json.error)) || `Request failed (${res.status})`);
@@ -92,6 +144,102 @@
     if (State.currentRoute === 'cart') renderCartPage();
   }
 
+  // What the cart lines add up to on screen. Left out when a line has no price
+  // from the server yet, so the order isn't refused over our own guess.
+  function shownSubtotal() {
+    if (!State.cart.every(line => Number.isFinite(line.unitPrice))) return undefined;
+    return Number(State.cart.reduce((sum, line) => sum + line.unitPrice * line.qty, 0).toFixed(2));
+  }
+
+  // Current prices for the cart and its coupon, e.g. after a sale ended.
+  async function refreshCartPrices() {
+    syncServerCart(await cartApiFetch('/api/cart'));
+    await refreshCoupon();
+    showCheckoutTotals();
+  }
+
+  // The discount was worked out for one cart total. Once the total changes the
+  // server has to check the coupon again (percentage, minimum order).
+  function couponOutdated() {
+    const subtotal = shownSubtotal();
+    return !!(State.appliedCoupon && subtotal && State.appliedCoupon.subtotal !== subtotal);
+  }
+
+  // The coupon box is on the cart page and at checkout.
+  const COUPON_BOXES = [
+    { input: '#cartCouponInput', button: '#applyCartCouponBtn', message: '#couponMessage' },
+    { input: '#chkCouponInput', button: '#applyChkCouponBtn', message: '#chkCouponMessage' }
+  ];
+
+  let couponSeq = 0;
+  let couponTimer = 0;
+  async function refreshCoupon() {
+    clearTimeout(couponTimer);
+    couponTimer = 0;
+    if (!couponOutdated()) return;
+    const seq = ++couponSeq;
+    const code = State.appliedCoupon.code;
+    const subtotal = shownSubtotal();
+    let next;
+    try {
+      next = await publicApiFetch('/api/coupons/validate', {
+        method: 'POST',
+        body: JSON.stringify({ code, store: STORE_SLUG, subtotal })
+      });
+    } catch (err) {
+      if (err.status !== 400 && err.status !== 404) return; // busy or offline: checked again at checkout
+      toast(`Coupon ${code} removed: ${err.message}`);
+    }
+    if (seq !== couponSeq || !State.appliedCoupon) return;
+    State.appliedCoupon = next ? { ...next, subtotal } : null;
+    persistState();
+    showCheckoutTotals();
+  }
+
+  function clearCouponInputs() {
+    COUPON_BOXES.forEach(box => { if ($(box.input)) $(box.input).value = ''; });
+  }
+
+  async function applyCoupon(box) {
+    const msg = $(box.message);
+    const fail = text => {
+      msg.textContent = text;
+      msg.style.color = '#ef4444';
+    };
+    const code = ($(box.input).value || '').trim().toUpperCase();
+    if (!code) return fail('Please enter a valid coupon code.');
+
+    const subtotal = shownSubtotal() ?? State.cart.reduce((sum, line) => {
+      const p = DB.getProduct(line.id);
+      return sum + (line.unitPrice ?? (p ? p.price : 0)) * line.qty;
+    }, 0);
+    const button = $(box.button);
+    button.disabled = true;
+    try {
+      const result = await publicApiFetch('/api/coupons/validate', {
+        method: 'POST',
+        body: JSON.stringify({ code, store: STORE_SLUG, subtotal })
+      });
+      couponSeq++;
+      State.appliedCoupon = { ...result, subtotal };
+      persistState();
+      clearCouponInputs();
+      showCheckoutTotals();
+    } catch (err) {
+      fail(err.message || 'Invalid or expired promo code.');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function removeCoupon() {
+    couponSeq++;
+    State.appliedCoupon = null;
+    persistState();
+    clearCouponInputs();
+    showCheckoutTotals();
+  }
+
   // Set while the saved wishlist has guest changes the account does not have yet.
   const GUEST_WISH_KEY = 'dd-wish-guest';
 
@@ -115,12 +263,23 @@
   function setCustomerSession(data) {
     localStorage.setItem(CUSTOMER_TOKEN_KEY, data.accessToken);
     localStorage.setItem(CUSTOMER_USER_KEY, JSON.stringify(data.user || null));
+    if (data.refreshToken) localStorage.setItem(CUSTOMER_REFRESH_KEY, data.refreshToken);
+    else localStorage.removeItem(CUSTOMER_REFRESH_KEY);
     State.user = data.user || State.user;
   }
 
   function clearCustomerSession() {
+    const refreshToken = localStorage.getItem(CUSTOMER_REFRESH_KEY);
     localStorage.removeItem(CUSTOMER_TOKEN_KEY);
     localStorage.removeItem(CUSTOMER_USER_KEY);
+    localStorage.removeItem(CUSTOMER_REFRESH_KEY);
+    if (refreshToken) {
+      fetch(`${API_BASE_URL}/api/auth/logout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken })
+      }).catch(() => {});
+    }
   }
 
   async function customerApiFetch(path, options = {}, requireAuth = false) {
@@ -131,12 +290,7 @@
       err.code = 'UNAUTHORIZED';
       throw err;
     }
-    const headers = Object.assign({}, options.headers || {});
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-    if (options.body && !headers['Content-Type']) {
-      headers['Content-Type'] = 'application/json';
-    }
-    const res = await fetch(`${API_BASE_URL}${path}`, Object.assign({}, options, { headers }));
+    const res = await authFetch(path, options);
     const json = await res.json().catch(() => null);
     if (!res.ok || !json || json.status !== 'success') {
       const err = new Error((json && (json.message || json.error)) || `Request failed (${res.status})`);
@@ -374,7 +528,7 @@
     shopSearch: '',
     shopSort: 'featured',
     shopMinPrice: 0,
-    shopMaxPrice: 30000,
+    shopMaxPrice: Infinity,
     shopMinRating: 0,
     shopInStockOnly: false,
     activeChartRange: 'daily',
@@ -463,6 +617,7 @@
     const rawHash = window.location.hash.slice(1).trim();
     const path = rawHash.startsWith('/') ? rawHash.slice(1) : rawHash;
     State.currentRoute = path;
+    $('#mainNav')?.classList.remove('open');
 
     // Direct Auth routes
     if (path === 'login') {
@@ -589,9 +744,9 @@
   function renderHomeCategories() {
     const row = $('#homeCategories');
     if (!row) return;
-    const cats = DB.getCategories().slice(0, 5);
+    const cats = DB.getCategories();
     (row.closest('section')).hidden = catalogStatus === 'ready' && !cats.length;
-    row.style.setProperty('--cats', cats.length + 1);
+    row.style.setProperty('--cats', Math.min(cats.length, 5) + 1);
     row.innerHTML = [{ id: 'All', name: 'All decore', icon: '◉' }, ...cats].map(c => `
       <button class="category ${c.id === State.shopCategory ? 'active' : ''}" data-category="${escHTML(c.id)}"><span class="cat-icon">${escHTML(c.icon || '◆')}</span><b>${escHTML(c.name.toUpperCase())}</b></button>`).join('');
   }
@@ -714,14 +869,13 @@
       grid.innerHTML = pendingHTML;
       return;
     }
-    const products = DB.getProducts();
-    let list = products.slice(0, 8);
+    const list = DB.getProducts().slice();
 
     if (State.shopSort === 'low') list.sort((a, b) => a.price - b.price);
     else if (State.shopSort === 'high') list.sort((a, b) => b.price - a.price);
     else if (State.shopSort === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
 
-    grid.innerHTML = list.map(p => createProductCardHTML(p)).join('');
+    grid.innerHTML = list.slice(0, 8).map(p => createProductCardHTML(p)).join('');
   }
 
   function renderHomeFlashSale() {
@@ -775,7 +929,10 @@
               const p = d.product || DB.getProduct(d.productId);
               const title = escHTML(p.name);
               const img = p && Array.isArray(p.images) && p.images[0] ? p.images[0] : (p?.image || '');
-              const pct = d.originalPrice > 0 ? Math.round(((d.originalPrice - d.dealPrice) / d.originalPrice) * 100) : 0;
+              // The product's own price already has every running offer applied.
+              const live = DB.getProduct(d.productId);
+              const price = live ? Math.min(live.price, d.dealPrice) : d.dealPrice;
+              const pct = d.originalPrice > price ? Math.round((1 - price / d.originalPrice) * 100) : 0;
               return `
                 <a href="#/product/${d.productId}" style="background:#141414; border:1px solid #2a2a2a; padding:14px; display:flex; flex-direction:column; gap:8px; text-decoration:none; color:inherit;">
                   ${img ? `<img src="${img}" alt="${title}" style="width:100%; height:130px; object-fit:cover;">` : ''}
@@ -785,8 +942,8 @@
                   </div>
                   <b style="font-size:13px; color:#fff;">${title}</b>
                   <div style="display:flex; align-items:baseline; gap:8px;">
-                    <b style="font-size:16px; color:#4ade80;">${money(d.dealPrice)}</b>
-                    <span style="font-size:12px; color:#777; text-decoration:line-through;">${money(d.originalPrice)}</span>
+                    <b style="font-size:16px; color:#4ade80;">${money(price)}</b>
+                    ${pct > 0 ? `<span style="font-size:12px; color:#777; text-decoration:line-through;">${money(d.originalPrice)}</span>` : ''}
                   </div>
                 </a>
               `;
@@ -932,8 +1089,8 @@
       if (State.shopSearch) {
         activeChips.push(`<span class="filter-pill">Search: "${State.shopSearch}" <button data-clear-search>✕</button></span>`);
       }
-      if (State.shopMinPrice > 0 || State.shopMaxPrice < 30000) {
-        activeChips.push(`<span class="filter-pill">Price: ₹${State.shopMinPrice} - ₹${State.shopMaxPrice} <button data-clear-price>✕</button></span>`);
+      if (State.shopMinPrice > 0 || State.shopMaxPrice < Infinity) {
+        activeChips.push(`<span class="filter-pill">Price: ${State.shopMaxPrice === Infinity ? `from ₹${State.shopMinPrice}` : `₹${State.shopMinPrice} - ₹${State.shopMaxPrice}`} <button data-clear-price>✕</button></span>`);
       }
       if (State.shopMinRating > 0) {
         activeChips.push(`<span class="filter-pill">Rating: ${State.shopMinRating}★+ <button data-clear-rating>✕</button></span>`);
@@ -974,7 +1131,7 @@
       return `
         <div style="background:#141414; border:1px solid #282828; overflow:hidden; display:flex; flex-direction:column; justify-content:space-between; transition:0.2s;" class="product-card">
           <div style="height:200px; position:relative; overflow:hidden;">
-            <img src="${c.image || ''}" style="width:100%; height:100%; object-fit:cover;" alt="${c.name}">
+            ${c.image ? `<img src="${c.image}" style="width:100%; height:100%; object-fit:cover;" alt="${c.name}">` : ''}
             <span style="position:absolute; top:12px; left:12px; background:#090909dd; border:1px solid #444; padding:4px 8px; font-size:10px; font-weight:800;">${count} PRODUCTS</span>
           </div>
           <div style="padding:22px;">
@@ -1218,7 +1375,24 @@
     const grandTotal = Math.max(0, subtotal - discount + (shipping || 0));
 
     updateCartSummaryDisplays(subtotal, discount, shipping, grandTotal);
+    showCouponStatus(discount);
+    if (couponOutdated() && !couponTimer) couponTimer = setTimeout(refreshCoupon, 400);
     return { subtotal, discount, shipping, grandTotal };
+  }
+
+  // "CODE applied  Remove" under the coupon box, on every visit to the cart.
+  function showCouponStatus(discount) {
+    COUPON_BOXES.forEach(box => {
+      const msg = $(box.message);
+      if (!msg) return;
+      if (!State.appliedCoupon) {
+        if (msg.querySelector('button')) msg.textContent = '';
+        return;
+      }
+      msg.style.color = '#4ade80';
+      msg.innerHTML = `Coupon ${escHTML(State.appliedCoupon.code)} applied! (-${money(discount)}) <button type="button" style="background:none; border:0; padding:0 0 0 6px; color:inherit; font:inherit; text-decoration:underline; cursor:pointer;">Remove</button>`;
+      msg.querySelector('button').onclick = removeCoupon;
+    });
   }
 
   function updateCartSummaryDisplays(subtotal, discount, shipping, grandTotal) {
@@ -1237,7 +1411,7 @@
     if (!itemsEl || !footEl) return;
 
     if (!State.cart.length) {
-      itemsEl.innerHTML = `<div class="empty-state">Your studio bag is empty.<br>Explore curated pieces from Dream Decore.</div>`;
+      itemsEl.innerHTML = `<div class="empty-state">Your studio bag is empty.<br>Explore curated pieces from Decore Dreams.</div>`;
       footEl.innerHTML = '';
       return;
     }
@@ -1313,6 +1487,7 @@
 
     // Pre-populate default address if available
     prefillCheckout();
+    loadPaymentOptions();
     checkCheckoutPincode();
     refreshShippingQuote();
   }
@@ -1398,6 +1573,26 @@
       .find(o => /cash on delivery/i.test(o.textContent || ''));
   }
 
+  // Online payment is offered only once the shop has set it up.
+  let onlinePayments = true;
+  function loadPaymentOptions() {
+    publicApiFetch('/api/payments/config')
+      .then(cfg => {
+        onlinePayments = !!(cfg && cfg.razorpay && cfg.razorpay.enabled);
+        const cod = codOption();
+        const online = $$('.payment-method-option').find(o => o !== cod);
+        if (online) online.style.display = onlinePayments ? '' : 'none';
+        const payNote = $('#chkPayNote');
+        if (payNote) payNote.textContent = onlinePayments ? 'Secure checkout. Pay online or with cash on delivery.' : 'Secure checkout. Pay with cash on delivery.';
+        if (!onlinePayments && cod) {
+          online && online.classList.remove('selected');
+          cod.classList.add('selected');
+        }
+        applyPincodeResult();
+      })
+      .catch(() => {});
+  }
+
   function applyPincodeResult() {
     const input = document.getElementById('chkPincode');
     if (!input) return;
@@ -1410,13 +1605,16 @@
       input.insertAdjacentElement('afterend', hint);
     }
     const r = pinCheckState;
-    const blocked = !!(r && !r.loading && r.checked && !r.deliverable);
     const noCod = !!(r && !r.loading && r.checked && !r.codAvailable);
+    const blocked = !!(r && !r.loading && r.checked && !r.deliverable) || (noCod && !onlinePayments);
     if (!r) {
       hint.textContent = '';
     } else if (r.loading) {
       hint.textContent = 'Checking delivery to ' + r.pincode + '…';
       hint.style.color = '#888';
+    } else if (blocked && r.deliverable) {
+      hint.textContent = 'Cash on delivery is not available at ' + r.pincode + ', and online payment is not open yet.';
+      hint.style.color = '#ef4444';
     } else if (blocked) {
       hint.textContent = "Sorry, we don't deliver to " + r.pincode + ' yet.';
       hint.style.color = '#ef4444';
@@ -1443,7 +1641,7 @@
       cod.style.opacity = noCod ? '0.45' : '';
       cod.style.pointerEvents = noCod ? 'none' : '';
       cod.setAttribute('aria-disabled', noCod ? 'true' : 'false');
-      if (noCod && cod.classList.contains('selected')) {
+      if (noCod && onlinePayments && cod.classList.contains('selected')) {
         const other = options.find(o => o !== cod);
         options.forEach(o => o.classList.toggle('selected', o === other));
       }
@@ -1513,6 +1711,8 @@
     } else {
       label = 'Enter pincode';
     }
+    if ($('#chkSubtotal')) $('#chkSubtotal').textContent = money(subtotal);
+    if ($('#chkDiscount')) $('#chkDiscount').textContent = `- ${money(discount)}`;
     if ($('#chkStandardFee')) $('#chkStandardFee').textContent = label;
     if ($('#chkShipping')) $('#chkShipping').textContent = label;
     if ($('#chkTotal')) $('#chkTotal').textContent = money(Math.max(0, subtotal - discount + (fee || 0)));
@@ -1654,8 +1854,8 @@
     const t = o && o.awaitingPayment && o.awaitingPayment.payBy;
     const d = t ? new Date(t) : null;
     if (!d || isNaN(d.getTime())) return '';
-    const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    return d.toDateString() === new Date().toDateString() ? time : time + ' on ' + d.toLocaleDateString();
+    const time = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+    return d.toDateString() === new Date().toDateString() ? time : time + ' on ' + d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
   // The "complete your payment" note shown with an unpaid order.
@@ -1816,20 +2016,10 @@
           renderOrderConfirmationPage(order.id);
         };
         if ($('#confirmCancelBtn')) {
-          $('#confirmCancelBtn').onclick = async () => {
-            if (!window.confirm('Cancel this order? The items will be released.')) return;
-            try {
-              const cancelled = await customerApiFetch(`/api/orders/${encodeURIComponent(order.id)}/cancel`, {
-                method: 'PATCH',
-                body: JSON.stringify({ reason: 'Cancelled by customer before payment' })
-              }, true);
-              Object.assign(order, cancelled);
-              toast('Order cancelled.');
-              renderOrderConfirmationPage(order.id);
-            } catch (err) {
-              toast(err.message || 'Unable to cancel order.');
-            }
-          };
+          $('#confirmCancelBtn').onclick = () => askCancelOrder(order, cancelled => {
+            Object.assign(order, cancelled);
+            renderOrderConfirmationPage(order.id);
+          });
         }
       } else if (expired) {
         payBox.innerHTML = '<div style="margin-bottom:10px;">Payment was not received in time, so this order was cancelled.</div>' +
@@ -1849,7 +2039,7 @@
     if (!value) return '-';
     if (/^\d{4}-\d{2}-\d{2}T/.test(value)) {
       const d = new Date(value);
-      if (!isNaN(d.getTime())) return d.toLocaleString();
+      if (!isNaN(d.getTime())) return d.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
     }
     return value;
   }
@@ -1863,15 +2053,16 @@
     const shipped = statusText === 'SHIPPED' || statusText === 'DELIVERED';
     const fallbackStages = [
       { name: 'Order Placed', time: order.createdAt || 'Placed', done: true, desc: statusText === 'PENDING' ? 'Order placed. Awaiting payment.' : 'Order confirmed.' },
-      { name: 'Packed', time: 'Pending', done: statusText === 'PROCESSING' || shipped, desc: 'Being packed.' },
-      { name: 'In Transit', time: 'Pending', done: shipped, desc: 'On the way.' },
-      { name: 'Out for Delivery', time: 'Pending', done: statusText === 'DELIVERED', desc: 'With the delivery agent.' },
-      { name: 'Delivered', time: 'Pending', done: statusText === 'DELIVERED', desc: 'Delivered.' }
+      { name: 'Packed', time: (statusText === 'PROCESSING' || shipped) ? 'Done' : 'Pending', done: statusText === 'PROCESSING' || shipped, desc: 'Being packed.' },
+      { name: 'In Transit', time: (shipped) ? 'Done' : 'Pending', done: shipped, desc: 'On the way.' },
+      { name: 'Out for Delivery', time: (statusText === 'DELIVERED') ? 'Done' : 'Pending', done: statusText === 'DELIVERED', desc: 'With the delivery agent.' },
+      { name: 'Delivered', time: (statusText === 'DELIVERED') ? 'Done' : 'Pending', done: statusText === 'DELIVERED', desc: 'Delivered.' }
     ];
     const list = stages || fallbackStages;
     const lastDone = list.reduce((n, st, i) => (st.done ? i + 1 : n), 1);
-    const current = Number(order.currentStage) ||
-      (statusText === 'DELIVERED' ? list.length : Math.min(list.length, lastDone + 1));
+    const current = statusText === 'DELIVERED'
+      ? list.length
+      : Number(order.currentStage) || Math.min(list.length, lastDone + 1);
     return {
       courier: order.courier || (order.tracking && order.tracking.courier) || null,
       awb: order.awb || (order.tracking && order.tracking.awb) || null,
@@ -1926,12 +2117,12 @@
       return;
     }
 
-    // Paying needs the owner's own view of the order (the public one has no checkout id).
-    if (isAwaitingPayment(order) && !order.checkoutId && getCustomerToken()) {
+    // The public view has no amount, address or checkout id: the owner's own view does.
+    if (order.total == null && getCustomerToken()) {
       try {
         order = await customerApiFetch(`/api/orders/${encodeURIComponent(order.id)}`, {}, true);
       } catch {
-        // not this customer's order: show it without the pay button
+        // not this customer's order: show only its status
       }
     }
 
@@ -1941,9 +2132,9 @@
     const addrObj = order.shippingAddress;
     const addrText = addrObj
       ? `${addrObj.line1 || ''}, ${addrObj.city || ''}, ${addrObj.state || ''} - ${addrObj.postalCode || ''}`
-      : (order.customer && order.customer.address) || '—';
+      : (order.customer && order.customer.address) || '';
 
-    if ($('#trackInput')) $('#trackInput').value = order.id;
+    if ($('#trackInput')) $('#trackInput').value = orderNum;
 
     const tracking = trackingFor(order, statusText);
 
@@ -1956,8 +2147,8 @@
           ${tracking.trackingUrl ? `<div style="margin-top:8px;"><a href="${trackEsc(tracking.trackingUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--red); font-weight:700;">Track with the courier ↗</a></div>` : ''}
         </div>
         <div style="text-align:right;">
-          <b style="font-size:18px; color:#fff; display:block;">${money(order.total)}</b>
-          <span style="font-size:11px; color:#888;">${order.createdAt ? new Date(order.createdAt).toLocaleDateString() : (order.orderDate || '')}</span>
+          <b style="font-size:18px; color:#fff; display:block;">${order.total == null ? '' : money(order.total)}</b>
+          <span style="font-size:11px; color:#888;">${order.createdAt ? new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : (order.orderDate || '')}</span>
         </div>
       </div>
 
@@ -1982,9 +2173,7 @@
         }).join('')}
       </div>
 
-      <div style="margin-top:35px; padding-top:20px; border-top:1px solid #242424; font-size:12px; color:#aaa; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;">
-        <div><strong>Delivery Address:</strong> ${addrText}</div>
-      </div>
+      ${addrText ? `<div style="margin-top:35px; padding-top:20px; border-top:1px solid #242424; font-size:12px; color:#aaa;"><strong>Delivery Address:</strong> ${trackEsc(addrText)}</div>` : ''}
       ${isAwaitingPayment(order) ? `
         <div style="margin-top:20px; padding:14px; border:1px solid #444; border-radius:8px; font-size:12px; color:#ddd;">
           <div style="margin-bottom:10px;">${awaitingPaymentNote(order)}</div>
@@ -2018,7 +2207,7 @@
       if (!getCustomerToken()) {
         content.innerHTML = `
           <h2>MY ORDERS & SHIPMENTS</h2>
-          <p style="color:#aaa; font-size:13px; margin-bottom:20px;">Sign in to view your ${STORE_SLUG} orders and live shipment status.</p>
+          <p style="color:#aaa; font-size:13px; margin-bottom:20px;">Sign in to view your ${STORE_SLUG === 'dream-moto' ? 'Dream Moto' : 'Decore Dreams'} orders and live shipment status.</p>
           <button class="btn btn-red" id="accSignInPromptBtn">SIGN IN TO VIEW ORDERS ↗</button>
         `;
         const btn = $('#accSignInPromptBtn');
@@ -2028,14 +2217,14 @@
 
       content.innerHTML = `
         <h2>MY ORDERS & SHIPMENTS</h2>
-        <p style="color:#aaa; font-size:13px; margin-bottom:25px;">Loading your ${STORE_SLUG} orders...</p>
+        <p style="color:#aaa; font-size:13px; margin-bottom:25px;">Loading your orders...</p>
       `;
 
       try {
         const orders = await customerApiFetch(`/api/orders/my?store=${encodeURIComponent(STORE_SLUG)}`, {}, true);
         content.innerHTML = `
           <h2>MY ORDERS & SHIPMENTS</h2>
-          <p style="color:#aaa; font-size:13px; margin-bottom:25px;">Track live shipments and review your ${STORE_SLUG} order history.</p>
+          <p style="color:#aaa; font-size:13px; margin-bottom:25px;">Track live shipments and review your ${STORE_SLUG === 'dream-moto' ? 'Dream Moto' : 'Decore Dreams'} order history.</p>
           ${!orders.length ? '<p style="color:#888; font-size:13px;">No orders found for this store yet.</p>' : `
             <div style="display:flex; flex-direction:column; gap:16px;">
               ${orders.map(o => `
@@ -2043,7 +2232,7 @@
                   <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #292929; padding-bottom:14px; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
                     <div>
                       <b style="font-size:16px; color:#fff;">ORDER #${o.orderNumber || o.id}</b>
-                      <span style="font-size:11px; color:#888; margin-left:10px;">${o.createdAt ? new Date(o.createdAt).toLocaleDateString() : ''}</span>
+                      <span style="font-size:11px; color:#888; margin-left:10px;">${o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}</span>
                     </div>
                     <div style="display:flex; align-items:center; gap:12px;">
                       <span class="status-pill status-${(o.orderStatus || 'confirmed').toLowerCase()}">${orderStatusLabel(o)}</span>
@@ -2060,11 +2249,16 @@
                   </div>
                   ${isAwaitingPayment(o) ? `<div style="margin-top:14px; font-size:12px; color:#ddd;">${awaitingPaymentNote(o)}</div>` : ''}
                   ${isPaymentExpired(o) ? '<div style="margin-top:14px; font-size:12px; color:#aaa;">Payment was not received in time, so this order was cancelled.</div>' : ''}
+                  ${o.returnRequest ? `<div style="margin-top:14px; font-size:12px; color:#ddd;">${RETURN_TEXT[o.returnRequest.status] || ''}${o.returnRequest.adminNote ? ` ${escHTML(o.returnRequest.adminNote)}` : ''}</div>` : ''}
                   <div style="display:flex; gap:10px; margin-top:18px; border-top:1px solid #262626; padding-top:14px; flex-wrap:wrap;">
                     ${isAwaitingPayment(o) ? `<button class="btn btn-red retry-pay-btn" data-order-id="${o.id}" style="padding:8px 14px; font-size:10px;">RETRY PAYMENT</button>` : ''}
                     ${isPaymentExpired(o) ? `<button class="btn btn-red buy-again-btn" data-order-id="${o.id}" style="padding:8px 14px; font-size:10px;">BUY AGAIN</button>` : ''}
                     <a href="#/track/${o.orderNumber || o.id}" class="btn btn-secondary" style="padding:8px 14px; font-size:10px;">TRACK LIVE ↗</a>
-                    ${['PENDING', 'CONFIRMED'].includes((o.orderStatus || 'CONFIRMED').toUpperCase())
+                    ${['CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(o.orderStatus)
+                      ? `<button class="btn btn-secondary invoice-btn" data-order-id="${o.id}" style="padding:8px 14px; font-size:10px;">INVOICE ↓</button>`
+                      : ''}
+                    ${o.returnBy ? `<button class="btn btn-outline return-order-btn" data-order-id="${o.id}" title="Until ${new Date(o.returnBy).toLocaleDateString('en-IN')}" style="padding:8px 14px; font-size:10px;">RETURN</button>` : ''}
+                    ${['PENDING', 'CONFIRMED', 'PROCESSING'].includes((o.orderStatus || 'CONFIRMED').toUpperCase())
                       ? `<button class="btn btn-outline cancel-my-order-btn" data-order-id="${o.id}" style="padding:8px 14px; font-size:10px; border-color:#ef4444; color:#ff8b8e;">CANCEL ORDER</button>`
                       : ''}
                   </div>
@@ -2085,20 +2279,16 @@
           btn.onclick = () => buyAgain(orders.find(x => x.id === btn.getAttribute('data-order-id')));
         });
         content.querySelectorAll('.cancel-my-order-btn').forEach(btn => {
+          btn.onclick = () => askCancelOrder(orders.find(x => x.id === btn.getAttribute('data-order-id')), () => renderAccountPage('orders'));
+        });
+        content.querySelectorAll('.return-order-btn').forEach(btn => {
+          btn.onclick = () => askReturnOrder(orders.find(x => x.id === btn.getAttribute('data-order-id')), () => renderAccountPage('orders'));
+        });
+        content.querySelectorAll('.invoice-btn').forEach(btn => {
           btn.onclick = async () => {
-            const orderId = btn.getAttribute('data-order-id');
-            const reason = window.prompt('Reason for cancelling this order?', '');
-            if (reason === null) return;
-            try {
-              await customerApiFetch(`/api/orders/${encodeURIComponent(orderId)}/cancel`, {
-                method: 'PATCH',
-                body: JSON.stringify({ reason: reason.trim() || 'Cancelled by customer' })
-              }, true);
-              toast('Order cancelled successfully.');
-              renderAccountPage('orders');
-            } catch (err) {
-              toast(err.message || 'Unable to cancel order.');
-            }
+            btn.disabled = true;
+            await downloadInvoice(orders.find(x => x.id === btn.getAttribute('data-order-id'))).catch(err => toast(err.message));
+            btn.disabled = false;
           };
         });
       } catch (err) {
@@ -2128,19 +2318,74 @@
         <form id="profileForm" style="display:flex; flex-direction:column; gap:16px; max-width:540px;">
           <div class="form-group">
             <label>FULL NAME</label>
-            <input id="profName" value="${user.name || ''}" required>
+            <input id="profName" value="${escHTML(user.name || '')}" required>
           </div>
           <div class="form-group">
             <label>EMAIL ADDRESS</label>
-            <input id="profEmail" type="email" value="${user.email || ''}" readonly style="opacity:0.7;">
+            <input id="profEmail" type="email" value="${escHTML(user.email || '')}" readonly style="opacity:0.7;">
+            ${user.emailVerified === false ? '<p style="font-size:12px; color:#fbbf24; margin:8px 0 0;">Your email is not verified yet. <button type="button" id="verifyEmailBtn" style="background:none; border:0; padding:0; color:inherit; text-decoration:underline; cursor:pointer; font:inherit;">Send me the link</button></p>' : ''}
+            ${user.emailVerified ? '<p style="font-size:12px; color:#4ade80; margin:8px 0 0;">✓ Verified</p>' : ''}
           </div>
           <div class="form-group">
             <label>MOBILE NUMBER</label>
-            <input id="profPhone" value="${user.phone || ''}" required>
+            <input id="profPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" value="${escHTML(user.phone || '')}" required>
           </div>
           <button class="btn btn-red" type="submit" style="width:fit-content; margin-top:10px;">UPDATE PROFILE ↗</button>
         </form>
+        ${getCustomerToken() ? `
+        <h3 style="font:800 22px var(--display); margin:36px 0 14px; border-top:1px solid #282828; padding-top:26px;">CHANGE PASSWORD</h3>
+        <form id="passwordForm" style="display:flex; flex-direction:column; gap:16px; max-width:540px;">
+          <div class="form-group">
+            <label for="pwCurrent">CURRENT PASSWORD</label>
+            <input id="pwCurrent" type="password" autocomplete="current-password" required>
+          </div>
+          <div class="form-group">
+            <label for="pwNew">NEW PASSWORD</label>
+            <input id="pwNew" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters">
+          </div>
+          <div class="form-group">
+            <label for="pwRepeat">REPEAT NEW PASSWORD</label>
+            <input id="pwRepeat" type="password" autocomplete="new-password" minlength="8" required>
+          </div>
+          <div id="pwMessage" role="alert" style="font-size:12px; color:#ff8b8e;"></div>
+          <button class="btn btn-red" type="submit" style="width:fit-content;">CHANGE PASSWORD ↗</button>
+        </form>` : ''}
       `;
+
+      if ($('#verifyEmailBtn')) {
+        $('#verifyEmailBtn').onclick = async () => {
+          $('#verifyEmailBtn').disabled = true;
+          try {
+            toast((await customerApiFetch('/api/auth/verify-email/send', { method: 'POST' }, true)).message);
+          } catch (err) {
+            toast(err.message);
+            $('#verifyEmailBtn').disabled = false;
+          }
+        };
+      }
+
+      if ($('#passwordForm')) {
+        $('#passwordForm').onsubmit = async e => {
+          e.preventDefault();
+          const message = $('#pwMessage');
+          message.textContent = '';
+          if ($('#pwNew').value !== $('#pwRepeat').value) {
+            message.textContent = 'The new passwords are not the same.';
+            return;
+          }
+          try {
+            const tokens = await customerApiFetch('/api/auth/change-password', {
+              method: 'POST',
+              body: JSON.stringify({ currentPassword: $('#pwCurrent').value, newPassword: $('#pwNew').value })
+            }, true);
+            setCustomerSession(Object.assign({ user: State.user }, tokens));
+            $('#passwordForm').reset();
+            toast('Password changed. Other devices have been signed out.');
+          } catch (err) {
+            message.textContent = err.message || 'Your password could not be changed.';
+          }
+        };
+      }
 
       $('#profileForm').onsubmit = async e => {
         e.preventDefault();
@@ -2349,8 +2594,8 @@
 
     content.innerHTML = `
       <div class="auth-tabs-bar">
-        <button class="auth-tab ${State.authTab === 'login' ? 'active' : ''}" data-auth-tab="login">CUSTOMER LOGIN</button>
-        <button class="auth-tab ${State.authTab === 'register' ? 'active' : ''}" data-auth-tab="register">REGISTRATION</button>
+        <button class="auth-tab ${State.authTab === 'login' ? 'active' : ''}" data-auth-tab="login">LOGIN</button>
+        <button class="auth-tab ${State.authTab === 'register' ? 'active' : ''}" data-auth-tab="register">REGISTER</button>
         <button class="auth-tab ${State.authTab === 'forgot' ? 'active' : ''}" data-auth-tab="forgot">FORGOT PASSWORD</button>
       </div>
 
@@ -2380,22 +2625,23 @@
           </div>
           <div class="form-group">
             <label>MOBILE NUMBER</label>
-            <input id="regPhone" placeholder="Mobile number">
+            <input id="regPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="10-digit mobile number">
           </div>
           <div class="form-group">
             <label>CREATE PASSWORD *</label>
-            <input id="regPass" type="password" required placeholder="At least 8 characters">
+            <input id="regPass" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters">
           </div>
           <button class="btn btn-red" type="submit" id="authRegisterSubmitBtn" style="margin-top:6px;">CREATE ACCOUNT ↗</button>
         </form>
       ` : `
+        <div id="authFormError" role="alert" style="display:none; background:rgba(237,31,36,0.12); border:1px solid #ED1F24; color:#ff8b8e; padding:10px 12px; border-radius:6px; font-size:12px; margin-bottom:12px;"></div>
         <form id="authForgotForm" style="display:flex; flex-direction:column; gap:12px;">
-          <p style="font-size:12px; color:#aaa; margin:0 0 10px;">Enter your registered client email and we will send you a password reset verification link.</p>
+          <p style="font-size:12px; color:#aaa; margin:0 0 10px;">Enter the email of your account and we will send you a link to choose a new password.</p>
           <div class="form-group">
             <label>REGISTERED EMAIL *</label>
             <input id="forgotEmail" type="email" required placeholder="you@example.com">
           </div>
-          <button class="btn btn-red" type="submit" style="margin-top:6px;">TRANSMIT RESET LINK ↗</button>
+          <button class="btn btn-red" type="submit" style="margin-top:6px;">SEND RESET LINK ↗</button>
         </form>
       `}
     `;
@@ -2430,8 +2676,8 @@
               // The server already has the guest cart; send only lines that never reached it.
               items: State.cart.filter(c => !c.itemId).map(c => ({
                 productId: String(c.id),
-                size: c.size,
-                color: c.color,
+                size: c.size || undefined,
+                color: c.color || undefined,
                 qty: Number(c.qty || 1),
                 store: STORE_SLUG
               }))
@@ -2472,7 +2718,8 @@
             body: JSON.stringify({
               name: $('#regName').value.trim(),
               email: $('#regEmail').value.trim(),
-              password: $('#regPass').value
+              password: $('#regPass').value,
+              phone: $('#regPhone').value.trim() || undefined
             })
           });
           setCustomerSession(data);
@@ -2482,8 +2729,8 @@
               // The server already has the guest cart; send only lines that never reached it.
               items: State.cart.filter(c => !c.itemId).map(c => ({
                 productId: String(c.id),
-                size: c.size,
-                color: c.color,
+                size: c.size || undefined,
+                color: c.color || undefined,
                 qty: Number(c.qty || 1),
                 store: STORE_SLUG
               }))
@@ -2520,9 +2767,11 @@
             body: JSON.stringify({ email: $('#forgotEmail').value.trim() })
           });
           closeAllModalsAndDrawers();
-          toast('Password reset link dispatched to your inbox.');
+          toast('If this email has an account, a reset link is on its way. Check your inbox.');
         } catch (err) {
-          toast(err.message || 'Failed to send reset link.');
+          const errBox = $('#authFormError');
+          errBox.textContent = err.message || 'The reset link could not be sent. Please try again.';
+          errBox.style.display = 'block';
         }
       };
     }
@@ -2562,13 +2811,23 @@
   // =========================================================================
   // HELPER HTML FACTORIES
   // =========================================================================
+  const isSoldOut = p => Number(p.stock) <= 0;
+
+  // The button under a product card.
+  function cardButtonHTML(p, cls) {
+    if (isSoldOut(p)) return `<button class="${cls}" disabled>Sold Out</button>`;
+    return (p.sizes && p.sizes.length) || (p.colors && p.colors.length)
+      ? `<button class="${cls}" data-view-product="${p.id}">Choose Options</button>`
+      : `<button class="${cls}" data-quick-add="${p.id}">Add to Cart</button>`;
+  }
+
   function createProductCardHTML(p) {
     const isSaved = State.wishlist.includes(p.id);
     return `
       <article class="product-card">
         <div class="product-image" data-view-product="${p.id}">
           <img src="${p.image}" alt="${p.name}" loading="lazy">
-          <span class="product-tag">${p.tag || 'NEW DROP'}</span>
+          ${p.tag ? `<span class="product-tag">${escHTML(p.tag)}</span>` : ''}
           <button class="wish-toggle ${isSaved ? 'saved' : ''}" data-wish-toggle="${p.id}" aria-pressed="${isSaved}" aria-label="Toggle wishlist for ${p.name}">
             ${HEART_SVG}
           </button>
@@ -2581,7 +2840,7 @@
             ${(p.oldPrice ?? p.old) ? `<span class="old-price">${money(p.oldPrice ?? p.old)}</span>` : ''}
             ${(p.discount ?? 0) > 0 ? `<span class="discount">${p.discount}% OFF</span>` : ''}
           </div>
-          <button class="add-btn" data-quick-add="${p.id}">＋ &nbsp; ADD TO CART</button>
+          ${cardButtonHTML(p, 'add-btn')}
         </div>
       </article>
     `;
@@ -2787,14 +3046,15 @@
       }
       if (e.target.hasAttribute('data-clear-price')) {
         State.shopMinPrice = 0;
-        State.shopMaxPrice = 30000;
-        $('#minPriceInput').value = 0;
-        $('#maxPriceInput').value = 30000;
+        State.shopMaxPrice = Infinity;
+        $('#minPriceInput').value = '';
+        $('#maxPriceInput').value = '';
         applyShopFiltersAndRender();
         return;
       }
       if (e.target.hasAttribute('data-clear-rating')) {
         State.shopMinRating = 0;
+        $('input[name=ratingFilter][value="0"]').checked = true;
         applyShopFiltersAndRender();
         return;
       }
@@ -2828,6 +3088,39 @@
     $('#mobileMenu').onclick = () => {
       $('#mainNav').classList.toggle('open');
     };
+
+    // Phones: the shop filters open from a button and close again once used.
+    const showFilters = on => {
+      $('#shopFilters').classList.toggle('open', on);
+      $('#shopFilterToggle').setAttribute('aria-expanded', String(on));
+      $('#shopFilterToggle').textContent = on ? 'HIDE FILTERS' : 'FILTERS';
+    };
+    // Price, rating, stock and sort: read together on any change and on APPLY.
+    const readShopFilters = () => {
+      const price = id => Math.max(0, Number($(id).value) || 0);
+      let min = price('#minPriceInput');
+      let max = price('#maxPriceInput') || Infinity;
+      if (min > max) {
+        [min, max] = [max, min];
+        $('#minPriceInput').value = min;
+        $('#maxPriceInput').value = max;
+      }
+      State.shopMinPrice = min;
+      State.shopMaxPrice = max;
+      State.shopMinRating = Number($('input[name=ratingFilter]:checked')?.value) || 0;
+      State.shopInStockOnly = $('#inStockOnlyCheckbox').checked;
+      State.shopSort = $('#shopSortSelect').value;
+      if (State.shopSort !== 'rating') $('#homeSortSelect').value = State.shopSort;
+      applyShopFiltersAndRender();
+    };
+    $$('#minPriceInput, #maxPriceInput, #inStockOnlyCheckbox, #shopSortSelect, input[name=ratingFilter]').forEach(el => { el.onchange = readShopFilters; });
+    $('#applyShopFiltersBtn').onclick = readShopFilters;
+    $('#homeSortSelect').onchange = e => {
+      State.shopSort = $('#shopSortSelect').value = e.target.value;
+      renderHomeFeatured();
+    };
+    $('#shopFilterToggle').onclick = () => showFilters(!$('#shopFilters').classList.contains('open'));
+    ['#applyShopFiltersBtn', '#resetShopFiltersBtn'].forEach(id => $(id).addEventListener('click', () => showFilters(false)));
 
     // Public search box
     $('#searchInput').oninput = e => {
@@ -2886,6 +3179,11 @@
 
     // Write review button
     $('#openReviewFormBtn').onclick = () => {
+      if (!getCustomerToken()) {
+        toast('Sign in to review a product you bought.');
+        openAuthModal('login');
+        return;
+      }
       $('#writeReviewCard').style.display = 'block';
       $('#writeReviewCard').scrollIntoView({ behavior: 'smooth' });
     };
@@ -2912,15 +3210,14 @@
       const payload = {
         rating: State.newReviewRating || 5,
         title: $('#revTitle').value.trim(),
-        comment: $('#revComment').value.trim(),
-        customerName: $('#revName').value.trim()
+        comment: $('#revComment').value.trim()
       };
       try {
         await customerApiFetch(`/api/products/${encodeURIComponent(id)}/reviews`, {
           method: 'POST',
           body: JSON.stringify(payload)
-        }, false);
-        toast('Thank you! Your review has been submitted for moderation.');
+        }, true);
+        toast('Thank you! Your review will appear once our team has checked it.');
         $('#writeReviewForm').reset();
         $('#writeReviewCard').style.display = 'none';
         renderProductReviews(id);
@@ -2929,39 +3226,15 @@
       }
     };
 
-    // Coupon code apply on Cart page (Real API)
-    $('#applyCartCouponBtn').onclick = async () => {
-      const input = $('#cartCouponInput');
-      const msg = $('#couponMessage');
-      const code = (input.value || '').trim().toUpperCase();
-
-      if (!code) {
-        msg.textContent = 'Please enter a valid coupon code.';
-        msg.style.color = '#ef4444';
-        return;
-      }
-
-      const subtotal = State.cart.reduce((sum, line) => {
-        const p = DB.getProduct(line.id);
-        const price = line.unitPrice ?? (p ? p.price : 0);
-        return sum + price * line.qty;
-      }, 0);
-
-      try {
-        const result = await publicApiFetch('/api/coupons/validate', {
-          method: 'POST',
-          body: JSON.stringify({ code, store: STORE_SLUG, subtotal })
-        });
-        State.appliedCoupon = result;
-        persistState();
-        msg.textContent = `Coupon ${result.code} applied! (-${money(result.discount)})`;
-        msg.style.color = '#4ade80';
-        calculateAndUpdateCart();
-      } catch (err) {
-        msg.textContent = err.message || 'Invalid or expired promo code.';
-        msg.style.color = '#ef4444';
-      }
-    };
+    // Coupon boxes: Enter applies the code instead of placing the order.
+    COUPON_BOXES.forEach(box => {
+      $(box.button).onclick = () => applyCoupon(box);
+      $(box.input).onkeydown = e => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        if (!$(box.button).disabled) applyCoupon(box);
+      };
+    });
 
     // Delivery check as the pincode changes
     if ($('#chkPincode')) $('#chkPincode').addEventListener('input', checkCheckoutPincode);
@@ -2981,6 +3254,21 @@
         toast('Your cart is empty.');
         return;
       }
+      if ($('#chkCouponInput').value.trim()) {
+        toast('Press APPLY to use your coupon, or clear the box to order without it.');
+        $('#chkCouponInput').focus();
+        return;
+      }
+      if (!/^[1-9]\d{5}$/.test($('#chkPincode').value.replace(/\s/g, ''))) {
+        toast('Please enter a valid 6-digit pincode.');
+        $('#chkPincode').focus();
+        return;
+      }
+      if (couponOutdated()) {
+        await refreshCoupon();
+        toast('Your cart total has changed. Please check it and order again.');
+        return;
+      }
 
       try {
         const stockCheck = await publicApiFetch('/api/products/check-stock', {
@@ -2988,8 +3276,8 @@
           body: JSON.stringify(
             State.cart.map(line => ({
               productId: String(line.id),
-              size: line.size,
-              color: line.color,
+              size: line.size || undefined,
+              color: line.color || undefined,
               qty: Number(line.qty || 1)
             }))
           )
@@ -2998,7 +3286,7 @@
           const failed = (stockCheck.items || []).find(it => !it.available);
           toast(
             failed
-              ? `${failed.reason || 'Insufficient stock'} (Available: ${failed.availableStock})`
+              ? failed.reason || 'One of the items in your cart is out of stock.'
               : 'Some items in your cart are out of stock.'
           );
           return;
@@ -3029,10 +3317,11 @@
             paymentMethod,
             couponCode: State.appliedCoupon && State.appliedCoupon.code ? State.appliedCoupon.code : undefined,
             affiliate: currentReferral(),
+            expectedSubtotal: shownSubtotal(),
             items: State.cart.map(line => ({
               productId: String(line.id),
-              size: line.size,
-              color: line.color,
+              size: line.size || undefined,
+              color: line.color || undefined,
               qty: Number(line.qty || 1),
               originStore: STORE_SLUG
             }))
@@ -3061,6 +3350,7 @@
         }
         navigateTo(`#/order-confirmation/${primaryOrder.id}`);
       } catch (err) {
+        if (err.code === 'PRICE_CHANGED') await refreshCartPrices().catch(() => {});
         toast(err.message || 'Failed to place order.');
       }
     };
@@ -3073,7 +3363,6 @@
     };
 
     // Newsletter form
-    // Sign-ups arrive with the contact messages in the admin.
     $('#newsletterForm').onsubmit = async e => {
       e.preventDefault();
       const form = $('#newsletterForm');
@@ -3081,17 +3370,11 @@
       const button = form.querySelector('button');
       button.disabled = true;
       try {
-        await publicApiFetch('/api/contact', {
+        await publicApiFetch('/api/newsletter', {
           method: 'POST',
-          body: JSON.stringify({
-            store: STORE_SLUG,
-            name: 'Newsletter subscriber',
-            email,
-            subject: 'Newsletter signup',
-            message: 'Please add this email address to the newsletter.'
-          })
+          body: JSON.stringify({ email, store: STORE_SLUG })
         });
-        toast("You're subscribed to Dream Decore Studio Drops by Dzone!");
+        toast("You're subscribed to Decore Dreams Studio Drops by Dzone!");
         form.reset();
       } catch (err) {
         toast(err.message || 'Could not subscribe right now. Please try again.');
@@ -3115,7 +3398,7 @@
           method: 'POST',
           body: JSON.stringify({ store: STORE_SLUG, name, email, subject, message })
         });
-        toast('Your inquiry has reached the Dream Decore Concierge team.');
+        toast('Your inquiry has reached the Decore Dreams Concierge team.');
         form.reset();
       } catch (err) {
         toast(err.message || 'Unable to send inquiry right now.');
@@ -3227,15 +3510,17 @@
     State.shopCategory = 'All';
     State.shopSearch = '';
     State.shopMinPrice = 0;
-    State.shopMaxPrice = 30000;
+    State.shopMaxPrice = Infinity;
     State.shopMinRating = 0;
     State.shopInStockOnly = false;
     State.shopSort = 'featured';
 
     $('#searchInput').value = '';
-    $('#minPriceInput').value = 0;
-    $('#maxPriceInput').value = 30000;
+    $('#minPriceInput').value = '';
+    $('#maxPriceInput').value = '';
     $('#inStockOnlyCheckbox').checked = false;
+    $('input[name=ratingFilter][value="0"]').checked = true;
+    $('#shopSortSelect').value = $('#homeSortSelect').value = 'featured';
     renderShopPage();
   }
 
@@ -3376,6 +3661,7 @@
     $('#detailOldPrice').textContent = old > price ? money(old) : '';
     $('#detailDiscount').textContent = old > price ? `${Math.round((1 - price / old) * 100)}% OFF` : '';
     $('#detailDiscount').hidden = !(old > price);
+    ['#detailAddToCartBtn', '#detailBuyNowBtn'].forEach(sel => { if ($(sel)) $(sel).disabled = availStock <= 0; });
     if (availStock > 5) {
       stockBadge.className = 'stock-badge';
       stockBadge.textContent = `✓ In Stock (${availStock} units available)`;
@@ -3389,15 +3675,100 @@
   }
 
   // Confirmation Modal
-  function confirmAction(title, desc, onConfirm) {
+  // Asks in the page. onConfirm may return a promise; if it fails the message is
+  // shown and the question stays open.
+  function askAction({ title, desc, fields = '', confirmLabel, keepLabel = 'KEEP ORDER', onConfirm }) {
     $('#confirmModalTitle').textContent = title;
     $('#confirmModalDesc').textContent = desc;
-    $('#confirmActionBtn').onclick = () => {
-      closeAllModalsAndDrawers();
-      if (typeof onConfirm === 'function') onConfirm();
+    $('#confirmModalFields').innerHTML = fields;
+    $('#confirmModalError').textContent = '';
+    $('#confirmKeepBtn').textContent = keepLabel;
+    const btn = $('#confirmActionBtn');
+    btn.textContent = confirmLabel;
+    btn.disabled = false;
+    btn.onclick = async () => {
+      btn.disabled = true;
+      $('#confirmModalError').textContent = '';
+      try {
+        await onConfirm();
+        closeAllModalsAndDrawers();
+      } catch (err) {
+        $('#confirmModalError').textContent = err.message || 'Something went wrong. Please try again.';
+        btn.disabled = false;
+      }
     };
     openModal('#modalConfirm');
   }
+
+  const CANCEL_REASONS = ['Changed my mind', 'Ordered by mistake', 'Found it cheaper', 'Delivery takes too long', 'Wrong address or item', 'Other'];
+  const RETURN_REASONS = ['Damaged or faulty', 'Wrong item received', 'Does not fit', 'Not as described', 'No longer needed'];
+
+  function reasonFields(reasons, notePlaceholder) {
+    return `
+      <div class="form-group" style="text-align:left; margin-bottom:12px;">
+        <label for="askReason">REASON</label>
+        <select id="askReason">${reasons.map(r => `<option>${r}</option>`).join('')}</select>
+      </div>
+      <div class="form-group" style="text-align:left; margin-bottom:16px;">
+        <label for="askNote">DETAILS (OPTIONAL)</label>
+        <textarea id="askNote" rows="3" maxlength="400" placeholder="${notePlaceholder}"></textarea>
+      </div>`;
+  }
+
+  function askCancelOrder(order, onDone) {
+    askAction({
+      title: 'Cancel this order?',
+      desc: `Order #${order.orderNumber || order.id}. ${order.paymentStatus === 'PAID' ? 'You have paid for it; our team will refund you to the way you paid.' : 'The items will be released.'}`,
+      fields: reasonFields(CANCEL_REASONS, 'Anything we should know?'),
+      confirmLabel: 'YES, CANCEL ORDER',
+      onConfirm: async () => {
+        const note = $('#askNote').value.trim();
+        const cancelled = await customerApiFetch(`/api/orders/${encodeURIComponent(order.id)}/cancel`, {
+          method: 'PATCH',
+          body: JSON.stringify({ reason: $('#askReason').value + (note ? `: ${note}` : '') })
+        }, true);
+        toast('Order cancelled.');
+        onDone(cancelled);
+      }
+    });
+  }
+
+  function askReturnOrder(order, onDone) {
+    askAction({
+      title: 'Return this order?',
+      desc: `Order #${order.orderNumber || order.id}. We will check your request and email you the next steps.`,
+      fields: reasonFields(RETURN_REASONS, 'Which item, and what is wrong with it?'),
+      confirmLabel: 'REQUEST RETURN',
+      onConfirm: async () => {
+        await customerApiFetch(`/api/orders/${encodeURIComponent(order.id)}/return`, {
+          method: 'POST',
+          body: JSON.stringify({ reason: $('#askReason').value, details: $('#askNote').value.trim() || undefined })
+        }, true);
+        toast('Return requested. We will get back to you soon.');
+        onDone();
+      }
+    });
+  }
+
+  async function downloadInvoice(order) {
+    const res = await authFetch(`/api/orders/${encodeURIComponent(order.id)}/invoice`, {});
+    if (!res.ok) {
+      const json = await res.json().catch(() => null);
+      throw new Error((json && json.message) || 'The invoice could not be downloaded.');
+    }
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(await res.blob());
+    link.download = `invoice-${order.orderNumber || order.id}.pdf`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  }
+
+  const RETURN_TEXT = {
+    REQUESTED: 'Return requested. We are checking it.',
+    APPROVED: 'Return approved. We will contact you about the pick-up.',
+    REJECTED: 'Return not accepted.',
+    COMPLETED: 'Return completed.'
+  };
 
   // Initialize Application
   function init() {
@@ -3420,6 +3791,10 @@
       const left = Math.floor((ends - Date.now()) / 1000);
       if (left <= 0) {
         renderHomeFlashSale();
+        // Normal prices again, once the server's one-minute cache has passed.
+        setTimeout(() => {
+          if (!lifetime.signal.aborted && State.currentRoute === 'home') hydratePublicStorefront();
+        }, 61000);
         return;
       }
       const two = n => String(n).padStart(2, '0');

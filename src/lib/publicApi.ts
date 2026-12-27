@@ -197,11 +197,23 @@ export interface HomeCategory {
   productCount: number;
 }
 
+/** A running flash sale, or the limited-time deals together. */
+export interface HomeSale {
+  id: string;
+  name: string;
+  /** Null for deals: each has its own price. */
+  discountPercent: number | null;
+  endsAt: string;
+  products: Array<Product & { saleEndsAt?: string }>;
+}
+
 /** Everything a storefront's home page shows (GET /api/home). */
 export interface StorefrontHome {
   store: CategoryStore;
   banners: HomeBanner[];
   categories: HomeCategory[];
+  /** Missing in copies saved before sales were added. */
+  sales?: HomeSale[];
   /** Priced below their old price, biggest saving first. */
   deals: Product[];
   topPicks: Product[];

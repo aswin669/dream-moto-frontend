@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { submitContactForm } from '@/lib/analyticsAndContactApi';
+import { subscribeNewsletter } from '@/lib/analyticsAndContactApi';
 
 const HOME = '/assets/home';
 
@@ -22,18 +22,11 @@ export default function DzoneFooter({ openModal, onSubscribed, shopLinks, id }) 
   const [newsEmail, setNewsEmail] = useState('');
   const [newsState, setNewsState] = useState(''); // '' | 'sending' | an error message
 
-  // Sign-ups arrive with the contact messages in the admin.
   const subscribe = async (e) => {
     e.preventDefault();
     setNewsState('sending');
     try {
-      await submitContactForm({
-        store: 'd-zone',
-        name: 'Newsletter subscriber',
-        email: newsEmail.trim(),
-        subject: 'Newsletter signup',
-        message: 'Please add this email address to the newsletter.',
-      });
+      await subscribeNewsletter(newsEmail.trim(), 'd-zone');
       setNewsEmail('');
       setNewsState('');
       onSubscribed();

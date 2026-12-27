@@ -80,6 +80,8 @@
 .dzs-head p { margin: 4px 0 0; font-size: 14px; color: var(--dzs-muted); }
 .dzs-viewall { background: none; border: 0; padding: 0; color: var(--red); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .dzs-viewall:hover { text-decoration: underline; }
+.dzs-sale-ends { flex-shrink: 0; font-size: 13px; color: var(--dzs-muted); white-space: nowrap; }
+.dzs-countdown { display: inline-block; margin-left: 6px; padding: 5px 10px; border-radius: 8px; background: var(--red); color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* Hero: one large rotating banner (840) beside a fixed one (420), 520 tall. */
 .dzs-hero { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; height: 520px; }
@@ -448,3 +450,29 @@
 @media (max-width: 900px) {
   .dzr { grid-template-columns: minmax(0, 1fr); gap: 24px; }
 }
+
+/* Phones: header links and icons big enough to tap, laid out on one line each. */
+@media (max-width: 720px) {
+  .dzs-announce { height: 40px; }
+  .dzs-announce button { min-height: 40px; }
+  .dzs-announce-links { gap: 14px; }
+  .dzs-header-inner { gap: 6px 12px; padding: 8px 0 12px; }
+  .dzs-logo { min-height: 44px; align-items: center; }
+  .dzs-actions { gap: 0; margin-right: -8px; }
+  .dzs-actions button { min-width: 44px; height: 44px; justify-content: center; }
+  .dzs-search { height: 46px; padding-right: 2px; }
+  .dzs-search button { width: 44px; height: 44px; }
+  .dzs-nav-links button, .dzs-allcats { font-size: 14px; }
+  .dzs-viewall, .az-crumb button { min-height: 40px; }
+  .dzs-hero-dots { bottom: 10px; }
+  .dzs-hero-dots button, .dzs-hero-dots button.on { display: grid; align-items: center; height: 32px; background: none; }
+  .dzs-hero-dots button { width: 28px; }
+  .dzs-hero-dots button.on { width: 40px; }
+  .dzs-hero-dots button::before { content: ''; height: 4px; border-radius: 12px; background: rgba(255, 255, 255, 0.35); }
+  .dzs-hero-dots button.on::before { background: #fff; }
+  .dzs-search input::placeholder { font-size: 14px; }
+  .az-buybox button, .dzr-write, .dzr-submit { min-height: 46px; font-size: 15px; }
+}
+
+/* The shop scrolls by itself, so the home page behind it must not keep a second scrollbar. */
+html:has(.az-shop) { overflow: hidden; }

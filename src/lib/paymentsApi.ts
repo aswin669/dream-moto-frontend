@@ -51,6 +51,16 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return json.data as T;
 }
 
+/** Whether the shop can take online payments; true when it cannot be asked. */
+export async function onlinePaymentsEnabled(): Promise<boolean> {
+  try {
+    const json = await (await fetch(`${API_BASE_URL}/api/payments/config`)).json();
+    return json?.data?.razorpay?.enabled !== false;
+  } catch {
+    return true;
+  }
+}
+
 function loadRazorpay(): Promise<RazorpayConstructor> {
   const w = window as unknown as { Razorpay?: RazorpayConstructor };
   if (w.Razorpay) return Promise.resolve(w.Razorpay);

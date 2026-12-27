@@ -145,7 +145,7 @@ export default function AdminSettingsPage() {
     } catch (err) {
       if (
         err instanceof ApiError &&
-        (err.status === 401 || err.status === 403)
+        err.status === 401
       ) {
         handleAuthFailure();
       } else {
@@ -603,7 +603,7 @@ export default function AdminSettingsPage() {
                         onChange={(e) => setNewRoleName(e.target.value)}
                       />
                       <Button type="submit" variant="primary">
-                        <Plus className="w-4 h-4" />
+                        <Plus className="w-4 h-4" /> Add role
                       </Button>
                     </div>
                     {Array.from(new Set(permissionCatalog.map((p) => p.group))).map(
@@ -701,7 +701,7 @@ export default function AdminSettingsPage() {
                         ))}
                       </Select>
                       <Button type="submit" variant="primary">
-                        <Plus className="w-4 h-4" />
+                        <Plus className="w-4 h-4" /> Add user
                       </Button>
                     </div>
                     <div className="col-span-2 flex flex-wrap items-center gap-3 text-xs text-[#374151]">
@@ -777,6 +777,7 @@ export default function AdminSettingsPage() {
                           </div>
                         </div>
                         <Button
+                          aria-label="Delete admin user"
                           size="sm"
                           variant="ghost"
                           onClick={() => handleDeleteStaffUser(u.id)}
@@ -803,7 +804,7 @@ export default function AdminSettingsPage() {
                           <div className="flex justify-between font-semibold text-[#111111]">
                             <span>{log.action}</span>
                             <span className="text-[#6B7280] font-normal">
-                              {new Date(log.createdAt).toLocaleString()}
+                              {new Date(log.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
                             </span>
                           </div>
                           <div className="text-[#6B7280] mt-0.5">
@@ -839,7 +840,7 @@ export default function AdminSettingsPage() {
                             </span>
                           </div>
                           <div className="text-[#6B7280] mt-0.5">
-                            {new Date(item.createdAt).toLocaleString()} •{" "}
+                            {new Date(item.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} •{" "}
                             {item.ipAddress || "—"}
                             {item.failureReason ? ` • ${item.failureReason}` : ""}
                           </div>

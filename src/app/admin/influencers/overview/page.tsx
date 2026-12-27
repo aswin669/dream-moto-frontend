@@ -124,7 +124,7 @@ export default function InfluencerOverviewPage() {
           {data.byStore.length === 0 ? (
             <p className="text-sm text-[#6B7280]">No referred orders in this period.</p>
           ) : (
-            <table className="w-full text-sm">
+            <table className="dz-stack w-full text-sm">
               <thead>
                 <tr className="text-[11px] uppercase tracking-wider text-[#6B7280]">
                   <th className="text-left py-1.5">Storefront</th>
@@ -136,10 +136,10 @@ export default function InfluencerOverviewPage() {
               <tbody className="divide-y divide-[#E5E7EB]">
                 {data.byStore.map((s) => (
                   <tr key={s.store}>
-                    <td className="py-2">{storeLabel(s.store)}</td>
-                    <td className="py-2 text-right tabular-nums">{formatNumber(s.orders)}</td>
-                    <td className="py-2 text-right tabular-nums">{formatINR(s.revenue)}</td>
-                    <td className="py-2 text-right tabular-nums text-[#ED1F24]">{formatINR(s.commission)}</td>
+                    <td data-label="Storefront" className="py-2">{storeLabel(s.store)}</td>
+                    <td data-label="Orders" className="py-2 text-right tabular-nums">{formatNumber(s.orders)}</td>
+                    <td data-label="Revenue" className="py-2 text-right tabular-nums">{formatINR(s.revenue)}</td>
+                    <td data-label="Commission" className="py-2 text-right tabular-nums text-[#ED1F24]">{formatINR(s.commission)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -163,7 +163,7 @@ export default function InfluencerOverviewPage() {
         {data.topInfluencers.length === 0 ? (
           <p className="p-5 text-sm text-[#6B7280]">No referred orders yet.</p>
         ) : (
-          <table className="w-full text-left text-sm">
+          <table className="dz-stack w-full text-left text-sm">
             <thead>
               <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
                 <th className="px-4 py-3">#</th>
@@ -176,16 +176,16 @@ export default function InfluencerOverviewPage() {
             <tbody className="divide-y divide-[#E5E7EB]">
               {data.topInfluencers.map((t, i) => (
                 <tr key={t.influencerId} className="hover:bg-[#F9FAFB]">
-                  <td className="px-4 py-3 text-[#6B7280] tabular-nums">{i + 1}</td>
-                  <td className="px-4 py-3">
+                  <td data-label="#" className="px-4 py-3 text-[#6B7280] tabular-nums">{i + 1}</td>
+                  <td data-label="Influencer" className="px-4 py-3">
                     <Link href={`/admin/influencers/${t.influencerId}`} className="font-medium hover:text-[#ED1F24]">
                       {t.name}
                     </Link>
                     <div className="font-mono text-[11px] text-[#6B7280]">{t.referralCode}</div>
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums">{formatNumber(t.orders)}</td>
-                  <td className="px-4 py-3 text-right tabular-nums font-semibold">{formatINR(t.revenue)}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-[#ED1F24]">{formatINR(t.commission)}</td>
+                  <td data-label="Orders" className="px-4 py-3 text-right tabular-nums">{formatNumber(t.orders)}</td>
+                  <td data-label="Revenue" className="px-4 py-3 text-right tabular-nums font-semibold">{formatINR(t.revenue)}</td>
+                  <td data-label="Commission" className="px-4 py-3 text-right tabular-nums text-[#ED1F24]">{formatINR(t.commission)}</td>
                 </tr>
               ))}
             </tbody>

@@ -145,21 +145,21 @@ export function ShopHeader({
             </button>
           </form>
           <div className="dzs-actions">
-            <button type="button" className="dzs-account" onClick={onAccount}>
+            <button type="button" className="dzs-account" onClick={onAccount} aria-label={user ? `Account, ${firstName}` : 'Sign in or register'}>
               <img src={`${ICONS}/user.svg`} width="20" height="20" alt="" />
               <span>
                 <b>{user ? `Hi, ${firstName}` : 'Sign In / Register'}</b>
                 <small>Account &amp; Orders</small>
               </span>
             </button>
-            <button type="button" className="dzs-icon-btn" onClick={onWishlist}>
+            <button type="button" className="dzs-icon-btn" onClick={onWishlist} aria-label="Wishlist">
               <span className="dzs-icon-wrap">
                 <img src={`${ICONS}/heart.svg`} width="22" height="22" alt="" />
                 {wishlistCount > 0 && <span className="dzs-count">{wishlistCount}</span>}
               </span>
               <span className="dzs-icon-label">Wishlist</span>
             </button>
-            <button type="button" className="dzs-icon-btn" onClick={onCart}>
+            <button type="button" className="dzs-icon-btn" onClick={onCart} aria-label="Cart">
               <span className="dzs-icon-wrap">
                 <img src={`${ICONS}/cart.svg`} width="22" height="22" alt="" />
                 {cartCount > 0 && <span className="dzs-count">{cartCount}</span>}
@@ -348,7 +348,7 @@ export function TrustStrip() {
     { icon: '/assets/home/icon-factory.svg', tint: '#f4eeff', title: 'In-house Manufacturing', sub: 'Made by Dream Plastics' },
     { icon: '/assets/home/icon-award.svg', tint: '#f9f5e8', title: 'Made in India', sub: 'For Indian homes and roads' },
     { icon: `${ICONS}/truck.svg`, tint: '#e8f7ee', title: 'Cash on Delivery', sub: 'On eligible pincodes' },
-    { icon: '/assets/home/icon-shield.svg', tint: '#eaf2ff', title: 'Secure Payments', sub: 'UPI, cards and netbanking' },
+    { icon: '/assets/home/icon-shield.svg', tint: '#eaf2ff', title: 'Secure Payments', sub: 'Your details stay protected' },
   ];
   return (
     <ul className="dzs-trust">
@@ -383,7 +383,7 @@ export function ProductCard({ product: p, saved, onOpen, onAdd, onToggleWishlist
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen(p); }}
     >
       <div className="dzs-card-media">
-        <img src={p.image || '/assets/store-all-dzone.png'} alt="" loading="lazy" />
+        <img src={p.image || '/assets/store-all-dzone.webp'} alt="" loading="lazy" />
         {off > 0 && !compact && <span className="dzs-badge">{off}% OFF</span>}
         <button
           type="button"
@@ -481,6 +481,57 @@ export function ProductRail({ products, ...cardProps }) {
   );
 }
 
+/* ---------------- Flash sales and limited-time deals ---------------- */
+
+/** The sales still running at `now`, each with the time its countdown ends. */
+export function runningSales(sales, now) {
+  return (sales || [])
+    .map((s) => {
+      const products = s.products.filter((p) => !p.saleEndsAt || Date.parse(p.saleEndsAt) > now);
+      // Deals end one by one; count down to the next.
+      const ends = s.discountPercent === null
+        ? Math.min(...products.map((p) => Date.parse(p.saleEndsAt || s.endsAt)))
+        : Date.parse(s.endsAt);
+      return { ...s, products, ends };
+    })
+    .filter((s) => s.products.length > 0 && s.ends > now);
+}
+
+function Countdown({ ends }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const left = Math.max(0, Math.floor((ends - now) / 1000));
+  const two = (n) => String(n).padStart(2, '0');
+  const days = Math.floor(left / 86400);
+  return (
+    <span className="dzs-countdown" role="timer" aria-live="off">
+      {days > 0 && `${days}d `}
+      {two(Math.floor((left % 86400) / 3600))}:{two(Math.floor((left % 3600) / 60))}:{two(left % 60)}
+    </span>
+  );
+}
+
+export function SaleSection({ sale, ...cardProps }) {
+  const isDeals = sale.discountPercent === null;
+  return (
+    <section className="dzs-section dzs-sale">
+      <div className="dzs-head">
+        <div>
+          <h2>{sale.name}</h2>
+          <p>{isDeals ? 'Special prices for a short time' : `${sale.discountPercent}% off while the sale lasts`}</p>
+        </div>
+        <div className="dzs-sale-ends">
+          {isDeals && sale.products.length > 1 ? 'Next deal ends in' : 'Ends in'} <Countdown ends={sale.ends} />
+        </div>
+      </div>
+      <ProductRail products={sale.products} {...cardProps} />
+    </section>
+  );
+}
+
 export function ProductGrid({ products, ...cardProps }) {
   return (
     <div className="dzs-grid">
@@ -498,7 +549,7 @@ export function StoreCards({ onShopAll }) {
   const tiles = [
     { key: 'kitchen', lead: 'Cook in', name: 'Style', img: '/assets/banners/dzone-cooking.jpg' },
     { key: 'home', lead: 'Upgrade your', name: 'Home', img: '/assets/banners/dzone-home.jpg' },
-    { key: 'made', lead: 'Made in', name: 'India', img: '/assets/home/manufacturing-floor.png' },
+    { key: 'made', lead: 'Made in', name: 'India', img: '/assets/home/manufacturing-floor.webp' },
   ];
   return (
     <div className="dzs-promos" id="stores">
@@ -561,7 +612,7 @@ export function CategoryBand({ title, products, onOpen, onViewAll }) {
             {products.map((p) => (
               <button key={p.id} type="button" className="dzs-band-item" onClick={() => onOpen(p)}>
                 <span className="dzs-band-box">
-                  <img src={p.image || '/assets/store-all-dzone.png'} alt="" loading="lazy" />
+                  <img src={p.image || '/assets/store-all-dzone.webp'} alt="" loading="lazy" />
                 </span>
                 <span className="dzs-band-name">{p.name}</span>
                 <span className="dzs-band-price">{money(p.price)}</span>

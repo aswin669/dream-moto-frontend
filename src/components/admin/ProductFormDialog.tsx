@@ -393,6 +393,15 @@ export function ProductFormDialog({
       }
     }
 
+    if (Number(price) <= 0) {
+      setError("Price must be more than ₹0.");
+      return;
+    }
+    if (oldPrice.trim() && Number(oldPrice) <= Number(price)) {
+      setError("Old price is shown crossed out, so it must be higher than the price. Leave it empty if there is no discount.");
+      return;
+    }
+
     const nonEmptyImages = imageSlots.map((s) => s.trim()).filter(Boolean);
     if (nonEmptyImages.length === 0) {
       setError("Please provide at least one primary product image.");
@@ -434,15 +443,15 @@ export function ProductFormDialog({
       slug: (slug.trim() || toSlug(name)).toLowerCase(),
       sku: sku.trim(),
       price: Number(price) || 0,
-      oldPrice: oldPrice.trim() ? Number(oldPrice) : undefined,
+      oldPrice: oldPrice.trim() ? Number(oldPrice) : null,
       status,
       isFeatured,
       isBestseller,
       isNewArrival,
-      tag: tag.trim() || undefined,
+      tag: tag.trim() || null,
       image: primaryImg,
       gallery: galleryImgs,
-      description: description.trim() || undefined,
+      description: description.trim() || null,
       specs: parsedSpecs,
       sizes: sizesInput
         .split(",")
@@ -452,7 +461,7 @@ export function ProductFormDialog({
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean),
-      weight: weight.trim() || undefined,
+      weight: weight.trim() || null,
       ...(hasDimensions
         ? {
             dimensions: {
@@ -462,16 +471,16 @@ export function ProductFormDialog({
               unit: "cm",
             },
           }
-        : {}),
+        : { dimensions: null }),
       shippingWeightGrams: shipGrams.trim() ? Math.round(Number(shipGrams)) : null,
       packageLengthCm: boxLength.trim() ? Number(boxLength) : null,
       packageWidthCm: boxWidth.trim() ? Number(boxWidth) : null,
       packageHeightCm: boxHeight.trim() ? Number(boxHeight) : null,
-      seoTitle: seoTitle.trim() || undefined,
-      seoDescription: seoDescription.trim() || undefined,
+      seoTitle: seoTitle.trim() || null,
+      seoDescription: seoDescription.trim() || null,
       ...(cleanedVariants.length > 0
         ? { variants: cleanedVariants }
-        : { stock: Math.max(0, Number(stock) || 0) }),
+        : { variants: [], stock: Math.max(0, Number(stock) || 0) }),
     };
 
     setSubmitting(true);
@@ -486,7 +495,7 @@ export function ProductFormDialog({
         typeof err === "object" && err !== null && "status" in err
           ? Number((err as { status: number }).status)
           : 0;
-      if (statusCode === 401 || statusCode === 403) {
+      if (statusCode === 401) {
         onAuthError?.();
       }
       setError(describeSaveError(err));

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ChevronLeft,
   ChevronRight,
@@ -59,7 +60,7 @@ const label = (s: string) => s.replace(/_/g, " ");
 /** Order status as shown: PENDING is an ONLINE order waiting for its payment. */
 const orderLabel = (s: string) => (s === "PENDING" ? "Awaiting payment" : label(s));
 
-export default function AdminOrdersPage() {
+function AdminOrdersList() {
   const { notify } = useAffiliateStore();
   const { selectedBrand, brandOptions, can } = useAdminBrand();
   const [shippingEnabled, setShippingEnabled] = useState(false);
@@ -92,7 +93,20 @@ export default function AdminOrdersPage() {
   const [exportTo, setExportTo] = useState("");
   const [exporting, setExporting] = useState(false);
 
+  // ?order=<id> (notifications, search, returns) opens that order; ?search= filters.
+  const router = useRouter();
+  const linked = useSearchParams();
+  const linkedOrder = linked.get("order");
+  const linkedSearch = linked.get("search");
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
+  useEffect(() => {
+    if (linkedOrder) setOpenOrderId(linkedOrder);
+    if (linkedSearch) {
+      setSearchDraft(linkedSearch);
+      setSearch(linkedSearch);
+      setPage(1);
+    }
+  }, [linkedOrder, linkedSearch]);
 
   useEffect(() => {
     setStoreFilter(selectedBrand === "all" ? "All" : selectedBrand);
@@ -451,7 +465,7 @@ export default function AdminOrdersPage() {
                   onChange={(e) => setSearchDraft(e.target.value)}
                   placeholder="Order no., checkout ID, customer name or email"
                 />
-                <Button type="submit">
+                <Button type="submit" aria-label="Search orders">
                   <Search className="w-4 h-4" />
                 </Button>
               </form>
@@ -582,10 +596,22 @@ export default function AdminOrdersPage() {
 
       <OrderDetailDialog
         orderId={openOrderId}
-        onClose={() => setOpenOrderId(null)}
+        onClose={() => {
+          setOpenOrderId(null);
+          // So the same link opens the order again.
+          if (linkedOrder) router.replace("/admin/orders", { scroll: false });
+        }}
         onChanged={fetchOrders}
         notify={notify}
       />
     </div>
+  );
+}
+
+export default function AdminOrdersPage() {
+  return (
+    <Suspense>
+      <AdminOrdersList />
+    </Suspense>
   );
 }

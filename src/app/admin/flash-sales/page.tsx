@@ -1,12 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { RefreshCw, Trash2, Zap, Tag, Image as ImageIcon } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { RefreshCw, Trash2, Zap, Tag } from "lucide-react";
 import {
-  listAdminBanners,
-  createAdminBanner,
-  updateAdminBanner,
-  deleteAdminBanner,
   listAdminFlashSales,
   createAdminFlashSale,
   updateAdminFlashSale,
@@ -15,14 +11,20 @@ import {
   createAdminDeal,
   updateAdminDeal,
   deleteAdminDeal,
-  type StoreBanner,
   type FlashSale,
   type LimitedDeal,
 } from "@/lib/marketingApi";
+import { useConfirm } from "@/components/admin/useConfirm";
 import { useAdminBrand } from "@/context/AdminBrandContext";
 import { listProducts } from "@/lib/productsApi";
 import { storefrontLabel, type CategoryStore } from "@/types/category";
 import type { Product } from "@/types/product";
+
+/** A time `ms` from now, as a datetime-local field wants it: in local time. */
+function localTimeFromNow(ms = 0): string {
+  const t = Date.now() + ms;
+  return new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
 
 export default function AdminFlashSalesPage() {
   // Sales and deals belong to one storefront: follow the global brand when
@@ -40,28 +42,20 @@ export default function AdminFlashSalesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storeQuery, brandOptions]);
 
-  const [banners, setBanners] = useState<StoreBanner[]>([]);
   const [flashSales, setFlashSales] = useState<FlashSale[]>([]);
   const [deals, setDeals] = useState<LimitedDeal[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [names, setNames] = useState<Map<string, string>>(new Map());
+  const { ask, dialog } = useConfirm();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Create Banner form
-  const [bannerTitle, setBannerTitle] = useState("Monsoon Gear Sale");
-  const [bannerDesktopImg, setBannerDesktopImg] = useState("");
-  const [bannerLinkUrl, setBannerLinkUrl] = useState("");
-  const [bannerSortOrder, setBannerSortOrder] = useState("1");
-  const [bannerSubmitting, setBannerSubmitting] = useState(false);
-
   // Create Flash Sale form
   const [fsName, setFsName] = useState("Weekend Lightning Sale");
   const [fsDiscount, setFsDiscount] = useState("25");
-  const [fsStart, setFsStart] = useState(() => new Date().toISOString().slice(0, 16));
-  const [fsEnd, setFsEnd] = useState(() =>
-    new Date(Date.now() + 86400000 * 3).toISOString().slice(0, 16)
-  );
+  const [fsStart, setFsStart] = useState(() => localTimeFromNow());
+  const [fsEnd, setFsEnd] = useState(() => localTimeFromNow(86400000 * 3));
   const [fsProductIds, setFsProductIds] = useState<string[]>([]);
   const [fsActive, setFsActive] = useState(true);
   const [fsSubmitting, setFsSubmitting] = useState(false);
@@ -70,41 +64,58 @@ export default function AdminFlashSalesPage() {
   const [dealProductId, setDealProductId] = useState("");
   const [dealPrice, setDealPrice] = useState("");
   const [dealOriginalPrice, setDealOriginalPrice] = useState("");
-  const [dealEnd, setDealEnd] = useState(() =>
-    new Date(Date.now() + 86400000 * 2).toISOString().slice(0, 16)
-  );
+  const [dealEnd, setDealEnd] = useState(() => localTimeFromNow(86400000 * 2));
   const [dealSubmitting, setDealSubmitting] = useState(false);
 
+  // Only the newest load may fill the page: a slow answer for the previous
+  // store must not replace this store's lists.
+  const loadSeq = useRef(0);
   const loadAll = useCallback(async () => {
+    const seq = ++loadSeq.current;
     setLoading(true);
     setError(null);
     try {
-      const [bannersRes, salesRes, dealsRes, prodsRes] = await Promise.all([
-        listAdminBanners(activeStore).catch(() => []),
-        listAdminFlashSales(activeStore),
-        listAdminDeals(activeStore),
+      const [salesRes, dealsRes, prodsRes, namesRes] = await Promise.all([
+        listAdminFlashSales(storeQuery),
+        listAdminDeals(storeQuery),
         listProducts({ store: activeStore, limit: 100 }),
+        // The lists can name products of every store.
+        storeQuery ? null : listProducts({ limit: 100 }),
       ]);
-      setBanners(bannersRes);
+      if (seq !== loadSeq.current) return;
       setFlashSales(salesRes);
       setDeals(dealsRes);
-      const prodList = prodsRes.data || [];
-      setProducts(prodList);
-      if (prodList.length > 0 && !dealProductId) {
-        setDealProductId(prodList[0].id);
-        setDealOriginalPrice(String(prodList[0].price));
-        setDealPrice(String(Math.round(prodList[0].price * 0.8)));
-      }
+      setProducts(prodsRes.data || []);
+      setNames(new Map([...(namesRes?.data ?? []), ...(prodsRes.data ?? [])].map((p) => [p.id, p.name])));
     } catch (err) {
+      if (seq !== loadSeq.current) return;
       setError(err instanceof Error ? err.message : "Failed to load flash sales & deals");
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
-  }, [activeStore, dealProductId]);
+  }, [activeStore, storeQuery]);
 
+  // Another store: nothing listed or picked for the last one may stay.
   useEffect(() => {
+    setFlashSales([]);
+    setDeals([]);
+    setProducts([]);
+    setFsProductIds([]);
+    setNotice(null);
     loadAll();
   }, [loadAll]);
+
+  const pickDealProduct = (product: Product | undefined) => {
+    setDealProductId(product?.id ?? "");
+    setDealOriginalPrice(product ? String(product.price) : "");
+    setDealPrice(product ? String(Math.max(1, Math.round(product.price * 0.8))) : "");
+  };
+
+  // Keep the deal on a product this store sells.
+  useEffect(() => {
+    if (!products.some((p) => p.id === dealProductId)) pickDealProduct(products[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products]);
 
   const handleToggleProductForFs = (id: string) => {
     setFsProductIds((prev) =>
@@ -114,6 +125,14 @@ export default function AdminFlashSalesPage() {
 
   const handleCreateFlashSale = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (fsProductIds.length === 0) {
+      setError("Please select at least one product for the flash sale.");
+      return;
+    }
+    if (new Date(fsEnd) <= new Date(fsStart) || new Date(fsEnd) <= new Date()) {
+      setError("The flash sale's end time must be after its start time and in the future.");
+      return;
+    }
     setFsSubmitting(true);
     setError(null);
     setNotice(null);
@@ -164,6 +183,15 @@ export default function AdminFlashSalesPage() {
       setError("Please select a product for the deal.");
       return;
     }
+    const product = products.find((p) => p.id === dealProductId);
+    if (product && Number(dealPrice) >= product.price) {
+      setError(`The deal price must be lower than the current price (₹${product.price.toLocaleString("en-IN")}).`);
+      return;
+    }
+    if (new Date(dealEnd) <= new Date()) {
+      setError("The deal's end time must be in the future.");
+      return;
+    }
     setDealSubmitting(true);
     setError(null);
     setNotice(null);
@@ -205,54 +233,8 @@ export default function AdminFlashSalesPage() {
     }
   };
 
-  const getProductName = (id: string) =>
-    products.find((p) => p.id === id)?.name || id;
-
-  const handleCreateBanner = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBannerSubmitting(true);
-    setError(null);
-    setNotice(null);
-    try {
-      await createAdminBanner({
-        store: activeStore,
-        title: bannerTitle.trim(),
-        desktopImage: bannerDesktopImg.trim(),
-        linkUrl: bannerLinkUrl.trim() || undefined,
-        sortOrder: Number(bannerSortOrder) || 1,
-        isActive: true,
-      });
-      setNotice("Banner created.");
-      setBannerDesktopImg("");
-      setBannerLinkUrl("");
-      await loadAll();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create banner");
-    } finally {
-      setBannerSubmitting(false);
-    }
-  };
-
-  const handleToggleBanner = async (b: StoreBanner) => {
-    setError(null);
-    try {
-      await updateAdminBanner(b.id, { isActive: !(b.isActive ?? true) });
-      await loadAll();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update banner");
-    }
-  };
-
-  const handleDeleteBanner = async (id: string) => {
-    setError(null);
-    try {
-      await deleteAdminBanner(id);
-      setNotice("Banner deleted.");
-      await loadAll();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete banner");
-    }
-  };
+  const getProductName = (id: string) => names.get(id) || "Product no longer listed";
+  const scopeLabel = storeQuery ? storefrontLabel(storeQuery) : "All Stores";
 
   return (
     <div className="space-y-6">
@@ -262,18 +244,20 @@ export default function AdminFlashSalesPage() {
             Flash Sales &amp; Limited-Time Product Deals
           </h1>
           <p className="text-sm text-slate-500">
-            Manage storewide flash drops and product-level limited deals for{" "}
-            <span className="font-semibold text-slate-700">{storefrontLabel(activeStore)}</span>.
+            {storeQuery
+              ? `Sales and deals of ${storefrontLabel(storeQuery)}.`
+              : "The lists show every store. A new sale or deal belongs to one store: choose it here."}
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold text-slate-600">New sale for</span>
           <select
+            aria-label="Store for the new sale or deal"
             value={activeStore}
             disabled={Boolean(storeQuery) || storeChoices.length < 2}
             title={storeQuery ? "Set by the brand selector in the header" : undefined}
             onChange={(e) => {
               setActiveStore(e.target.value as CategoryStore);
-              setDealProductId("");
             }}
             className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
           >
@@ -371,11 +355,13 @@ export default function AdminFlashSalesPage() {
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">
-              Target Products ({fsProductIds.length} selected)
+              {storefrontLabel(activeStore)} Products ({fsProductIds.length} selected)
             </label>
             <div className="max-h-32 overflow-y-auto rounded-lg border border-slate-200 p-2 text-xs">
               {products.length === 0 ? (
-                <p className="text-slate-400">No products loaded.</p>
+                <p className="text-slate-400">
+                  {loading ? "Loading..." : `No products in ${storefrontLabel(activeStore)}.`}
+                </p>
               ) : (
                 products.map((p) => (
                   <label
@@ -388,7 +374,7 @@ export default function AdminFlashSalesPage() {
                       onChange={() => handleToggleProductForFs(p.id)}
                     />
                     <span className="truncate font-medium text-slate-700">{p.name}</span>
-                    <span className="ml-auto text-slate-400">₹{p.price}</span>
+                    <span className="ml-auto text-slate-400">₹{p.price.toLocaleString("en-IN")}</span>
                   </label>
                 ))
               )}
@@ -427,25 +413,20 @@ export default function AdminFlashSalesPage() {
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">
-              Product *
+              {storefrontLabel(activeStore)} Product *
             </label>
             <select
               required
               value={dealProductId}
-              onChange={(e) => {
-                const id = e.target.value;
-                setDealProductId(id);
-                const prod = products.find((p) => p.id === id);
-                if (prod) {
-                  setDealOriginalPrice(String(prod.price));
-                  setDealPrice(String(Math.round(prod.price * 0.8)));
-                }
-              }}
+              onChange={(e) => pickDealProduct(products.find((p) => p.id === e.target.value))}
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
             >
+              {products.length === 0 && (
+                <option value="">{loading ? "Loading..." : "No products in this store"}</option>
+              )}
               {products.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name} (₹{p.price})
+                  {p.name} (₹{p.price.toLocaleString("en-IN")})
                 </option>
               ))}
             </select>
@@ -460,6 +441,7 @@ export default function AdminFlashSalesPage() {
                 required
                 type="number"
                 min={1}
+                step="any"
                 value={dealPrice}
                 onChange={(e) => setDealPrice(e.target.value)}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
@@ -473,6 +455,7 @@ export default function AdminFlashSalesPage() {
                 required
                 type="number"
                 min={1}
+                step="any"
                 value={dealOriginalPrice}
                 onChange={(e) => setDealOriginalPrice(e.target.value)}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
@@ -503,123 +486,19 @@ export default function AdminFlashSalesPage() {
         </form>
       </div>
 
-      {/* Store Banners Section */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-        <div className="flex items-center gap-2">
-          <ImageIcon className="h-4 w-4 text-blue-600" />
-          <h2 className="text-sm font-bold text-slate-900">
-            Storefront Banners ({banners.length})
-          </h2>
-        </div>
-
-        <form onSubmit={handleCreateBanner} className="grid grid-cols-1 gap-3 sm:grid-cols-5 items-end">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">Title *</label>
-            <input
-              required
-              value={bannerTitle}
-              onChange={(e) => setBannerTitle(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="mb-1 block text-xs font-semibold text-slate-600">Desktop Image URL *</label>
-            <input
-              required
-              value={bannerDesktopImg}
-              onChange={(e) => setBannerDesktopImg(e.target.value)}
-              placeholder="https://cdn.example.com/banner.jpg"
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">Sort Order</label>
-            <input
-              type="number"
-              value={bannerSortOrder}
-              onChange={(e) => setBannerSortOrder(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={bannerSubmitting}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-          >
-            {bannerSubmitting ? "Adding..." : "+ Add Banner"}
-          </button>
-        </form>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500">
-              <tr>
-                <th className="px-4 py-2 font-semibold">Banner</th>
-                <th className="px-4 py-2 font-semibold">Order</th>
-                <th className="px-4 py-2 font-semibold">Status</th>
-                <th className="px-4 py-2 font-semibold text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {banners.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="px-4 py-4 text-center text-slate-400">
-                    No banners found for {activeStore}.
-                  </td>
-                </tr>
-              ) : (
-                banners.map((b) => (
-                  <tr key={b.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-2 font-semibold text-slate-900">
-                      <div className="flex items-center gap-2">
-                        {b.desktopImage && (
-                          <img src={b.desktopImage} alt={b.title} className="h-8 w-14 rounded object-cover border" />
-                        )}
-                        <span>{b.title}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-2 text-slate-600">{b.sortOrder ?? 1}</td>
-                    <td className="px-4 py-2">
-                      <button
-                        onClick={() => handleToggleBanner(b)}
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                          (b.isActive ?? true)
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-slate-100 text-slate-600"
-                        }`}
-                      >
-                        {(b.isActive ?? true) ? "ACTIVE" : "INACTIVE"}
-                      </button>
-                    </td>
-                    <td className="px-4 py-2 text-right">
-                      <button
-                        onClick={() => handleDeleteBanner(b.id)}
-                        className="inline-flex items-center gap-1 rounded border border-red-200 px-2 py-1 text-red-600 hover:bg-red-50"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
       {/* Flash Sales Table */}
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="border-b border-slate-100 px-5 py-3">
           <h3 className="text-sm font-bold text-slate-900">
-            Flash Sales ({flashSales.length})
+            {scopeLabel} — Flash Sales ({flashSales.length})
           </h3>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="dz-stack w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500">
               <tr>
                 <th className="px-4 py-3 font-semibold">Event Name</th>
+                <th className="px-4 py-3 font-semibold">Store</th>
                 <th className="px-4 py-3 font-semibold">Discount</th>
                 <th className="px-4 py-3 font-semibold">Products</th>
                 <th className="px-4 py-3 font-semibold">Window</th>
@@ -630,41 +509,54 @@ export default function AdminFlashSalesPage() {
             <tbody className="divide-y divide-slate-100">
               {flashSales.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
+                  <td colSpan={7} className="px-4 py-6 text-center text-slate-400">
                     No flash sales found.
                   </td>
                 </tr>
               ) : (
                 flashSales.map((s) => (
                   <tr key={s.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 font-semibold text-slate-900">{s.name}</td>
-                    <td className="px-4 py-3 font-bold text-red-600">
+                    <td data-label="Event Name" className="px-4 py-3 font-semibold text-slate-900">{s.name}</td>
+                    <td data-label="Store" className="px-4 py-3 text-slate-600">{storefrontLabel(s.store)}</td>
+                    <td data-label="Discount" className="px-4 py-3 font-bold text-red-600">
                       {s.discountPercent}% OFF
                     </td>
-                    <td className="px-4 py-3 text-slate-600">
-                      {Array.isArray(s.productIds) ? s.productIds.length : 0} linked
+                    <td data-label="Products" className="px-4 py-3 text-slate-600">
+                      {(s.productIds ?? []).length === 0
+                        ? "None"
+                        : (s.productIds ?? []).map((id) => (
+                            <div key={id} className="max-w-xs truncate">
+                              {getProductName(id)}
+                            </div>
+                          ))}
                     </td>
-                    <td className="px-4 py-3 text-slate-600">
-                      <div>{new Date(s.startTime).toLocaleString()}</div>
+                    <td data-label="Window" className="px-4 py-3 text-slate-600">
+                      <div>{new Date(s.startTime).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</div>
                       <div className="text-slate-400">
-                        to {new Date(s.endTime).toLocaleString()}
+                        to {new Date(s.endTime).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
                       </div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Status" className="px-4 py-3">
                       <button
                         onClick={() => handleToggleFlashSale(s)}
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                          s.isActive
+                          s.isActive && new Date(s.endTime) > new Date()
                             ? "bg-emerald-100 text-emerald-700"
                             : "bg-slate-100 text-slate-600"
                         }`}
                       >
-                        {s.isActive ? "ACTIVE" : "INACTIVE"}
+                        {new Date(s.endTime) <= new Date() ? "ENDED" : s.isActive ? "ACTIVE" : "INACTIVE"}
                       </button>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td data-label="Actions" className="px-4 py-3 text-right">
                       <button
-                        onClick={() => handleDeleteFlashSale(s.id)}
+                        onClick={() =>
+                          ask({
+                            title: `Delete "${s.name}"?`,
+                            description: "The products go back to their normal price. To pause the sale instead, set it to inactive.",
+                            onConfirm: () => void handleDeleteFlashSale(s.id),
+                          })
+                        }
                         className="inline-flex items-center gap-1 rounded border border-red-200 px-2 py-1 text-red-600 hover:bg-red-50"
                       >
                         <Trash2 className="h-3 w-3" />
@@ -683,14 +575,15 @@ export default function AdminFlashSalesPage() {
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="border-b border-slate-100 px-5 py-3">
           <h3 className="text-sm font-bold text-slate-900">
-            Limited-Time Product Deals ({deals.length})
+            {scopeLabel} — Limited-Time Product Deals ({deals.length})
           </h3>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="dz-stack w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500">
               <tr>
                 <th className="px-4 py-3 font-semibold">Product</th>
+                <th className="px-4 py-3 font-semibold">Store</th>
                 <th className="px-4 py-3 font-semibold">Deal Price</th>
                 <th className="px-4 py-3 font-semibold">Original Price</th>
                 <th className="px-4 py-3 font-semibold">Expires</th>
@@ -701,40 +594,47 @@ export default function AdminFlashSalesPage() {
             <tbody className="divide-y divide-slate-100">
               {deals.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
+                  <td colSpan={7} className="px-4 py-6 text-center text-slate-400">
                     No limited-time product deals found.
                   </td>
                 </tr>
               ) : (
                 deals.map((d) => (
                   <tr key={d.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 font-semibold text-slate-900">
+                    <td data-label="Product" className="px-4 py-3 font-semibold text-slate-900">
                       {getProductName(d.productId)}
                     </td>
-                    <td className="px-4 py-3 font-bold text-emerald-600">
+                    <td data-label="Store" className="px-4 py-3 text-slate-600">{storefrontLabel(d.store)}</td>
+                    <td data-label="Deal Price" className="px-4 py-3 font-bold text-emerald-600">
                       ₹{d.dealPrice.toLocaleString("en-IN")}
                     </td>
-                    <td className="px-4 py-3 text-slate-400 line-through">
+                    <td data-label="Original Price" className="px-4 py-3 text-slate-400 line-through">
                       ₹{d.originalPrice.toLocaleString("en-IN")}
                     </td>
-                    <td className="px-4 py-3 text-slate-600">
-                      {new Date(d.endTime).toLocaleString()}
+                    <td data-label="Expires" className="px-4 py-3 text-slate-600">
+                      {new Date(d.endTime).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Status" className="px-4 py-3">
                       <button
                         onClick={() => handleToggleDeal(d)}
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                          (d.isActive ?? true)
+                          (d.isActive ?? true) && new Date(d.endTime) > new Date()
                             ? "bg-emerald-100 text-emerald-700"
                             : "bg-slate-100 text-slate-600"
                         }`}
                       >
-                        {(d.isActive ?? true) ? "ACTIVE" : "INACTIVE"}
+                        {new Date(d.endTime) <= new Date() ? "ENDED" : (d.isActive ?? true) ? "ACTIVE" : "INACTIVE"}
                       </button>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td data-label="Actions" className="px-4 py-3 text-right">
                       <button
-                        onClick={() => handleDeleteDeal(d.id)}
+                        onClick={() =>
+                          ask({
+                            title: "Delete this deal?",
+                            description: `${getProductName(d.productId)} goes back to its normal price.`,
+                            onConfirm: () => void handleDeleteDeal(d.id),
+                          })
+                        }
                         className="inline-flex items-center gap-1 rounded border border-red-200 px-2 py-1 text-red-600 hover:bg-red-50"
                       >
                         <Trash2 className="h-3 w-3" />
@@ -748,6 +648,7 @@ export default function AdminFlashSalesPage() {
           </table>
         </div>
       </div>
+      {dialog}
     </div>
   );
 }

@@ -20,7 +20,7 @@ export default function ChildStoreRunner({ title, cssHref, dataSrc, appSrc, mark
     const loadScript = (src) =>
       new Promise((resolve, reject) => {
         const s = document.createElement('script');
-        s.src = `${src}?v=${Date.now()}`;
+        s.src = src;
         s.async = false;
         s.setAttribute('data-child-script', 'true');
         s.onload = resolve;

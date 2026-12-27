@@ -6,7 +6,7 @@ import { DECORE_HTML } from '../../lib/decoreMarkup';
 export default function DreamDecorePage() {
   return (
     <ChildStoreRunner
-      title="Dream Decore — Architectural Living & Studio Decor | By D-ZONE"
+      title="Decore Dreams — Architectural Living & Studio Decor | By D-ZONE"
       cssHref="/decore/styles.css"
       dataSrc="/decore/decore-data.js"
       appSrc="/decore/app.js"

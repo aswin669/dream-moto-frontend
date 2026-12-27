@@ -339,19 +339,19 @@ export default function InfluencerProfilePage() {
         {commissions.length === 0 ? (
           <p className="p-5 text-sm text-[#6B7280]">No referred orders yet.</p>
         ) : (
-          <table className="w-full text-sm">
+          <table className="dz-stack w-full text-sm">
             <tbody className="divide-y divide-[#E5E7EB]">
               {commissions.map((c) => (
                 <tr key={c.id}>
-                  <td className="px-5 py-2.5">
+                  <td data-label="Order" className="px-5 py-2.5">
                     <div className="font-mono text-xs font-semibold">{c.orderNumber}</div>
                     <div className="text-[11px] text-[#6B7280]">
                       {fmtDate(c.createdAt)} · {storeLabel(c.store)} · {c.source === "COUPON" ? `coupon ${c.couponCode}` : "link"}
                     </div>
                   </td>
-                  <td className="px-5 py-2.5 text-right tabular-nums">{formatINR(c.baseAmount)}</td>
-                  <td className="px-5 py-2.5 text-right tabular-nums font-semibold text-[#ED1F24]">{formatINR(c.amount)}</td>
-                  <td className="px-5 py-2.5 text-right">
+                  <td data-label="Order value" className="px-5 py-2.5 text-right tabular-nums">{formatINR(c.baseAmount)}</td>
+                  <td data-label="Commission" className="px-5 py-2.5 text-right tabular-nums font-semibold text-[#ED1F24]">{formatINR(c.amount)}</td>
+                  <td data-label="Status" className="px-5 py-2.5 text-right">
                     <StatusBadge status={label(c.status)} />
                   </td>
                 </tr>
@@ -369,17 +369,17 @@ export default function InfluencerProfilePage() {
         {payouts.length === 0 ? (
           <p className="p-5 text-sm text-[#6B7280]">No payouts yet.</p>
         ) : (
-          <table className="w-full text-sm">
+          <table className="dz-stack w-full text-sm">
             <tbody className="divide-y divide-[#E5E7EB]">
               {payouts.map((p) => (
                 <tr key={p.id}>
-                  <td className="px-5 py-2.5 font-mono text-xs font-semibold">{p.reference}</td>
-                  <td className="px-5 py-2.5 text-xs text-[#6B7280]">
+                  <td data-label="Reference" className="px-5 py-2.5 font-mono text-xs font-semibold">{p.reference}</td>
+                  <td data-label="Paid" className="px-5 py-2.5 text-xs text-[#6B7280]">
                     {fmtDate(p.paidAt ?? p.createdAt)} · {label(p.method)}
                     {p.transactionRef ? ` · ${p.transactionRef}` : ""}
                   </td>
-                  <td className="px-5 py-2.5 text-right tabular-nums font-semibold">{formatINR(p.amount)}</td>
-                  <td className="px-5 py-2.5 text-right">
+                  <td data-label="Amount" className="px-5 py-2.5 text-right tabular-nums font-semibold">{formatINR(p.amount)}</td>
+                  <td data-label="Status" className="px-5 py-2.5 text-right">
                     <StatusBadge status={p.status === "CANCELLED" ? "Reversed" : label(p.status)} />
                   </td>
                 </tr>

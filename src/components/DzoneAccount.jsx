@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import {
+  changePassword,
   createAddress,
   deleteAddress,
   getAccountMe,
   listAddresses,
+  sendEmailVerification,
   updateAccountMe,
   updateAddress,
 } from '@/lib/accountApi';
@@ -41,6 +43,59 @@ function saveUser(user) {
   } catch {
     /* storage full or blocked: the page still shows the new values */
   }
+}
+
+function PasswordForm({ notify }) {
+  const blank = { current: '', next: '', repeat: '' };
+  const [form, setForm] = useState(blank);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const field = (key, id, label, autoComplete) => (
+    <div className="dz-form-field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        type="password"
+        required
+        minLength={key === 'current' ? undefined : 8}
+        autoComplete={autoComplete}
+        value={form[key]}
+        onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+      />
+    </div>
+  );
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (form.next !== form.repeat) {
+      setError('The new passwords are not the same.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await changePassword(form.current, form.next);
+      setForm(blank);
+      notify('Password changed. Other devices have been signed out.');
+    } catch (err) {
+      setError(errText(err, 'Your password could not be changed.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="dza-form" style={{ marginTop: 28, paddingTop: 20, borderTop: '1px solid #2b2b2b' }}>
+      <b style={{ display: 'block', marginBottom: 12 }}>Change password</b>
+      {field('current', 'dzaPwCurrent', 'CURRENT PASSWORD *', 'current-password')}
+      {field('next', 'dzaPwNew', 'NEW PASSWORD * (AT LEAST 8 CHARACTERS)', 'new-password')}
+      {field('repeat', 'dzaPwRepeat', 'REPEAT NEW PASSWORD *', 'new-password')}
+      {error && <p className="dzo-error" role="alert">{error}</p>}
+      <button type="submit" className="dz-btn-primary" style={{ border: 0 }} disabled={saving}>
+        <span>{saving ? 'Saving…' : 'Change Password'}</span>
+      </button>
+    </form>
+  );
 }
 
 function ProfileTab({ user, onUserChange, notify }) {
@@ -107,6 +162,23 @@ function ProfileTab({ user, onUserChange, notify }) {
           <label htmlFor="dzaEmail">EMAIL ADDRESS</label>
           <input id="dzaEmail" type="email" value={email} readOnly className="dza-readonly" />
           <span className="dzo-muted">Your email is your sign-in and can't be changed here.</span>
+          {user?.emailVerified === false && (
+            <span className="dzo-muted">
+              Not verified yet.{' '}
+              <button
+                type="button"
+                className="dzo-link"
+                style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer' }}
+                onClick={() =>
+                  sendEmailVerification()
+                    .then((r) => notify(r.message))
+                    .catch((err) => notify(errText(err, 'The link could not be sent.')))
+                }
+              >
+                Send me the link
+              </button>
+            </span>
+          )}
         </div>
         <div className="dz-form-field">
           <label htmlFor="dzaPhone">MOBILE NUMBER</label>
@@ -116,7 +188,7 @@ function ProfileTab({ user, onUserChange, notify }) {
             inputMode="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            placeholder="+919876543210"
+            placeholder="10-digit mobile number"
             maxLength={20}
           />
         </div>
@@ -125,6 +197,7 @@ function ProfileTab({ user, onUserChange, notify }) {
           <span>{saving ? 'Saving…' : 'Update Profile'}</span>
         </button>
       </form>
+      <PasswordForm notify={notify} />
     </div>
   );
 }
@@ -185,40 +258,40 @@ function AddressForm({ initial, onCancel, onSaved, notify }) {
       <b style={{ display: 'block', marginBottom: 12 }}>{initial.id ? 'Edit address' : 'Add a new address'}</b>
       <div className="dza-grid-2">
         <div className="dz-form-field">
-          <label>RECIPIENT NAME *</label>
-          <input required value={form.name} onChange={set('name')} />
+          <label htmlFor="dzAddrRecipientName">RECIPIENT NAME *</label>
+          <input id="dzAddrRecipientName" required value={form.name} onChange={set('name')} />
         </div>
         <div className="dz-form-field">
-          <label>PHONE NUMBER *</label>
-          <input required type="tel" value={form.phone} onChange={set('phone')} />
+          <label htmlFor="dzAddrPhoneNumber">PHONE NUMBER *</label>
+          <input id="dzAddrPhoneNumber" required type="tel" value={form.phone} onChange={set('phone')} />
         </div>
       </div>
       <div className="dz-form-field">
-        <label>FLAT / HOUSE NO, BUILDING *</label>
-        <input required value={form.line1} onChange={set('line1')} />
+        <label htmlFor="dzAddrFlatHouseNo">FLAT / HOUSE NO, BUILDING *</label>
+        <input id="dzAddrFlatHouseNo" required value={form.line1} onChange={set('line1')} />
       </div>
       <div className="dz-form-field">
-        <label>STREET / LOCALITY / AREA</label>
-        <input value={form.line2} onChange={set('line2')} />
+        <label htmlFor="dzAddrStreetLocalityArea">STREET / LOCALITY / AREA</label>
+        <input id="dzAddrStreetLocalityArea" value={form.line2} onChange={set('line2')} />
       </div>
       <div className="dza-grid-3">
         <div className="dz-form-field">
-          <label>CITY *</label>
-          <input required value={form.city} onChange={set('city')} />
+          <label htmlFor="dzAddrCity">CITY *</label>
+          <input id="dzAddrCity" required value={form.city} onChange={set('city')} />
         </div>
         <div className="dz-form-field">
-          <label>STATE *</label>
-          <input required value={form.state} onChange={set('state')} />
+          <label htmlFor="dzAddrState">STATE *</label>
+          <input id="dzAddrState" required value={form.state} onChange={set('state')} />
         </div>
         <div className="dz-form-field">
-          <label>PINCODE *</label>
-          <input required inputMode="numeric" maxLength={6} value={form.postalCode} onChange={set('postalCode')} />
+          <label htmlFor="dzAddrPincode">PINCODE *</label>
+          <input id="dzAddrPincode" required inputMode="numeric" maxLength={6} value={form.postalCode} onChange={set('postalCode')} />
         </div>
       </div>
       <div className="dza-grid-2">
         <div className="dz-form-field">
-          <label>ADDRESS TYPE</label>
-          <select value={form.type} onChange={set('type')}>
+          <label htmlFor="dzAddrAddressType">ADDRESS TYPE</label>
+          <select id="dzAddrAddressType" value={form.type} onChange={set('type')}>
             <option value="Home">Home</option>
             <option value="Work">Work / Office</option>
           </select>
@@ -245,6 +318,7 @@ function AddressesTab({ user, notify }) {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null); // address being edited, or a blank one for "add"
   const [busyId, setBusyId] = useState(null);
+  const [deleteId, setDeleteId] = useState(null); // asking whether to delete this one
 
   const load = () => {
     setError('');
@@ -272,7 +346,7 @@ function AddressesTab({ user, notify }) {
   };
 
   const remove = async (a) => {
-    if (!window.confirm('Delete this address?')) return;
+    setDeleteId(null);
     setBusyId(a.id);
     try {
       await deleteAddress(a.id);
@@ -351,10 +425,19 @@ function AddressesTab({ user, notify }) {
                     Set default
                   </button>
                 )}
-                <button type="button" className="dzo-btn dzo-btn-danger" disabled={busyId === a.id} onClick={() => remove(a)}>
+                <button type="button" className="dzo-btn dzo-btn-danger" disabled={busyId === a.id} onClick={() => setDeleteId(a.id)}>
                   Delete
                 </button>
               </div>
+              {deleteId === a.id && (
+                <div className="dzo-cancel">
+                  <p>Delete this address?</p>
+                  <div className="dzo-actions">
+                    <button type="button" className="dzo-btn" onClick={() => setDeleteId(null)}>Keep</button>
+                    <button type="button" className="dzo-btn dzo-btn-danger" onClick={() => remove(a)}>Yes, delete</button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>

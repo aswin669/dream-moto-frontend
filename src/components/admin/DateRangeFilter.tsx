@@ -31,12 +31,12 @@ export function DateRangeFilter({
             onClick={() =>
               onChange({
                 preset: p.id,
-                from: value.from || "2026-11-08",
-                to: value.to || "2026-12-08",
+                from: value.from || new Date(Date.now() - 30 * 86400000).toLocaleDateString("en-CA"),
+                to: value.to || new Date().toLocaleDateString("en-CA"),
               })
             }
             className={cn(
-              "px-2.5 py-1 text-xs font-medium rounded-md transition cursor-pointer",
+              "px-2.5 py-1 text-xs font-medium whitespace-nowrap rounded-md transition cursor-pointer",
               value.preset === p.id
                 ? "bg-[#111111] text-white"
                 : "text-[#6B7280] hover:text-[#111111]"
@@ -47,7 +47,7 @@ export function DateRangeFilter({
         ))}
       </div>
 
-      {value.preset === "custom" && !compact && (
+      {value.preset === "custom" && (
         <div className="inline-flex items-center gap-1.5 bg-white border border-[#E5E7EB] rounded-lg px-2.5 py-1 text-xs">
           <Calendar className="w-3.5 h-3.5 text-[#6B7280]" />
           <input

@@ -20,6 +20,8 @@ import {
   PriceTiles,
   ProductGrid,
   ProductRail,
+  runningSales,
+  SaleSection,
   Section,
   ShopHeader,
   StoreCards,
@@ -68,7 +70,7 @@ function singleOption(p, kind) {
 }
 
 export default function DzoneShop({
-  onClose,
+  covered,
   onAdd,
   onOpenCart,
   cartCount,
@@ -99,6 +101,7 @@ export default function DzoneShop({
   const [browseAll, setBrowseAll] = useState(false);
   const [home, setHome] = useState(null);
   const [homeError, setHomeError] = useState('');
+  const [saleClock, setSaleClock] = useState(0); // when `home.sales` was last checked for ended sales
   // Bumped by "Try again" to reload the landing data or the product list.
   const [homeAttempt, setHomeAttempt] = useState(0);
   const [listAttempt, setListAttempt] = useState(0);
@@ -139,6 +142,22 @@ export default function DzoneShop({
     };
   }, [homeAttempt]);
 
+  // When a sale ends, take it off the page, then reload for normal prices once
+  // the server's one-minute cache has passed.
+  useEffect(() => {
+    const now = Date.now();
+    setSaleClock(now);
+    const next = Math.min(...runningSales(home?.sales, now).map((s) => s.ends)) - now;
+    if (!(next < 86_400_000)) return undefined; // none, or not today
+    const hide = setTimeout(() => setSaleClock(Date.now()), next + 50);
+    const reload = setTimeout(() => setHomeAttempt((n) => n + 1), next + 61_000);
+    return () => {
+      clearTimeout(hide);
+      clearTimeout(reload);
+    };
+  }, [home]);
+  const sales = saleClock ? runningSales(home?.sales, saleClock) : [];
+
   useEffect(() => {
     if (landing) return undefined;
     let active = true;
@@ -175,13 +194,11 @@ export default function DzoneShop({
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key !== 'Escape') return;
-      if (detail) setDetail(null);
-      else onClose();
+      if (e.key === 'Escape' && !covered) setDetail(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [detail, onClose]);
+  }, [covered]);
 
   // Opened from a home-page card: go straight to that product.
   useEffect(() => {
@@ -425,7 +442,7 @@ export default function DzoneShop({
                   ))}
               </div>
               <div className="az-pdp-main">
-                <img src={activeImg || detail.image || '/assets/store-all-dzone.png'} alt={detail.name} />
+                <img src={activeImg || detail.image || '/assets/store-all-dzone.webp'} alt={detail.name} />
               </div>
             </div>
 
@@ -510,6 +527,7 @@ export default function DzoneShop({
           <DzoneReviews
             product={detail}
             user={user}
+            onSignIn={onSignIn}
             initialReviews={initialProduct && detail.id === initialProduct.id ? initialReviews : null}
           />
         </div>
@@ -535,6 +553,10 @@ export default function DzoneShop({
             )}
 
             {home && <TrustStrip />}
+
+            {sales.map((sale) => (
+              <SaleSection key={sale.id} sale={sale} {...cardProps} />
+            ))}
 
             {home && home.deals.length > 0 && (
               <Section

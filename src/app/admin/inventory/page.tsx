@@ -368,7 +368,7 @@ export default function AdminInventoryPage() {
                   </option>
                 ))}
               </Select>
-              <Button size="sm" onClick={load} disabled={loading}>
+              <Button size="sm" aria-label="Refresh" onClick={load} disabled={loading}>
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
               </Button>
             </div>
@@ -421,14 +421,14 @@ export default function AdminInventoryPage() {
                     onChange={(e) => setSearchDraft(e.target.value)}
                     placeholder="Product name or SKU"
                   />
-                  <Button type="submit">
+                  <Button type="submit" aria-label="Search">
                     <Search className="w-4 h-4" />
                   </Button>
                 </form>
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="dz-stack w-full text-sm">
                   <thead className="text-xs text-[#6B7280] bg-[#F8F9FA]">
                     <tr>
                       <th className="text-left px-3 py-2">Product</th>
@@ -448,17 +448,17 @@ export default function AdminInventoryPage() {
                     )}
                     {rows.map((row) => (
                       <tr key={row.productId} className="border-t border-[#F3F4F6] align-top">
-                        <td className="px-3 py-2">
+                        <td data-label="Product" className="px-3 py-2">
                           <div className="font-medium text-[#111111]">{row.name}</div>
                           <div className="text-[11px] font-mono text-[#6B7280]">
                             {row.sku}
                             {row.status !== "Active" ? ` · ${row.status}` : ""}
                           </div>
                         </td>
-                        <td className="px-3 py-2">
+                        <td data-label="Storefronts" className="px-3 py-2">
                           <StoreBadges stores={row.stores} />
                         </td>
-                        <td className="px-3 py-2 text-xs">
+                        <td data-label="Variants" className="px-3 py-2 text-xs">
                           {row.variants.length === 0 ? (
                             <span className="text-[#9CA3AF]">—</span>
                           ) : (
@@ -480,7 +480,7 @@ export default function AdminInventoryPage() {
                             </div>
                           )}
                         </td>
-                        <td className="px-3 py-2 text-right">
+                        <td data-label="Stock" className="px-3 py-2 text-right">
                           <span
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border ${
                               row.out
@@ -494,14 +494,14 @@ export default function AdminInventoryPage() {
                             {row.stock}
                           </span>
                         </td>
-                        <td className="px-3 py-2 text-right whitespace-nowrap">
+                        <td data-label="" className="px-3 py-2 text-right whitespace-nowrap">
                           {canAdjust && (
                             <Button size="sm" onClick={() => openAdjust(row)}>
                               <PackagePlus className="w-3.5 h-3.5" />
                               Adjust
                             </Button>
                           )}{" "}
-                          <Button size="sm" variant="ghost" onClick={() => showHistory(row)}>
+                          <Button size="sm" variant="ghost" aria-label="Stock history" onClick={() => showHistory(row)}>
                             <History className="w-3.5 h-3.5" />
                           </Button>
                         </td>
@@ -550,7 +550,7 @@ export default function AdminInventoryPage() {
                 )}
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="dz-stack w-full text-sm">
                   <thead className="text-xs text-[#6B7280] bg-[#F8F9FA]">
                     <tr>
                       <th className="text-left px-3 py-2">When</th>
@@ -571,7 +571,7 @@ export default function AdminInventoryPage() {
                     )}
                     {movements.map((m) => (
                       <tr key={m.id} className="border-t border-[#F3F4F6]">
-                        <td className="px-3 py-2 text-xs text-[#6B7280] whitespace-nowrap">
+                        <td data-label="When" className="px-3 py-2 text-xs text-[#6B7280] whitespace-nowrap">
                           {new Date(m.createdAt).toLocaleString("en-IN", {
                             day: "2-digit",
                             month: "short",
@@ -579,27 +579,27 @@ export default function AdminInventoryPage() {
                             minute: "2-digit",
                           })}
                         </td>
-                        <td className="px-3 py-2">
+                        <td data-label="Product" className="px-3 py-2">
                           <div className="text-[#111111]">{m.productName}</div>
                           {m.variantId && (
                             <div className="text-[11px] text-[#6B7280]">{variantLabel(m)}</div>
                           )}
                         </td>
-                        <td
+                        <td data-label="Change"
                           className={`px-3 py-2 text-right font-semibold ${
                             m.delta > 0 ? "text-emerald-700" : "text-red-700"
                           }`}
                         >
                           {m.delta > 0 ? `+${m.delta}` : m.delta}
                         </td>
-                        <td className="px-3 py-2 text-right">{m.balanceAfter}</td>
-                        <td className="px-3 py-2 text-xs">
+                        <td data-label="Balance" className="px-3 py-2 text-right">{m.balanceAfter}</td>
+                        <td data-label="Reason" className="px-3 py-2 text-xs">
                           {REASON_LABELS[m.reason] ?? m.reason}
                           {m.orderNumber && (
                             <div className="font-mono text-[11px] text-[#6B7280]">{m.orderNumber}</div>
                           )}
                         </td>
-                        <td className="px-3 py-2 text-xs text-[#4B5563]">
+                        <td data-label="By / note" className="px-3 py-2 text-xs text-[#4B5563]">
                           {[m.adminName, m.note].filter(Boolean).join(" · ") || "—"}
                         </td>
                       </tr>
@@ -624,7 +624,7 @@ export default function AdminInventoryPage() {
                   Every product total matches its variants.
                 </div>
               ) : (
-                <table className="w-full text-sm">
+                <table className="dz-stack w-full text-sm">
                   <thead className="text-xs text-[#6B7280] bg-[#F8F9FA]">
                     <tr>
                       <th className="text-left px-3 py-2">Product</th>
@@ -637,19 +637,19 @@ export default function AdminInventoryPage() {
                   <tbody>
                     {mismatches.map((m) => (
                       <tr key={m.productId} className="border-t border-[#F3F4F6]">
-                        <td className="px-3 py-2">
+                        <td data-label="Product" className="px-3 py-2">
                           <div className="text-[#111111]">{m.name}</div>
                           <div className="text-[11px] font-mono text-[#6B7280]">{m.sku}</div>
                         </td>
-                        <td className="px-3 py-2">
+                        <td data-label="Storefronts" className="px-3 py-2">
                           <StoreBadges stores={m.stores} />
                         </td>
-                        <td className="px-3 py-2 text-right text-red-700 font-semibold">{m.productStock}</td>
-                        <td className="px-3 py-2 text-right">
+                        <td data-label="Product total" className="px-3 py-2 text-right text-red-700 font-semibold">{m.productStock}</td>
+                        <td data-label="Sum of variants" className="px-3 py-2 text-right">
                           {m.variantTotal}{" "}
                           <span className="text-[11px] text-[#6B7280]">({m.variantCount} variants)</span>
                         </td>
-                        <td className="px-3 py-2 text-right">
+                        <td data-label="" className="px-3 py-2 text-right">
                           {canAdjust && (
                             <Button
                               size="sm"

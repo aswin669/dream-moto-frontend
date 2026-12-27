@@ -105,10 +105,10 @@ export default function AdminCustomersPage() {
     } catch (err) {
       if (
         err instanceof ApiError &&
-        (err.status === 401 || err.status === 403)
+        err.status === 401
       ) {
         handleAuthFailure();
-        setError("Your admin session expired or lacks customers permission.");
+        setError("Your admin session expired. Please sign in again.");
       } else {
         setError(
           err instanceof Error ? err.message : "Failed to load customers."
@@ -209,7 +209,7 @@ export default function AdminCustomersPage() {
       align: "right",
       render: (row) => (
         <span className="font-semibold text-[#111111]">
-          ₹{row.totalSpent ?? 0}
+          ₹{Number(row.totalSpent ?? 0).toLocaleString("en-IN")}
         </span>
       ),
     },

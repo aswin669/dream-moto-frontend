@@ -1,17 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import {
-  Check,
-  Lock,
-  LogOut,
-  RefreshCw,
-  Star,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Lock, LogOut, RefreshCw } from "lucide-react";
 import { AdminLoginDialog } from "@/components/admin/AdminLoginDialog";
-import { StatusBadge } from "@/components/admin/StatusBadge";
 import { Button, Card, Select } from "@/components/admin/ui/primitives";
 import { useAdminBrand } from "@/context/AdminBrandContext";
 import { useAffiliateStore } from "@/context/AffiliateStoreContext";
@@ -26,19 +17,10 @@ import {
   getAdminAnalyticsOverview,
   getAdminDashboardAnalytics,
   getAdminVisitorAnalytics,
-  listAdminContacts,
-  updateAdminContactStatus,
   type AnalyticsOverview,
-  type ContactInquiry,
   type DashboardAnalytics,
   type VisitorAnalytics,
 } from "@/lib/analyticsAndContactApi";
-import {
-  deleteAdminReview,
-  listAdminReviews,
-  moderateAdminReview,
-  type ProductReview,
-} from "@/lib/reviewsApi";
 import { STOREFRONT_OPTIONS, type CategoryStore } from "@/types/category";
 
 export default function AdminReportsPage() {
@@ -54,9 +36,8 @@ export default function AdminReportsPage() {
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [dashboard, setDashboard] = useState<DashboardAnalytics | null>(null);
   const [visitors, setVisitors] = useState<VisitorAnalytics | null>(null);
-  const [reviews, setReviews] = useState<ProductReview[]>([]);
-  const [contacts, setContacts] = useState<ContactInquiry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setStoreFilter(selectedBrand === "all" ? "All" : selectedBrand);
@@ -77,30 +58,32 @@ export default function AdminReportsPage() {
     }
 
     setLoading(true);
+    setError(null);
+    // Zeros must never stand in for figures that could not be loaded.
+    const failed = (err: unknown) => {
+      setError(err instanceof Error ? err.message : "Could not load the figures.");
+      return null;
+    };
     const storeParam = storeFilter === "All" ? undefined : storeFilter;
     try {
-      const [ov, dash, vis, rev, con] = await Promise.all([
+      const [ov, dash, vis] = await Promise.all([
         getAdminAnalyticsOverview({
           store: storeParam,
           days: Number(days) || 30,
-        }).catch(() => null),
+        }).catch(failed),
         getAdminDashboardAnalytics({
           store: storeParam,
           range: "daily",
           days: Number(days) || 30,
-        }).catch(() => null),
+        }).catch(failed),
         getAdminVisitorAnalytics({
           store: storeParam,
           days: Number(days) || 30,
-        }).catch(() => null),
-        listAdminReviews({ store: storeParam }).catch(() => []),
-        listAdminContacts().catch(() => []),
+        }).catch(failed),
       ]);
       setOverview(ov);
       setDashboard(dash);
       setVisitors(vis);
-      setReviews(Array.isArray(rev) ? rev : []);
-      setContacts(Array.isArray(con) ? con : []);
     } finally {
       setLoading(false);
     }
@@ -110,63 +93,15 @@ export default function AdminReportsPage() {
     if (hasToken) fetchAll();
   }, [hasToken, fetchAll]);
 
-  const handleModerate = async (
-    review: ProductReview,
-    patch: { status?: string; isFeatured?: boolean }
-  ) => {
-    try {
-      const updated = await moderateAdminReview(review.id, patch);
-      setReviews((prev) =>
-        prev.map((r) => (r.id === review.id ? { ...r, ...updated } : r))
-      );
-      notify("Review updated.");
-    } catch (err) {
-      notify(
-        err instanceof Error ? err.message : "Failed to update review.",
-        "error"
-      );
-    }
-  };
-
-  const handleDeleteReview = async (id: string) => {
-    try {
-      await deleteAdminReview(id);
-      setReviews((prev) => prev.filter((r) => r.id !== id));
-      notify("Review deleted.");
-    } catch (err) {
-      notify(
-        err instanceof Error ? err.message : "Failed to delete review.",
-        "error"
-      );
-    }
-  };
-
-  const handleResolveInquiry = async (inq: ContactInquiry) => {
-    const nextStatus = inq.status === "RESOLVED" ? "NEW" : "RESOLVED";
-    try {
-      const updated = await updateAdminContactStatus(inq.id, nextStatus);
-      setContacts((prev) =>
-        prev.map((c) => (c.id === inq.id ? { ...c, ...updated } : c))
-      );
-      notify(`Inquiry marked ${nextStatus}.`);
-    } catch (err) {
-      notify(
-        err instanceof Error ? err.message : "Failed to update inquiry.",
-        "error"
-      );
-    }
-  };
-
   return (
     <div className="space-y-6">
       <Card className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-base sm:text-lg font-bold text-[#111111]">
-            Analytics, Reviews &amp; Inquiries
+            Sales &amp; Visitors
           </h2>
           <p className="text-xs sm:text-sm text-[#6B7280] mt-0.5">
-            Live backend overview, customer product review moderation, and
-            contact inquiries.
+            Cancelled orders and orders awaiting payment are not counted. Refunds are not taken off.
           </p>
         </div>
 
@@ -212,6 +147,11 @@ export default function AdminReportsPage() {
         </Card>
       ) : (
         <>
+          {error && (
+            <Card className="p-4 text-sm text-red-700 bg-red-50" role="alert">
+              {error}
+            </Card>
+          )}
           <Card className="p-4 flex flex-wrap items-center gap-3">
             <Select
               value={storeFilter}
@@ -261,19 +201,19 @@ export default function AdminReportsPage() {
             <Card className="p-4">
               <div className="text-xs text-[#6B7280]">Total Orders</div>
               <div className="text-xl font-bold text-[#111111] mt-1">
-                {Number(overview?.totalOrders ?? 0)}
+                {Number(overview?.ordersCount ?? 0)}
               </div>
             </Card>
             <Card className="p-4">
               <div className="text-xs text-[#6B7280]">Customers</div>
               <div className="text-xl font-bold text-[#111111] mt-1">
-                {Number(overview?.totalCustomers ?? 0)}
+                {Number(overview?.customersCount ?? 0)}
               </div>
             </Card>
             <Card className="p-4">
               <div className="text-xs text-[#6B7280]">Avg Order Value</div>
               <div className="text-xl font-bold text-[#111111] mt-1">
-                ₹{Number(overview?.averageOrderValue ?? 0).toLocaleString("en-IN")}
+                ₹{Number(overview?.avgOrderValue ?? 0).toLocaleString("en-IN")}
               </div>
             </Card>
           </div>
@@ -381,128 +321,6 @@ export default function AdminReportsPage() {
             </Card>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {/* Product Reviews Moderation */}
-            <Card className="p-5 space-y-3">
-              <h3 className="text-sm font-bold text-[#111111]">
-                Product Reviews ({reviews.length})
-              </h3>
-              {reviews.length === 0 ? (
-                <p className="text-xs text-[#6B7280]">No reviews found.</p>
-              ) : (
-                <div className="space-y-3 max-h-[420px] overflow-y-auto">
-                  {reviews.map((r) => (
-                    <div
-                      key={r.id}
-                      className="p-3 rounded-lg border border-[#E5E7EB] space-y-2"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="text-xs font-semibold text-[#111111]">
-                            {r.title || `${r.rating}★ Review`}
-                          </div>
-                          <div className="text-[11px] text-[#6B7280]">
-                            {r.user?.name || r.user?.email || "Customer"} •{" "}
-                            {r.rating}/5★
-                          </div>
-                        </div>
-                        <StatusBadge status={r.status} />
-                      </div>
-                      <p className="text-xs text-[#374151]">{r.comment}</p>
-                      <div className="flex items-center gap-1.5 pt-1">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            handleModerate(r, { status: "APPROVED" })
-                          }
-                        >
-                          <Check className="w-3 h-3 text-emerald-600" />
-                          Approve
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            handleModerate(r, { status: "REJECTED" })
-                          }
-                        >
-                          <X className="w-3 h-3 text-red-600" />
-                          Reject
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            handleModerate(r, { isFeatured: !r.isFeatured })
-                          }
-                        >
-                          <Star
-                            className={`w-3.5 h-3.5 ${
-                              r.isFeatured
-                                ? "fill-amber-400 text-amber-500"
-                                : ""
-                            }`}
-                          />
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handleDeleteReview(r.id)}
-                          className="ml-auto text-red-600"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
-
-            {/* Contact Inquiries */}
-            <Card className="p-5 space-y-3">
-              <h3 className="text-sm font-bold text-[#111111]">
-                Contact Inquiries ({contacts.length})
-              </h3>
-              {contacts.length === 0 ? (
-                <p className="text-xs text-[#6B7280]">No inquiries found.</p>
-              ) : (
-                <div className="space-y-3 max-h-[420px] overflow-y-auto">
-                  {contacts.map((c) => (
-                    <div
-                      key={c.id}
-                      className="p-3 rounded-lg border border-[#E5E7EB] space-y-2"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="text-xs font-semibold text-[#111111]">
-                            {c.subject}
-                          </div>
-                          <div className="text-[11px] text-[#6B7280]">
-                            {c.name} ({c.email}) {c.store ? `• ${c.store}` : ""}
-                          </div>
-                        </div>
-                        <StatusBadge status={c.status} />
-                      </div>
-                      <p className="text-xs text-[#374151]">{c.message}</p>
-                      <div className="flex justify-end">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleResolveInquiry(c)}
-                        >
-                          {c.status === "RESOLVED"
-                            ? "Reopen"
-                            : "Mark Resolved"}
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
-          </div>
         </>
       )}
 

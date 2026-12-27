@@ -1,4 +1,5 @@
 import { adminFetch } from "@/lib/adminHttp";
+import { customerFetch } from "@/lib/customerHttp";
 import { buildApiError, type ApiErrorPayload } from "@/lib/apiError";
 import type { CategoryStore } from "@/types/category";
 
@@ -38,12 +39,19 @@ export interface LimitedDeal {
 export interface StoreCoupon {
   id: string;
   code: string;
-  store: CategoryStore;
-  type: "PERCENTAGE" | "FIXED" | string;
+  /** Null: works on every storefront. */
+  store: CategoryStore | null;
+  /** Set for an influencer's coupon; those are managed under Influencers. */
+  influencerId?: string | null;
+  type: "PERCENTAGE" | "FIXED";
   value: number;
   minOrder?: number;
-  maxDiscount?: number;
-  expiryDate?: string;
+  maxDiscount?: number | null;
+  usageLimit?: number | null;
+  /** Orders one customer can use it on; null = any number. */
+  perCustomerLimit?: number | null;
+  usedCount?: number;
+  expiryDate: string;
   isActive?: boolean;
 }
 
@@ -96,10 +104,13 @@ export async function validateCoupon(payload: {
   store: CategoryStore;
   subtotal: number;
 }): Promise<CouponValidationResult> {
-  return marketingRequest<CouponValidationResult>("/api/coupons/validate", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+  // Sent with the customer's sign-in, so a code they have used up is refused here.
+  const res = await customerFetch("/api/coupons/validate", { method: "POST", body: JSON.stringify(payload) });
+  const json = (await res.json().catch(() => null)) as
+    | ({ status: string; data?: CouponValidationResult } & ApiErrorPayload)
+    | null;
+  if (!res.ok || !json || json.status !== "success") throw buildApiError(res.status, json);
+  return json.data as CouponValidationResult;
 }
 
 // Admin Flash Sales

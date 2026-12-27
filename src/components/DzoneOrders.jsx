@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { cancelMyOrder, trackOrderByNumber } from '@/lib/ordersApi';
+import { useEffect, useState } from 'react';
+import { cancelMyOrder, downloadInvoice, requestReturn, trackOrderByNumber } from '@/lib/ordersApi';
 import { lastPaymentFailure, payCheckoutOnline } from '@/lib/paymentsApi';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
@@ -9,7 +9,15 @@ const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
 /** Statuses a customer may still cancel; the backend enforces the same list. */
 const CANCELLABLE = ['PENDING', 'CONFIRMED', 'PROCESSING'];
 
-const STORE_NAMES = { 'd-zone': 'D-Zone', 'dream-moto': 'Dream Moto', 'dream-decore': 'Decore Dreams' };
+/** "Cash on delivery", "Paid online", "Awaiting payment"… */
+export const paymentText = (o) =>
+  o?.paymentStatus === 'PAID'
+    ? o.paymentMethod === 'COD' ? 'Cash on delivery, paid' : 'Paid online'
+    : o?.paymentStatus === 'PENDING'
+      ? o.paymentMethod === 'COD' ? 'Cash on delivery' : 'Awaiting payment'
+      : `Payment ${label(o?.paymentStatus).toLowerCase()}`;
+
+export const STORE_NAMES = { 'd-zone': 'D-Zone', 'dream-moto': 'Dream Moto', 'dream-decore': 'Decore Dreams' };
 
 const STATUS_COLORS = {
   PENDING: '#f59e0b',
@@ -20,6 +28,15 @@ const STATUS_COLORS = {
   DELIVERED: '#22c55e',
   CANCELLED: '#ef4444',
   RETURNED: '#9ca3af',
+};
+
+const RETURN_REASONS = ['Damaged or faulty', 'Wrong item received', 'Does not fit', 'Not as described', 'No longer needed'];
+
+const RETURN_TEXT = {
+  REQUESTED: 'Return requested. We are checking it.',
+  APPROVED: 'Return approved. We will contact you about the pick-up.',
+  REJECTED: 'Return not accepted.',
+  COMPLETED: 'Return completed.',
 };
 
 const label = (s) => String(s || '').replace(/_/g, ' ');
@@ -196,6 +213,12 @@ export function DzoneTrackOrder({ initialNumber = '' }) {
     }
   };
 
+  // Opened from an order: show that order without asking for its number again.
+  useEffect(() => {
+    if (initialNumber) lookup();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <div className="dzo">
       <small className="dzo-eyebrow">D-ZONE ORDER TRACKING</small>
@@ -250,6 +273,8 @@ export function DzoneMyOrders({ orders, loading, onChanged, notify, onBuyAgain }
   const [openId, setOpenId] = useState(null);
   const [tracking, setTracking] = useState({});
   const [cancelId, setCancelId] = useState(null);
+  const [returnId, setReturnId] = useState(null);
+  const [returnReason, setReturnReason] = useState(RETURN_REASONS[0]);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -261,6 +286,7 @@ export function DzoneMyOrders({ orders, loading, onChanged, notify, onBuyAgain }
     }
     setOpenId(ord.id);
     setCancelId(null);
+    setReturnId(null);
     if (tracking[ord.id]) return;
     try {
       const info = await trackOrderByNumber(ord.orderNumber);
@@ -291,10 +317,38 @@ export function DzoneMyOrders({ orders, loading, onChanged, notify, onBuyAgain }
     }
   };
 
+  const confirmReturn = async (ord) => {
+    setBusy(true);
+    setError('');
+    try {
+      await requestReturn(ord.id, returnReason, reason.trim());
+      notify?.('Return requested. We will get back to you soon.');
+      setReturnId(null);
+      setReason('');
+      onChanged?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not request the return.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const [invoiceId, setInvoiceId] = useState(null);
+  const saveInvoice = async (ord) => {
+    setInvoiceId(ord.id);
+    try {
+      await downloadInvoice(ord);
+    } catch (err) {
+      notify?.(err instanceof Error ? err.message : 'The invoice could not be downloaded.');
+    } finally {
+      setInvoiceId(null);
+    }
+  };
+
   return (
     <div className="dzo">
-      <small className="dzo-eyebrow">D-ZONE UNIFIED ORDERS</small>
-      <h2 className="dzo-title">My Orders (All Stores)</h2>
+      <small className="dzo-eyebrow">D-ZONE ORDERS</small>
+      <h2 className="dzo-title">My Orders</h2>
       {loading ? (
         <p className="dzo-muted">Loading orders…</p>
       ) : orders.length === 0 ? (
@@ -313,13 +367,18 @@ export function DzoneMyOrders({ orders, loading, onChanged, notify, onBuyAgain }
                       {STORE_NAMES[ord.store] || ord.store} • {when(ord.createdAt)} • {money(ord.total)}
                     </div>
                     <div className="dzo-muted">
-                      Payment: {ord.paymentMethod ? `${ord.paymentMethod} ` : ''}{label(ord.paymentStatus).toLowerCase()}
+                      {paymentText(ord)}
                     </div>
                   </div>
                   <StatusPill status={ord.orderStatus} text={statusLabel(ord)} />
                 </div>
 
                 {isAwaitingPayment(ord) && <AwaitingPaymentNote order={ord} failure={failures[ord.id]} />}
+                {ord.returnRequest && (
+                  <p className="dzo-muted">
+                    {RETURN_TEXT[ord.returnRequest.status]} {ord.returnRequest.adminNote}
+                  </p>
+                )}
                 {isPaymentExpired(ord) && (
                   <p className="dzo-muted">Payment was not received in time, so this order was cancelled.</p>
                 )}
@@ -344,6 +403,26 @@ export function DzoneMyOrders({ orders, loading, onChanged, notify, onBuyAgain }
                   <button type="button" className="dzo-btn" onClick={() => toggleTrack(ord)}>
                     {openId === ord.id ? 'Hide tracking' : 'Track'}
                   </button>
+                  {['CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(ord.orderStatus) && (
+                    <button type="button" className="dzo-btn" disabled={invoiceId === ord.id} onClick={() => saveInvoice(ord)}>
+                      {invoiceId === ord.id ? 'Downloading…' : 'Invoice'}
+                    </button>
+                  )}
+                  {ord.returnBy && (
+                    <button
+                      type="button"
+                      className="dzo-btn"
+                      onClick={() => {
+                        setReturnId(returnId === ord.id ? null : ord.id);
+                        setOpenId(null);
+                        setCancelId(null);
+                        setReason('');
+                        setError('');
+                      }}
+                    >
+                      Return
+                    </button>
+                  )}
                   {canCancel && (
                     <button
                       type="button"
@@ -351,6 +430,7 @@ export function DzoneMyOrders({ orders, loading, onChanged, notify, onBuyAgain }
                       onClick={() => {
                         setCancelId(cancelId === ord.id ? null : ord.id);
                         setOpenId(null);
+                        setReturnId(null);
                         setReason('');
                         setError('');
                       }}
@@ -385,6 +465,40 @@ export function DzoneMyOrders({ orders, loading, onChanged, notify, onBuyAgain }
                         disabled={busy}
                       >
                         {busy ? 'Cancelling…' : 'Yes, cancel'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {returnId === ord.id && (
+                  <div className="dzo-cancel">
+                    <p>
+                      Return <b>{ord.orderNumber}</b>? You can ask until {when(ord.returnBy)}. We will check your request and email you the
+                      next steps.
+                    </p>
+                    <div className="dz-form-field">
+                      <label htmlFor="dzoReturnReason">REASON</label>
+                      <select id="dzoReturnReason" value={returnReason} onChange={(e) => setReturnReason(e.target.value)}>
+                        {RETURN_REASONS.map((r) => (
+                          <option key={r}>{r}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <textarea
+                      rows={2}
+                      maxLength={400}
+                      aria-label="Details"
+                      placeholder="Which item, and what is wrong with it? (optional)"
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                    />
+                    {error && <p className="dzo-error">{error}</p>}
+                    <div className="dzo-actions">
+                      <button type="button" className="dzo-btn" onClick={() => setReturnId(null)} disabled={busy}>
+                        Keep order
+                      </button>
+                      <button type="button" className="dzo-btn dzo-btn-danger" onClick={() => confirmReturn(ord)} disabled={busy}>
+                        {busy ? 'Sending…' : 'Request return'}
                       </button>
                     </div>
                   </div>

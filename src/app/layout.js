@@ -2,6 +2,7 @@ import { Hanken_Grotesk, Plus_Jakarta_Sans, Playfair_Display, Inter, Barlow_Cond
 import OrganizationJsonLd from '@/components/seo/OrganizationJsonLd';
 import { SITE, getSiteUrl } from '@/lib/seo/site';
 
+// Only the fonts at the top of the D-Zone pages are fetched ahead; the others load where they are used.
 const hankenGrotesk = Hanken_Grotesk({
   subsets: ['latin'],
   weight: ['300', '400', '500', '600', '700', '800', '900'],
@@ -19,27 +20,31 @@ const fraunces = Fraunces({
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-jakarta'
+  variable: '--font-jakarta',
+  preload: false
 });
 
 const playfair = Playfair_Display({
   subsets: ['latin'],
   weight: ['500', '600', '700'],
   style: ['normal', 'italic'],
-  variable: '--font-playfair'
+  variable: '--font-playfair',
+  preload: false
 });
 
 const inter = Inter({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-inter'
+  variable: '--font-inter',
+  preload: false
 });
 
 const barlow = Barlow_Condensed({
   subsets: ['latin'],
   weight: ['500', '600', '700', '800', '900'],
   style: ['normal', 'italic'],
-  variable: '--font-barlow'
+  variable: '--font-barlow',
+  preload: false
 });
 
 export const metadata = {
@@ -64,9 +69,9 @@ export const metadata = {
   },
   robots: { index: true, follow: true },
   icons: {
-    icon: '/assets/favicon.png',
-    shortcut: '/assets/favicon.png',
-    apple: '/assets/favicon.png'
+    icon: '/assets/icon-192.png',
+    shortcut: '/favicon.ico',
+    apple: '/assets/icon-192.png'
   }
 };
 

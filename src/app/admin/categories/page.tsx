@@ -49,7 +49,8 @@ import {
 
 export default function AdminCategoriesPage() {
   const { notify } = useAffiliateStore();
-  const { selectedBrand, brandOptions } = useAdminBrand();
+  const { selectedBrand, brandOptions, can } = useAdminBrand();
+  const canEdit = can("catalog.write");
 
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [hasToken, setHasToken] = useState(false);
@@ -116,7 +117,7 @@ export default function AdminCategoriesPage() {
     } catch (err) {
       if (
         err instanceof CategoryApiError &&
-        (err.status === 401 || err.status === 403)
+        err.status === 401
       ) {
         handleAuthFailure();
         setError("Your admin session expired. Please sign in again.");
@@ -174,7 +175,7 @@ export default function AdminCategoriesPage() {
     } catch (err) {
       if (
         err instanceof CategoryApiError &&
-        (err.status === 401 || err.status === 403)
+        err.status === 401
       ) {
         handleAuthFailure();
       }
@@ -198,7 +199,7 @@ export default function AdminCategoriesPage() {
     } catch (err) {
       if (
         err instanceof CategoryApiError &&
-        (err.status === 401 || err.status === 403)
+        err.status === 401
       ) {
         handleAuthFailure();
       }
@@ -359,16 +360,18 @@ export default function AdminCategoriesPage() {
                 <LogOut className="w-3.5 h-3.5" />
                 Sign Out
               </Button>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setEditing(null);
-                  setFormOpen(true);
-                }}
-              >
-                <Plus className="w-4 h-4" />
-                Add Category
-              </Button>
+              {canEdit && (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setEditing(null);
+                    setFormOpen(true);
+                  }}
+                >
+                  <Plus className="w-4 h-4" />
+                  Add Category
+                </Button>
+              )}
             </>
           ) : (
             <Button variant="primary" onClick={() => setLoginOpen(true)}>
@@ -467,7 +470,7 @@ export default function AdminCategoriesPage() {
           {/* Table */}
           <DataTable
             data={categories}
-            columns={columns}
+            columns={canEdit ? columns : columns.filter((c) => c.key !== "actions")}
             rowKey={(row) => row.id}
             loading={loading}
             emptyTitle="No categories found"

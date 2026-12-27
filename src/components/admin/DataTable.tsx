@@ -78,7 +78,7 @@ export function DataTable<T>({
   return (
     <Card className="overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
+        <table className="dz-stack w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-[#E5E7EB] bg-[#F8F9FA]">
               {columns.map((col) => (
@@ -141,6 +141,7 @@ export function DataTable<T>({
                   {columns.map((col) => (
                     <td
                       key={col.key}
+                      data-label={col.header}
                       className={cn(
                         "px-4 py-3.5 text-[#111111] align-middle",
                         col.align === "right" && "text-right",

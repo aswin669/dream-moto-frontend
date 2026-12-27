@@ -6,6 +6,7 @@ import { DZONE_INFO } from '../data/dzoneInfo';
 import { getPublicBestsellers, getPublicProducts, loadWithCache } from '@/lib/publicApi';
 import {
   clearCustomerSession,
+  forgotPassword,
   getCustomerToken,
   getCustomerUser,
   loginCustomer,
@@ -13,7 +14,7 @@ import {
 } from '@/lib/customerAuth';
 import { needsOptions } from '@/lib/productOptions';
 import { checkPincode, createOrder, getMyOrders, quoteShipping } from '@/lib/ordersApi';
-import { lastPaymentFailure, payCheckoutOnline } from '@/lib/paymentsApi';
+import { lastPaymentFailure, onlinePaymentsEnabled, payCheckoutOnline } from '@/lib/paymentsApi';
 import { captureReferral, getReferral } from '@/lib/affiliateRef';
 import {
   addCartItem,
@@ -37,7 +38,7 @@ import DzoneShop from './DzoneShop';
 import { HeartIcon } from './DzoneShopSections';
 import DzoneAccount from './DzoneAccount';
 import { listAddresses } from '@/lib/accountApi';
-import { AwaitingPaymentNote, DzoneTrackOrder, isAwaitingPayment, payByText, statusLabel } from './DzoneOrders';
+import { AwaitingPaymentNote, DzoneTrackOrder, STORE_NAMES, isAwaitingPayment, payByText, paymentText, statusLabel } from './DzoneOrders';
 
 const money = (n) => {
   const num = Number(n || 0);
@@ -94,6 +95,8 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authName, setAuthName] = useState('');
+  const [authPhone, setAuthPhone] = useState('');
+  const [authNote, setAuthNote] = useState('');
   const [authError, setAuthError] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
   const [myOrders, setMyOrders] = useState([]);
@@ -102,6 +105,9 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
   const [checkoutError, setCheckoutError] = useState('');
   const [checkoutResult, setCheckoutResult] = useState(null);
   const [payMethod, setPayMethod] = useState('ONLINE');
+  // Online payment is offered only once the shop has set it up.
+  const [onlinePay, setOnlinePay] = useState(true);
+  const onlineRef = useRef(true);
   // Courier check for the typed pincode: null until six digits are entered.
   const [pinCheck, setPinCheck] = useState(null);
   const pinSeq = useRef(0);
@@ -121,7 +127,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
       .then((r) => {
         if (seq !== pinSeq.current) return;
         setPinCheck(r);
-        if (!r.codAvailable) setPayMethod('ONLINE');
+        if (!r.codAvailable && onlineRef.current) setPayMethod('ONLINE');
       })
       .catch(() => {
         if (seq === pinSeq.current) setPinCheck(null);
@@ -129,6 +135,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
   };
   const pinBlocked = !!pinCheck && !pinCheck.loading && pinCheck.checked && !pinCheck.deliverable;
   const codBlocked = !!pinCheck && !pinCheck.loading && pinCheck.checked && !pinCheck.codAvailable;
+  const noPayment = codBlocked && !onlinePay;
   const [paying, setPaying] = useState(false);
   // Why the last payment attempt for the shown checkout failed.
   const [payFailure, setPayFailure] = useState('');
@@ -173,33 +180,11 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
   // The shop is an overlay on this page, but it has its own address: /shop.
   const [shopOpen, setShopOpen] = useState(startInShop);
   const [shopProduct, setShopProduct] = useState(initialShopProduct);
-  // True when opening the shop added the /shop history entry, so closing can step back over it.
-  const shopPushedRef = useRef(false);
   const openShop = (product = null) => {
     setShopProduct(product);
     setShopOpen(true);
     if (window.location.pathname !== SHOP_PATH) {
       window.history.pushState({ dzShop: true }, '', SHOP_PATH);
-      shopPushedRef.current = true;
-    }
-  };
-  const closeShop = () => {
-    setShopOpen(false);
-    setShopProduct(null);
-    const path = window.location.pathname;
-    if (!isShopPath(path)) return;
-    if (path !== SHOP_PATH) {
-      // Closed from a product page: go straight to the home page.
-      shopPushedRef.current = false;
-      window.history.replaceState(null, '', '/');
-      return;
-    }
-    if (shopPushedRef.current) {
-      shopPushedRef.current = false;
-      window.history.back();
-    } else {
-      // Landed on /shop directly: swap the address for the home page.
-      window.history.replaceState(null, '', '/');
     }
   };
   // Back and Forward open and close the shop.
@@ -209,10 +194,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
     const onPop = () => {
       const inShop = isShopPath(window.location.pathname);
       setShopOpen(inShop);
-      if (!inShop) {
-        setShopProduct(null);
-        shopPushedRef.current = false;
-      }
+      if (!inShop) setShopProduct(null);
     };
     window.addEventListener('popstate', onPop);
     return () => {
@@ -226,6 +208,9 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
   const [cartOpen, setCartOpen] = useState(false);
   const [modalMode, setModalMode] = useState(null); // { type: 'story' | 'enquiry' | 'info', title?, key? }
   const [toastMsg, setToastMsg] = useState('');
+  // The words stay while the message fades out; an empty box would show otherwise.
+  const lastToast = useRef('');
+  if (toastMsg) lastToast.current = toastMsg;
 
   // ?ref=CODE from an influencer link: record the visit and keep it for checkout.
   useEffect(() => {
@@ -251,7 +236,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
         price,
         oldPrice,
         discount,
-        image: p.image || '/assets/store-all-dzone.png',
+        image: p.image || '/assets/store-all-dzone.webp',
       };
     };
 
@@ -292,7 +277,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
               stars: Math.max(1, Math.min(5, Number(r.rating) || 5)),
               quote: `"${r.comment || r.title || ''}"`,
               name: `${author} - Customer`,
-              avatar: '/assets/store-all-dzone.png',
+              avatar: '/assets/store-all-dzone.webp',
             };
           })
         );
@@ -314,8 +299,8 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
       color: it.color || undefined,
       unitPrice: Number(it.unitPrice ?? it.product?.price ?? 0),
       name: it.product?.name || '',
-      image: it.product?.image || '/assets/store-all-dzone.png',
-      brand: (it.store || it.product?.store) === 'dream-decore' ? 'DREAMS DECORE' : 'DREAM MOTO',
+      image: it.product?.image || '/assets/store-all-dzone.webp',
+      brand: { 'dream-decore': 'DECORE DREAMS', 'dream-moto': 'DREAM MOTO' }[it.store || it.product?.store] || 'D-ZONE',
     }));
     setCart(mapped);
     setServerSubtotal(typeof serverCart.subtotal === 'number' ? serverCart.subtotal : null);
@@ -448,6 +433,12 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
   useEffect(() => {
     if (!checkoutOpen || !getCustomerToken()) return;
     let active = true;
+    onlinePaymentsEnabled().then((on) => {
+      if (!active) return;
+      onlineRef.current = on;
+      setOnlinePay(on);
+      if (!on) setPayMethod('COD');
+    });
     listAddresses()
       .then((list) => {
         if (!active || !Array.isArray(list) || !list.length) return;
@@ -542,6 +533,17 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
     setPinCheck(null);
     setQuotePin('');
   };
+
+  // Escape closes the open window, and only that: the customer stays in their store.
+  useEffect(() => {
+    if (!cartOpen && !modalMode) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') closeOverlays();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartOpen, modalMode]);
 
   const totalCartItems = cart.reduce((sum, item) => sum + item.qty, 0);
   const cartSubtotal =
@@ -726,7 +728,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
       {/* SECTION 1: HERO */}
       <section className="dh-hero" id="top">
         <img
-          src="/assets/hero-showcase.png"
+          src="/assets/hero-showcase.webp"
           alt="D-ZONE Motorcycle Gear and Home Essentials Showcase"
           className="dh-hero-bg"
         />
@@ -796,6 +798,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
               displayedProducts.map((p) => {
                 const saved = wishlist.includes(p.id);
                 const needsChoice = needsOptions(p.raw);
+                const soldOut = Number(p.raw.stock ?? 1) <= 0;
                 return (
                   <article
                     key={p.id}
@@ -828,6 +831,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                       <button
                         type="button"
                         className="dh-card-cart"
+                        disabled={soldOut}
                         onClick={(e) => {
                           e.stopPropagation();
                           // Products with sizes or colours need a choice first.
@@ -835,7 +839,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                           else addToCart(p);
                         }}
                       >
-                        {needsChoice ? 'Choose Options' : 'Add to Cart'}
+                        {soldOut ? 'Sold Out' : needsChoice ? 'Choose Options' : 'Add to Cart'}
                       </button>
                     </div>
                   </article>
@@ -866,7 +870,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
               className="dh-store dh-store-all"
               onClick={(e) => { e.preventDefault(); openShop(); }}
             >
-              <img src={`${HOME}/store-all.png`} alt="" className="dh-store-bg" />
+              <img src={`${HOME}/store-all.webp`} alt="" loading="lazy" className="dh-store-bg" />
               <span className="dh-store-shade" />
               <img src={`${HOME}/logo-header.svg`} width="176" height="32" alt="D-ZONE" className="dh-store-logo" />
               <h3>All Products in<br />One Place</h3>
@@ -882,7 +886,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
 
             <div className="dh-stores-col">
               <a href="/dream-moto-store" className="dh-store dh-store-small">
-                <img src={`${HOME}/store-moto.png`} alt="" className="dh-store-bg" />
+                <img src={`${HOME}/store-moto.webp`} alt="" loading="lazy" className="dh-store-bg" />
                 <span className="dh-store-shade" />
                 <img
                   src={`${HOME}/logo-dream-moto.svg`}
@@ -898,7 +902,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
               </a>
 
               <a href="/dream-decore" className="dh-store dh-store-small">
-                <img src={`${HOME}/store-decore.png`} alt="" className="dh-store-bg" />
+                <img src={`${HOME}/store-decore.webp`} alt="" loading="lazy" className="dh-store-bg" />
                 <span className="dh-store-shade" />
                 <img
                   src={`${HOME}/logo-decore-dreams.svg`}
@@ -933,7 +937,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
 
           <div className="dh-mfg">
             <div className="dh-mfg-photo">
-              <img src={`${HOME}/manufacturing-floor.png`} alt="Dream Plastics in-house manufacturing floor" />
+              <img src={`${HOME}/manufacturing-floor.webp`} alt="Dream Plastics in-house manufacturing floor" loading="lazy" />
             </div>
             <div className="dh-mfg-panel">
               <span className="dh-mfg-eyebrow">OUR MANUFACTURING</span>
@@ -1035,7 +1039,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
 
           <div className="dh-partner" id="business">
             <div className="dh-partner-bg">
-              <img src={`${HOME}/partner-banner.png`} alt="" />
+              <img src={`${HOME}/partner-banner.webp`} alt="" loading="lazy" />
             </div>
             <div className="dh-partner-text">
               <h2>Partner with US</h2>
@@ -1064,7 +1068,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
         <DzoneShop
           initialProduct={shopProduct}
           initialReviews={initialReviews}
-          onClose={closeShop}
+          covered={Boolean(cartOpen || modalMode)}
           openModal={setModalMode}
           onSubscribed={() => showToast("Subscribed to D-Zone launches & offers!")}
           onAdd={addToCart}
@@ -1109,7 +1113,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
             cart.map((line) => {
               const p = bestsellers.find((item) => item.id === line.id);
               const title = line.name || p?.name;
-              const img = line.image || p?.image || '/assets/store-all-dzone.png';
+              const img = line.image || p?.image || '/assets/store-all-dzone.webp';
               const brand = line.brand || p?.brand || 'D-ZONE';
               const price = line.unitPrice ?? p?.price ?? 0;
               if (!title) return null;
@@ -1155,7 +1159,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
               onClick={(e) => {
                 e.preventDefault();
                 closeOverlays();
-                if (shopOpen) closeShop();
+                if (shopOpen) return; // already among this store's products
                 setTimeout(() => document.getElementById('featured')?.scrollIntoView({ behavior: 'smooth' }), 60);
               }}
             >
@@ -1230,7 +1234,8 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
             </small>
             <h2 style={{ margin: '6px 0 12px', fontSize: 24 }}>Everyday Products for a Better Lifestyle</h2>
             <img
-              src="/assets/manufacturing-dream-plastics.png"
+              src="/assets/manufacturing-dream-plastics.webp"
+              loading="lazy"
               alt="Dream Plastics Manufacturing"
               style={{ width: '100%', height: 200, objectFit: 'cover', borderRadius: 8, marginBottom: 14 }}
             />
@@ -1278,8 +1283,8 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
               }}
             >
               <div className="dz-form-field">
-                <label>DIVISION / TOPIC</label>
-                <select name="subject" defaultValue="Distribution & Retail Partnership">
+                <label htmlFor="dzFDivisionTopic">DIVISION / TOPIC</label>
+                <select id="dzFDivisionTopic" name="subject" defaultValue="Distribution & Retail Partnership">
                   <option>Distribution &amp; Retail Partnership</option>
                   <option>Dream Plastics OEM / Bulk Manufacturing</option>
                   <option>Dream Moto Accessories</option>
@@ -1288,16 +1293,16 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                 </select>
               </div>
               <div className="dz-form-field">
-                <label>YOUR NAME *</label>
-                <input name="name" required placeholder="e.g. Rahul Sharma" />
+                <label htmlFor="dzFYourName">YOUR NAME *</label>
+                <input id="dzFYourName" name="name" required placeholder="e.g. Rahul Sharma" />
               </div>
               <div className="dz-form-field">
-                <label>WORK EMAIL *</label>
-                <input name="email" type="email" required placeholder="name@company.com" />
+                <label htmlFor="dzFWorkEmail">WORK EMAIL *</label>
+                <input id="dzFWorkEmail" name="email" type="email" required placeholder="name@company.com" />
               </div>
               <div className="dz-form-field">
-                <label>MESSAGE *</label>
-                <textarea name="message" rows={3} required placeholder="Share order quantity, city, or requirement details..." />
+                <label htmlFor="dzFMessage">MESSAGE *</label>
+                <textarea id="dzFMessage" name="message" rows={3} required placeholder="Share order quantity, city, or requirement details..." />
               </div>
               <button type="submit" className="dz-btn-primary" style={{ width: '100%', justifyContent: 'center', border: 0 }}>
                 <span>Submit Request</span>
@@ -1348,7 +1353,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
             ) : (
               <div>
                 <h2 style={{ margin: '6px 0 12px', fontSize: 22 }}>
-                  {authTab === 'login' ? 'Sign In' : 'Create Account'}
+                  {{ login: 'Sign In', register: 'Create Account', forgot: 'Reset Password' }[authTab]}
                 </h2>
                 <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
                   <button
@@ -1368,8 +1373,9 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                     Register
                   </button>
                 </div>
+                {authNote && <p role="status" style={{ color: '#7ddc9b', fontSize: 13, margin: '0 0 12px' }}>{authNote}</p>}
                 {authError && (
-                  <div style={{ background: 'rgba(237,31,36,0.12)', border: '1px solid #ed1f24', color: '#ff8b8e', padding: '8px 10px', borderRadius: 6, fontSize: 12, marginBottom: 12 }}>
+                  <div role="alert" style={{ background: 'rgba(237,31,36,0.12)', border: '1px solid #ed1f24', color: '#ff8b8e', padding: '8px 10px', borderRadius: 6, fontSize: 12, marginBottom: 12 }}>
                     {authError}
                   </div>
                 )}
@@ -1377,12 +1383,18 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                   onSubmit={async (e) => {
                     e.preventDefault();
                     setAuthError('');
+                    setAuthNote('');
                     setAuthSubmitting(true);
                     try {
+                      if (authTab === 'forgot') {
+                        await forgotPassword(authEmail);
+                        setAuthNote('If this email has an account, a reset link is on its way. Check your inbox.');
+                        return;
+                      }
                       const session =
                         authTab === 'login'
                           ? await loginCustomer({ email: authEmail, password: authPassword })
-                          : await registerCustomer({ email: authEmail, password: authPassword, name: authName });
+                          : await registerCustomer({ email: authEmail, password: authPassword, name: authName, phone: authPhone });
                       setCustomerUser(session.user);
                       setAuthPassword('');
                       mergeCart(
@@ -1417,21 +1429,65 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                 >
                   {authTab === 'register' && (
                     <div className="dz-form-field">
-                      <label>FULL NAME *</label>
-                      <input required value={authName} onChange={(e) => setAuthName(e.target.value)} placeholder="Aarav Rider" />
+                      <label htmlFor="dzFFullName">FULL NAME *</label>
+                      <input id="dzFFullName" required value={authName} onChange={(e) => setAuthName(e.target.value)} placeholder="Your full name" />
                     </div>
                   )}
                   <div className="dz-form-field">
-                    <label>EMAIL *</label>
-                    <input type="email" required value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} placeholder="rider@dzone.test" />
+                    <label htmlFor="dzFEmail">EMAIL *</label>
+                    <input id="dzFEmail" type="email" required value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} placeholder="you@example.com" />
                   </div>
-                  <div className="dz-form-field">
-                    <label>PASSWORD *</label>
-                    <input type="password" required value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} placeholder="••••••••" />
-                  </div>
+                  {authTab === 'register' && (
+                    <div className="dz-form-field">
+                      <label htmlFor="dzAuthPhone">MOBILE NUMBER</label>
+                      <input
+                        id="dzAuthPhone"
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        maxLength={20}
+                        value={authPhone}
+                        onChange={(e) => setAuthPhone(e.target.value)}
+                        placeholder="10-digit mobile number"
+                      />
+                    </div>
+                  )}
+                  {authTab !== 'forgot' && (
+                    <div className="dz-form-field">
+                      <label htmlFor="dzAuthPassword">PASSWORD *</label>
+                      <input
+                        id="dzAuthPassword"
+                        type="password"
+                        required
+                        minLength={authTab === 'register' ? 8 : undefined}
+                        autoComplete={authTab === 'register' ? 'new-password' : 'current-password'}
+                        value={authPassword}
+                        onChange={(e) => setAuthPassword(e.target.value)}
+                        placeholder={authTab === 'register' ? 'At least 8 characters' : '••••••••'}
+                      />
+                    </div>
+                  )}
                   <button type="submit" disabled={authSubmitting} className="dz-btn-primary" style={{ width: '100%', justifyContent: 'center', border: 0 }}>
-                    <span>{authSubmitting ? 'Please wait...' : authTab === 'login' ? 'Sign In' : 'Create Account'}</span>
+                    <span>
+                      {authSubmitting
+                        ? 'Please wait...'
+                        : { login: 'Sign In', register: 'Create Account', forgot: 'Send reset link' }[authTab]}
+                    </span>
                   </button>
+                  {authTab !== 'register' && (
+                    <button
+                      type="button"
+                      className="dzo-link"
+                      style={{ background: 'none', border: 0, padding: '12px 0 0', cursor: 'pointer' }}
+                      onClick={() => {
+                        setAuthTab(authTab === 'login' ? 'forgot' : 'login');
+                        setAuthError('');
+                        setAuthNote('');
+                      }}
+                    >
+                      {authTab === 'login' ? 'Forgot password?' : 'Back to sign in'}
+                    </button>
+                  )}
                 </form>
               </div>
             )}
@@ -1472,15 +1528,14 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                   {(checkoutResult.orders || []).some(isAwaitingPayment) ? 'Complete your payment' : 'Order Confirmed!'}
                 </h2>
                 <p style={{ color: '#aaa', fontSize: 12.5, margin: '0 0 12px' }}>
-                  Checkout ID: <strong style={{ color: '#fff' }}>{checkoutResult.checkoutId}</strong> • Grand Total:{' '}
+                  Total:{' '}
                   <strong style={{ color: '#fff' }}>{money(checkoutResult.grandTotal)}</strong>
                 </p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
                   {(checkoutResult.orders || []).map((ord) => (
                     <div key={ord.id} style={{ border: '1px solid #2b2b2b', borderRadius: 8, padding: 10, background: '#141414', fontSize: 12 }}>
-                      <strong>{ord.orderNumber}</strong> ({ord.store}) — {money(ord.total)} •{' '}
-                      {String(statusLabel(ord) || '').replace(/_/g, ' ')} • {ord.paymentMethod}{' '}
-                      {String(ord.paymentStatus || '').toLowerCase()}
+                      <strong>{ord.orderNumber}</strong> ({STORE_NAMES[ord.store] || ord.store}) — {money(ord.total)} •{' '}
+                      {String(statusLabel(ord) || '').replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())} • {paymentText(ord)}
                       <button
                         type="button"
                         className="dzo-btn"
@@ -1526,11 +1581,16 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                     e.preventDefault();
                     if (couponInput.trim() && !activeCoupon) {
                       setCouponError('Press Apply to use this coupon, or clear the box to order without it.');
+                      setCheckoutError('');
                       return;
                     }
                     setCheckoutError('');
-                    setCheckoutSubmitting(true);
                     const fd = new FormData(e.currentTarget);
+                    if (!/^[1-9]\d{5}$/.test(String(fd.get('postalCode') || '').replace(/\s/g, ''))) {
+                      setCheckoutError('Please enter a valid 6-digit pincode.');
+                      return;
+                    }
+                    setCheckoutSubmitting(true);
                     const paymentMethod = String(fd.get('paymentMethod') || 'ONLINE');
                     try {
                       const result = await createOrder({
@@ -1548,6 +1608,10 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                         paymentMethod,
                         couponCode: activeCoupon?.code,
                         affiliate: getReferral(),
+                        // What the lines add up to on screen, if the server priced them all.
+                        expectedSubtotal: cart.every((l) => Number.isFinite(l.unitPrice))
+                          ? Number(cart.reduce((sum, l) => sum + l.unitPrice * l.qty, 0).toFixed(2))
+                          : undefined,
                         items: orderItems,
                       });
                       setCheckoutResult(result);
@@ -1556,9 +1620,13 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                       setCart([]);
                       setServerSubtotal(0);
                       clearServerCart().catch(() => {});
-                      showToast(`Order ${result.checkoutId} placed!`);
+                      showToast(`Order ${result.orders?.[0]?.orderNumber || ''} placed!`);
                       if (paymentMethod === 'ONLINE') payForCheckout(result);
                     } catch (err) {
+                      if (err?.code === 'PRICE_CHANGED') {
+                        // The coupon was checked for the old total, so it has to be applied again.
+                        await getCart().then(syncServerCart).catch(() => {});
+                      }
                       setCheckoutError(err instanceof Error ? err.message : 'Checkout failed.');
                     } finally {
                       setCheckoutSubmitting(false);
@@ -1566,20 +1634,20 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                   }}
                 >
                   <div className="dz-form-field">
-                    <label>FULL NAME *</label>
-                    <input name="customerName" required defaultValue={checkoutAddr?.name || customerUser?.name || ''} placeholder="Aarav Rider" />
+                    <label htmlFor="dzFFullName2">FULL NAME *</label>
+                    <input id="dzFFullName2" name="customerName" required defaultValue={checkoutAddr?.name || customerUser?.name || ''} placeholder="Your full name" />
                   </div>
                   <div className="dz-form-field">
-                    <label>EMAIL *</label>
-                    <input name="customerEmail" type="email" required defaultValue={customerUser?.email || ''} placeholder="rider@dzone.test" />
+                    <label htmlFor="dzFEmail2">EMAIL *</label>
+                    <input id="dzFEmail2" name="customerEmail" type="email" required defaultValue={customerUser?.email || ''} placeholder="you@example.com" />
                   </div>
                   <div className="dz-form-field">
-                    <label>PHONE *</label>
-                    <input name="customerPhone" required defaultValue={checkoutAddr?.phone || customerUser?.phone || ''} placeholder="+919876543210" />
+                    <label htmlFor="dzFPhone">PHONE *</label>
+                    <input id="dzFPhone" name="customerPhone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} required defaultValue={checkoutAddr?.phone || customerUser?.phone || ''} placeholder="10-digit mobile number" />
                   </div>
                   <div className="dz-form-field">
-                    <label>ADDRESS LINE 1 *</label>
-                    <input
+                    <label htmlFor="dzFAddressLine">ADDRESS LINE 1 *</label>
+                    <input id="dzFAddressLine"
                       name="line1"
                       required
                       defaultValue={checkoutAddr ? [checkoutAddr.line1, checkoutAddr.line2].filter(Boolean).join(', ') : ''}
@@ -1588,16 +1656,16 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                   </div>
                   <div className="dz-form-row3">
                     <div className="dz-form-field">
-                      <label>CITY *</label>
-                      <input name="city" required defaultValue={checkoutAddr?.city || ''} placeholder="Bengaluru" />
+                      <label htmlFor="dzFCity">CITY *</label>
+                      <input id="dzFCity" name="city" required defaultValue={checkoutAddr?.city || ''} placeholder="Bengaluru" />
                     </div>
                     <div className="dz-form-field">
-                      <label>STATE *</label>
-                      <input name="state" required defaultValue={checkoutAddr?.state || ''} placeholder="KA" />
+                      <label htmlFor="dzFState">STATE *</label>
+                      <input id="dzFState" name="state" required defaultValue={checkoutAddr?.state || ''} placeholder="KA" />
                     </div>
                     <div className="dz-form-field">
-                      <label>PINCODE *</label>
-                      <input
+                      <label htmlFor="dzFPincode">PINCODE *</label>
+                      <input id="dzFPincode"
                         name="postalCode"
                         required
                         defaultValue={checkoutAddr?.postalCode || ''}
@@ -1614,7 +1682,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                       style={{
                         fontSize: 12,
                         margin: '-4px 0 10px',
-                        color: pinCheck.loading ? '#aaa' : pinBlocked ? '#ff8b8e' : '#7ddc9b',
+                        color: pinCheck.loading ? '#aaa' : pinBlocked || noPayment ? '#ff8b8e' : '#7ddc9b',
                       }}
                     >
                       {pinCheck.loading
@@ -1624,16 +1692,20 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                           : pinCheck.checked
                             ? 'We deliver here' +
                               (pinCheck.etaDays ? ' in about ' + pinCheck.etaDays + ' day' + (pinCheck.etaDays === 1 ? '' : 's') : '') +
-                              (codBlocked ? '. Cash on delivery is not available; please pay online.' : '.')
+                              (noPayment
+                                ? ', but cash on delivery is not available there and online payment is not open yet.'
+                                : codBlocked
+                                  ? '. Cash on delivery is not available; please pay online.'
+                                  : '.')
                             : null}
                     </div>
                   )}
                   <div className="dz-form-field">
-                    <label>PAYMENT METHOD</label>
-                    <select name="paymentMethod" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
-                      <option value="ONLINE">ONLINE</option>
+                    <label htmlFor="dzPayMethod">PAYMENT METHOD</label>
+                    <select id="dzPayMethod" name="paymentMethod" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
+                      {onlinePay && <option value="ONLINE">Pay online (UPI, cards, net banking)</option>}
                       <option value="COD" disabled={codBlocked}>
-                        {codBlocked ? 'COD (not available here)' : 'COD'}
+                        {codBlocked ? 'Cash on delivery (not available here)' : 'Cash on delivery'}
                       </option>
                     </select>
                   </div>
@@ -1698,7 +1770,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                       <span>{money(checkoutTotal)}</span>
                     </div>
                   </div>
-                  <button type="submit" disabled={checkoutSubmitting || pinBlocked || couponChecking} className="dz-btn-primary" style={{ width: '100%', justifyContent: 'center', border: 0 }}>
+                  <button type="submit" disabled={checkoutSubmitting || pinBlocked || noPayment || couponChecking} className="dz-btn-primary" style={{ width: '100%', justifyContent: 'center', border: 0 }}>
                     <span>{checkoutSubmitting ? 'Placing Order...' : `Place Order (${money(checkoutTotal)})`}</span>
                   </button>
                 </form>
@@ -1709,7 +1781,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
       </div>
 
       {/* TOAST */}
-      <div className={`dz-toast ${toastMsg ? 'show' : ''}`}>{toastMsg}</div>
+      <div className={`dz-toast ${toastMsg ? 'show' : ''}`}>{toastMsg || lastToast.current}</div>
     </div>
   );
 }

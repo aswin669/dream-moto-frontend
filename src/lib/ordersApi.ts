@@ -82,6 +82,26 @@ export async function cancelMyOrder(id: string, reason: string): Promise<Order> 
   );
 }
 
+/** Asks to send a delivered order back. */
+export async function requestReturn(id: string, reason: string, details?: string): Promise<void> {
+  await orderRequest(
+    `/api/orders/${encodeURIComponent(id)}/return`,
+    { method: "POST", body: JSON.stringify({ reason, details: details || undefined }) },
+    true
+  );
+}
+
+/** Saves the order's invoice (PDF) to the customer's device. */
+export async function downloadInvoice(order: Pick<Order, "id" | "orderNumber">): Promise<void> {
+  const res = await customerFetch(`/api/orders/${encodeURIComponent(order.id)}/invoice`);
+  if (!res.ok) throw buildApiError(res.status, await res.json().catch(() => null));
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(await res.blob());
+  link.download = `invoice-${order.orderNumber}.pdf`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+
 export interface PincodeCheck {
   pincode: string;
   deliverable: boolean;

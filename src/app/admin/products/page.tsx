@@ -55,7 +55,8 @@ import type { Product, ProductListMeta, ProductStatus } from "@/types/product";
 
 export default function AdminProductsPage() {
   const { notify } = useAffiliateStore();
-  const { selectedBrand, brandOptions } = useAdminBrand();
+  const { selectedBrand, brandOptions, can } = useAdminBrand();
+  const canEdit = can("catalog.write");
 
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [hasToken, setHasToken] = useState(false);
@@ -165,7 +166,7 @@ export default function AdminProductsPage() {
     } catch (err) {
       if (
         err instanceof CategoryApiError &&
-        (err.status === 401 || err.status === 403)
+        err.status === 401
       ) {
         handleAuthFailure();
         setError("Your admin session expired. Please sign in again.");
@@ -234,7 +235,7 @@ export default function AdminProductsPage() {
     } catch (err) {
       if (
         err instanceof CategoryApiError &&
-        (err.status === 401 || err.status === 403)
+        err.status === 401
       ) {
         handleAuthFailure();
       }
@@ -256,7 +257,7 @@ export default function AdminProductsPage() {
     } catch (err) {
       if (
         err instanceof CategoryApiError &&
-        (err.status === 401 || err.status === 403)
+        err.status === 401
       ) {
         handleAuthFailure();
       }
@@ -308,7 +309,7 @@ export default function AdminProductsPage() {
     } catch (err) {
       if (
         err instanceof CategoryApiError &&
-        (err.status === 401 || err.status === 403)
+        err.status === 401
       ) {
         handleAuthFailure();
       }
@@ -422,10 +423,10 @@ export default function AdminProductsPage() {
       sortValue: (row) => row.price,
       render: (row) => (
         <div>
-          <div className="font-semibold text-[#111111]">{row.price}</div>
+          <div className="font-semibold text-[#111111]">₹{row.price.toLocaleString("en-IN")}</div>
           {row.oldPrice ? (
             <div className="text-[11px] text-[#9CA3AF] line-through">
-              {row.oldPrice}
+              ₹{row.oldPrice.toLocaleString("en-IN")}
             </div>
           ) : null}
         </div>
@@ -467,7 +468,7 @@ export default function AdminProductsPage() {
       align: "right",
       render: (row) => (
         <div className="inline-flex items-center justify-end gap-1">
-          <Button
+          {canEdit && <Button
             size="sm"
             variant="ghost"
             title={row.isFeatured ? "Unfeature" : "Feature product"}
@@ -478,16 +479,16 @@ export default function AdminProductsPage() {
                 row.isFeatured ? "fill-amber-400 text-amber-500" : ""
               }`}
             />
-          </Button>
-          <Button
+          </Button>}
+          {canEdit && <Button
             size="sm"
             variant="ghost"
             title="Update stock"
             onClick={() => setStockTarget(row)}
           >
             <Boxes className="w-3.5 h-3.5" />
-          </Button>
-          <Button
+          </Button>}
+          {canEdit && <><Button
             size="sm"
             variant="ghost"
             title="Edit product"
@@ -503,7 +504,7 @@ export default function AdminProductsPage() {
             onClick={() => setDeleting(row)}
           >
             <Trash2 className="w-3.5 h-3.5" />
-          </Button>
+          </Button></>}
         </div>
       ),
     },
@@ -534,16 +535,18 @@ export default function AdminProductsPage() {
                 <LogOut className="w-3.5 h-3.5" />
                 Sign Out
               </Button>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setEditing(null);
-                  setFormOpen(true);
-                }}
-              >
-                <Plus className="w-4 h-4" />
-                Add Product
-              </Button>
+              {canEdit && (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setEditing(null);
+                    setFormOpen(true);
+                  }}
+                >
+                  <Plus className="w-4 h-4" />
+                  Add Product
+                </Button>
+              )}
             </>
           ) : (
             <Button variant="primary" onClick={() => setLoginOpen(true)}>
@@ -691,7 +694,7 @@ export default function AdminProductsPage() {
           )}
 
           {/* Bulk storefront assignment */}
-          <Card className="p-3 flex flex-wrap items-center gap-2 text-xs">
+          {canEdit && <Card className="p-3 flex flex-wrap items-center gap-2 text-xs">
             <label className="inline-flex items-center gap-2 cursor-pointer text-[#4B5563]">
               <input
                 type="checkbox"
@@ -742,7 +745,7 @@ export default function AdminProductsPage() {
                 Remove from storefront
               </Button>
             </div>
-          </Card>
+          </Card>}
 
           {bulkErrors.length > 0 && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 space-y-1">
@@ -771,7 +774,7 @@ export default function AdminProductsPage() {
 
           <DataTable
             data={products}
-            columns={columns}
+            columns={canEdit ? columns : columns.filter((c) => c.key !== "select")}
             rowKey={(row) => row.id}
             pageSize={20}
             loading={loading}

@@ -4,12 +4,10 @@ import type { CategoryStore } from "@/types/category";
 
 export interface AnalyticsOverview {
   totalRevenue?: number;
-  totalOrders?: number;
-  totalCustomers?: number;
-  totalProducts?: number;
+  ordersCount?: number;
+  customersCount?: number;
   lowStockCount?: number;
-  averageOrderValue?: number;
-  dailySeries?: Array<{ date: string; revenue: number; orders: number }>;
+  avgOrderValue?: number;
   [key: string]: unknown;
 }
 
@@ -54,6 +52,10 @@ export async function getAdminAnalyticsOverview(query?: {
     { method: "GET" },
     true
   );
+}
+
+export async function subscribeNewsletter(email: string, store: CategoryStore): Promise<void> {
+  await acRequest("/api/newsletter", { method: "POST", body: JSON.stringify({ email, store }) });
 }
 
 export async function submitContactForm(payload: {
@@ -284,3 +286,16 @@ export async function globalAdminSearch(query: {
     true
   );
 }
+
+export interface NewsletterSubscriber {
+  id: string;
+  email: string;
+  store: CategoryStore;
+  createdAt: string;
+}
+
+export const listNewsletterSubscribers = (store?: CategoryStore) =>
+  acRequest<NewsletterSubscriber[]>(`/api/admin/newsletter${store ? `?store=${store}` : ""}`, { method: "GET" }, true);
+
+export const deleteNewsletterSubscriber = (id: string) =>
+  acRequest<{ id: string }>(`/api/admin/newsletter/${encodeURIComponent(id)}`, { method: "DELETE" }, true);

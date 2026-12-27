@@ -254,3 +254,38 @@ export function saveBlob(blob: Blob, filename: string): void {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export type ReturnDecision = "APPROVED" | "REJECTED" | "COMPLETED";
+
+export interface AdminReturn {
+  id: string;
+  orderId: string;
+  reason: string;
+  details: string | null;
+  status: "REQUESTED" | ReturnDecision;
+  adminNote: string | null;
+  createdAt: string;
+  order: {
+    orderNumber: string;
+    store: CategoryStore;
+    customerName: string;
+    customerEmail: string;
+    customerPhone: string;
+    total: number;
+    paymentStatus: string;
+  };
+}
+
+export async function listAdminReturns(query: { store?: CategoryStore; status?: string }): Promise<AdminReturn[]> {
+  const params = new URLSearchParams();
+  if (query.store) params.set("store", query.store);
+  if (query.status) params.set("status", query.status);
+  return (await adminOrderRequest<AdminReturn[]>(`/api/admin/returns?${params}`)).data;
+}
+
+export async function decideReturn(id: string, status: ReturnDecision, note?: string): Promise<void> {
+  await adminOrderRequest(`/api/admin/returns/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status, note: note || null }),
+  });
+}

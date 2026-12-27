@@ -1,5 +1,5 @@
 import { ApiError, buildApiError, type ApiErrorPayload } from "@/lib/apiError";
-import { getCustomerToken } from "@/lib/customerAuth";
+import { getCustomerToken, getCustomerUser, setCustomerSession } from "@/lib/customerAuth";
 import { customerFetch } from "@/lib/customerHttp";
 
 export interface CustomerProfile {
@@ -8,6 +8,7 @@ export interface CustomerProfile {
   name: string;
   phone?: string;
   role?: string;
+  emailVerified?: boolean;
 }
 
 export interface SavedAddress {
@@ -80,3 +81,16 @@ export const deleteAddress = (id: string) =>
     `/api/account/addresses/${encodeURIComponent(id)}`,
     { method: "DELETE" }
   );
+
+/** Changes the password; other devices are signed out and this one stays signed in. */
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  const tokens = await accountRequest<{ accessToken: string; refreshToken: string }>(
+    "/api/auth/change-password",
+    { method: "POST", body: JSON.stringify({ currentPassword, newPassword }) }
+  );
+  const user = getCustomerUser();
+  if (user) setCustomerSession({ ...tokens, user });
+}
+
+export const sendEmailVerification = () =>
+  accountRequest<{ message: string }>("/api/auth/verify-email/send", { method: "POST" });

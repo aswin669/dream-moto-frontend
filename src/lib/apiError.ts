@@ -4,6 +4,7 @@ export type ApiErrorCode =
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "CONFLICT"
+  | "PRICE_CHANGED"
   | string;
 
 export interface ApiErrorPayload {
@@ -33,6 +34,16 @@ export class ApiError extends Error {
   }
 }
 
+/** "Invalid coupon payload" says nothing; the first field's own message does. */
+function fieldMessage(json: ApiErrorPayload | null): string | undefined {
+  if (!/^Invalid .*(payload|parameters)$/i.test(json?.message ?? "")) return undefined;
+  const fields = json?.details?.fieldErrors as Record<string, string[] | undefined> | undefined;
+  const first = Object.entries(fields ?? {}).find(([, messages]) => messages?.length);
+  if (!first) return undefined;
+  const name = first[0].replace(/([A-Z])/g, " $1").toLowerCase();
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}: ${first[1]![0]}`;
+}
+
 export function buildApiError(
   resStatus: number,
   json: ApiErrorPayload | null,
@@ -47,6 +58,7 @@ export function buildApiError(
   };
   const code = json?.code || defaultCodeByStatus[resStatus] || "API_ERROR";
   const message =
+    fieldMessage(json) ||
     json?.message ||
     json?.error ||
     fallbackMessage ||

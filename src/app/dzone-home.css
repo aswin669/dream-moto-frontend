@@ -166,6 +166,7 @@
 /* 1. Hero */
 .dh-hero {
   position: relative;
+  width: 100%; /* else the minimum height widens it past the screen */
   aspect-ratio: 2 / 1;
   min-height: 600px;
   display: flex;
@@ -736,26 +737,17 @@
 @media (max-width: 1100px) {
   .dh-products { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dh-products::before { top: 131px; }
-  .dh-stores { grid-template-columns: 1fr; }
+  .dh-stores { grid-template-columns: minmax(0, 1fr); }
   .dh-store-all { aspect-ratio: auto; min-height: 520px; }
-  .dh-mfg { grid-template-columns: 1fr; }
+  .dh-mfg { grid-template-columns: minmax(0, 1fr); }
   .dh-mfg-photo { aspect-ratio: 800 / 760; }
   .dh-mfg-panel h3, .dh-mfg-panel p { width: auto; }
   .dh-footer-grid { grid-template-columns: repeat(3, 1fr); gap: 40px 24px; }
   .dh-footer-brand { grid-column: 1 / -1; }
   .dh-footer-badges { margin-top: 32px; }
 }
-@media (max-width: 860px) {
-  .dh-head-split { flex-direction: column; align-items: flex-start; }
-  .dh-desc-stores, .dh-desc-about { width: auto; max-width: 480px; }
-  .dh-pillars { grid-template-columns: 1fr; }
-  .dh-partner { flex-direction: column; align-items: flex-start; padding: 32px 24px; }
-  .dh-footer-news { grid-column: 1 / -1; }
-}
-@media (max-width: 640px) {
-  .dh-hero { aspect-ratio: auto; min-height: 640px; }
-  .dh-hero-bg { object-position: 70% bottom; }
-  /* Keeps the hero text readable over the photo on narrow screens. */
+@media (max-width: 1024px) {
+  /* Keeps the hero text readable over the photo on phones and tablets. */
   .dh-hero::after {
     content: '';
     position: absolute;
@@ -763,13 +755,24 @@
     background: linear-gradient(180deg, rgba(14, 16, 19, 0.82) 0%, rgba(14, 16, 19, 0.55) 55%, rgba(14, 16, 19, 0.7) 100%);
   }
   .dh-hero-content, .dh-trust { z-index: 1; }
+}
+@media (max-width: 860px) {
+  .dh-head-split { flex-direction: column; align-items: flex-start; }
+  .dh-desc-stores, .dh-desc-about { width: auto; max-width: 480px; }
+  .dh-pillars { grid-template-columns: minmax(0, 1fr); }
+  .dh-partner { flex-direction: column; align-items: flex-start; padding: 32px 24px; }
+  .dh-footer-news { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .dh-hero { aspect-ratio: auto; min-height: 640px; }
+  .dh-hero-bg { object-position: 70% bottom; }
   .dh-hero-sub br { display: none; }
   .dh-btn { height: 54px; padding: 12px 18px; font-size: 17px; }
   .dh-trust { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .dh-trust-item { width: auto; margin: 0; border: 0; }
   .dh-head { flex-wrap: wrap; }
   .dh-title span, .dh-title em { white-space: normal; }
-  .dh-products { grid-template-columns: 1fr; }
+  .dh-products { grid-template-columns: minmax(0, 1fr); }
   .dh-store-all { min-height: 460px; padding: 28px; }
   .dh-store p { left: 28px; right: 100px; bottom: 28px; max-width: none; }
   .dh-store p br { display: none; }
@@ -791,3 +794,7 @@
 }
 
 .dh-slider-nav[hidden] { display: none; }
+
+/* Sold-out products: visibly off, never highlighted. */
+.dh-card-cart:disabled,
+.dh-card:hover .dh-card-cart:disabled { background: #1c1c1c; border-color: #333; color: #777; cursor: not-allowed; }

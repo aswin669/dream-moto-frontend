@@ -12,3 +12,17 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/* On phones each table row is a card: every value on its own line with its
+   column's name, so status and buttons are visible without scrolling sideways. */
+@media (max-width: 767px) {
+  .dz-stack thead { display: none; }
+  .dz-stack, .dz-stack tbody, .dz-stack tr { display: block; width: 100%; }
+  .dz-stack tr { padding: 10px 0; }
+  .dz-stack td { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%; max-width: none; box-sizing: border-box; padding: 6px 16px; text-align: right; overflow-wrap: anywhere; }
+  .dz-stack td::before { content: attr(data-label); flex-shrink: 0; font-size: 11px; font-weight: 600; color: #6b7280; text-align: left; }
+  .dz-stack td:empty { display: none; }
+  .dz-stack td[colspan] { display: block; text-align: center; }
+  .dz-stack td[colspan]::before { content: none; }
+  .dz-stack .truncate { white-space: normal; }
+}
