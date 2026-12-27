@@ -23,7 +23,7 @@
   const escHTML = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = n => '₹' + Number(n || 0).toLocaleString('en-IN');
 
-  const API_BASE_URL = 'https://dzone-backend.onrender.com';
+  const API_BASE_URL = 'https://dzone-backend-sg.onrender.com';
   const STORE_SLUG = 'dream-moto';
   const ADMIN_TOKEN_KEY = 'dzone_admin_token';
   const ADMIN_USER_KEY = 'dzone_admin_user';

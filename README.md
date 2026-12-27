@@ -44,7 +44,7 @@ dream-moto-frontend  (this repo, Next.js)       dzone-backend  (Fastify + Prisma
 | Part | Repo | Hosted on |
 | --- | --- | --- |
 | Website and admin | `dream-moto-frontend` (this repo) | Vercel |
-| API | `dzone-backend` | Render (`https://dzone-backend.onrender.com`) |
+| API | `dzone-backend-sg` (Singapore) | Render (`https://dzone-backend-sg.onrender.com`) |
 | Database | — | Neon PostgreSQL |
 
 Store codes used everywhere (API, settings, permissions): `d-zone`, `dream-moto`, `dream-decore`.
@@ -138,7 +138,7 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3001
 npm run dev          # http://localhost:3001
 ```
 
-> **Note:** the Dream Moto and Decore Dreams stores are plain JavaScript files (`public/moto/app.js` and `public/decore/app.js`). They have the API address written in them (`const API_BASE_URL = 'https://dzone-backend.onrender.com'`) and do not read `.env.local`. To test those two stores against your local backend, change that line in both files to `http://localhost:4000` while you work, and change it back before committing. The admin, the D-Zone store and the partner pages use `.env.local`.
+> **Note:** the Dream Moto and Decore Dreams stores are plain JavaScript files (`public/moto/app.js` and `public/decore/app.js`). They have the API address written in them (`const API_BASE_URL = 'https://dzone-backend-sg.onrender.com'`) and do not read `.env.local`. To test those two stores against your local backend, change that line in both files to `http://localhost:4000` while you work, and change it back before committing. The admin, the D-Zone store and the partner pages use `.env.local`.
 
 ### 2.3 Tests (backend)
 
@@ -353,11 +353,11 @@ Online payments are off until the three Razorpay keys are set on the backend.
 **Set up**
 1. In the Razorpay dashboard (**Test Mode** first), go to **Account & Settings → API Keys → Generate Key**.
 2. Go to **Account & Settings → Webhooks → Add**:
-   - URL: `https://dzone-backend.onrender.com/api/payments/razorpay/webhook`
+   - URL: `https://dzone-backend-sg.onrender.com/api/payments/razorpay/webhook`
    - Secret: a long random string you make up.
    - Events: `payment.captured`, `order.paid`, `payment.failed`, `refund.processed`, `refund.failed`.
 3. In Render → **Environment**, add `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`, then **Save and deploy**.
-4. Check: `https://dzone-backend.onrender.com/api/payments/config` shows `"enabled":true`.
+4. Check: `https://dzone-backend-sg.onrender.com/api/payments/config` shows `"enabled":true`.
 
 **Test** (Test Mode, no real money)
 - UPI `success@razorpay` (pays) and `failure@razorpay` (fails).
@@ -393,9 +393,9 @@ Courier booking is manual until the Shiprocket settings are on the backend.
    | `SHIPROCKET_WEBHOOK_TOKEN` | a long random string you make up |
 
 4. In Shiprocket, go to **Settings → Additional Settings → Webhooks**:
-   - URL: `https://dzone-backend.onrender.com/api/logistics/tracking-hook`
+   - URL: `https://dzone-backend-sg.onrender.com/api/logistics/tracking-hook`
    - Token: the same value as `SHIPROCKET_WEBHOOK_TOKEN`.
-5. Check: `https://dzone-backend.onrender.com/api/shipping/serviceability?pincode=560001` shows `"checked":true`.
+5. Check: `https://dzone-backend-sg.onrender.com/api/shipping/serviceability?pincode=560001` shows `"checked":true`.
 
 **Booking a parcel** (order → **Shipment** panel)
 

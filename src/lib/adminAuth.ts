@@ -1,7 +1,7 @@
 import { ApiError, buildApiError, type ApiErrorPayload } from "@/lib/apiError";
 
 export const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL || "https://dzone-backend.onrender.com"
+  process.env.NEXT_PUBLIC_API_BASE_URL || "https://dzone-backend-sg.onrender.com"
 ).replace(/\/+$/, "");
 
 const TOKEN_STORAGE_KEY = "dzone_admin_token";
