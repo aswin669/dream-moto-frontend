@@ -764,11 +764,22 @@
   .dh-footer-news { grid-column: 1 / -1; }
 }
 @media (max-width: 640px) {
-  .dh-hero { aspect-ratio: auto; min-height: 640px; }
-  .dh-hero-bg { object-position: 70% bottom; }
+  /* Phones: words first, then the photo undimmed, cropped to its right side where the products are. */
+  .dh-hero { aspect-ratio: auto; min-height: 0; }
+  .dh-hero::after { content: none; }
+  .dh-hero-content { padding-top: 40px; }
+  .dh-hero-bg {
+    position: relative;
+    order: 1;
+    height: auto;
+    aspect-ratio: 1090 / 887;
+    margin: -52px 0 -24px;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 26%, #000 88%, transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0%, #000 26%, #000 88%, transparent 100%);
+  }
   .dh-hero-sub br { display: none; }
   .dh-btn { height: 54px; padding: 12px 18px; font-size: 17px; }
-  .dh-trust { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .dh-trust { order: 2; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px 0 36px; }
   .dh-trust-item { width: auto; margin: 0; border: 0; }
   .dh-head { flex-wrap: wrap; }
   .dh-title span, .dh-title em { white-space: normal; }

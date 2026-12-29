@@ -1772,3 +1772,45 @@ body{overflow-x:clip}
 @media (min-width:761px) and (max-width:1050px){
   .dm-hero-content h1{max-width:54%}
 }
+
+/* ==========================================================================
+   One look for the whole store, taken from the home banner: Hanken Grotesk,
+   tight bold headings with the last words in red, and flat red buttons.
+   ========================================================================== */
+:root{--red:var(--dm-red);--font:var(--dm-sans);--display:var(--dm-sans)}
+.dm-trust>div{font-family:var(--dm-sans)}
+
+/* Headings */
+:is(.page-view,.modal,.drawer,.campaign,.section-heading,.newsletter) :is(h1,h2,h3,h4),
+.section-heading h2,.newsletter h2,.dm-cats-title,.dm-beloved-title{font-weight:700!important;font-style:normal;letter-spacing:-.03em;text-transform:none}
+:is(h1,h2,h3) em,.section-heading h2 em,.campaign h2 em,.newsletter h2 em{color:var(--dm-red);font-style:normal}
+.page-view h1[style],.policy-container h1{line-height:1!important}
+.campaign h2{line-height:.95}
+.section-heading h2,.newsletter h2{line-height:1}
+.dm-beloved-title{line-height:.95}
+.product-info h3,.dm-card-body h3{font-weight:500!important;letter-spacing:-.01em}
+
+/* Buttons */
+.btn{min-height:50px;gap:10px;padding:12px 22px;border-radius:4px;font-family:var(--dm-sans);font-size:16px;line-height:1.25;font-weight:600;letter-spacing:0;text-align:center}
+.btn-red{background:var(--dm-red);clip-path:none}
+.btn-red:hover{background:#c9161b;transform:none}
+.btn-secondary{background:#17191c;border:1px solid var(--dm-gun)}
+.btn-secondary:hover{background:var(--dm-carbon);border-color:var(--dm-steel)}
+.btn-outline{border:1px solid var(--dm-steel)}
+.btn:disabled{opacity:.6;cursor:default}
+.dm-arrow{flex:none;width:24px;height:24px;background:currentColor;-webkit-mask:url('/moto/assets/icon-arrow-white.svg') center/contain no-repeat;mask:url('/moto/assets/icon-arrow-white.svg') center/contain no-repeat}
+/* The small buttons in order and address rows. */
+.btn[style*="font-size:1"]{min-height:42px;padding:8px 16px!important;font-size:14px!important}
+.btn[style*="font-size:1"] .dm-arrow{width:20px;height:20px}
+.cta-group .btn{height:50px}
+.add-btn,.dm-card-cart,.chip-btn,.table-btn,.thumb-btn,.qty-control,.account-nav-btn,.dm-hero-btn,.dm-red-btn{border-radius:4px}
+.chip-btn,.table-btn,.account-nav-btn,.auth-tab{font-family:var(--dm-sans);font-weight:600;letter-spacing:0}
+.chip-btn,.account-nav-btn{font-size:14px}
+.auth-tab{font-size:15px}
+
+@media(max-width:760px){
+  .cta-group .btn{padding:0 8px;font-size:15px}
+  .cta-group .dm-arrow{display:none}
+  .product-grid .add-btn{font-size:14px;font-weight:600}
+  #accountTabContent [style*="flex-wrap"]>.btn{letter-spacing:0;font-size:14px!important}
+}

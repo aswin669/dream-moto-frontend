@@ -76,6 +76,72 @@ export function HeartIcon() {
   );
 }
 
+/** "All Categories" button; the list shows only after a click. */
+function CategoryMenu({ categories, category, onCategory, onAllCategories }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+  const buttonRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointer = (e) => {
+      if (!wrapRef.current?.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation(); // Close only the list, not the product page under it.
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [open]);
+
+  const pick = (action) => {
+    setOpen(false);
+    action();
+  };
+
+  return (
+    <div className="dzs-allcats-wrap" ref={wrapRef}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="dzs-allcats"
+        aria-expanded={open}
+        aria-controls="dzs-allcats-list"
+        onClick={() => setOpen((o) => !o)}
+      >
+        All Categories
+        <img src={`${ICONS}/chevron-down.svg`} width="12" height="12" alt="" />
+      </button>
+      {open && (
+        <ul className="dzs-allcats-list" id="dzs-allcats-list">
+          <li>
+            <button type="button" onClick={() => pick(onAllCategories)}>All products</button>
+          </li>
+          {categories.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                className={category === c.slug ? 'on' : ''}
+                aria-current={category === c.slug ? 'true' : undefined}
+                onClick={() => pick(() => onCategory(c.slug))}
+              >
+                {c.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function ShopHeader({
   categories,
   category,
@@ -172,11 +238,12 @@ export function ShopHeader({
 
       <nav className="dzs-nav" aria-label="Categories">
         <div className="dzs-wrap dzs-nav-inner">
-          <button type="button" className="dzs-allcats" onClick={onAllCategories}>
-            <img src={`${ICONS}/menu.svg`} width="18" height="18" alt="" className="dzs-allcats-menu" />
-            All Categories
-            <img src={`${ICONS}/chevron-down.svg`} width="12" height="12" alt="" />
-          </button>
+          <CategoryMenu
+            categories={categories}
+            category={category}
+            onCategory={onCategory}
+            onAllCategories={onAllCategories}
+          />
           <span className="dzs-nav-divider" aria-hidden="true" />
           <div className="dzs-nav-links">
             {categories.map((c) => (

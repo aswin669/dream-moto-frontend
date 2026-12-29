@@ -975,7 +975,7 @@
       <div style="background:linear-gradient(135deg, #240c0f, #121212); border:1px solid #451216; padding:30px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:20px;">
         <div>
           <span style="background:var(--red); color:#fff; font-size:10px; font-weight:800; padding:4px 8px; letter-spacing:1.5px;">⚡ LIMITED TIME FLASH DROP</span>
-          <h3 style="font:800 36px var(--display); margin:10px 0 6px;">${(sale.name || 'FLASH SALE').toUpperCase()}</h3>
+          <h3 style="font:800 36px var(--display); margin:10px 0 6px;">${sale.name || 'Flash sale'}</h3>
           <p style="color:#aaa; font-size:13px; margin:0;">Save up to <strong style="color:#fff;">${sale.discountPercent}% OFF</strong> on selected products.</p>
         </div>
         <div style="display:flex; align-items:center; gap:20px;">
@@ -984,7 +984,7 @@
             <div style="background:#1e1e1e; padding:8px 12px; border:1px solid #333;"><b style="font-size:24px; color:#fff;" id="timerMins">${mins}</b><br><small style="font-size:9px; color:#888;">MINS</small></div>
             <div style="background:#1e1e1e; padding:8px 12px; border:1px solid #333;"><b style="font-size:24px; color:var(--red);" id="timerSecs">${secs}</b><br><small style="font-size:9px; color:#888;">SECS</small></div>
           </div>
-          <a href="#/shop" class="btn btn-red">GRAB DEAL ↗</a>
+          <a href="#/shop" class="btn btn-red">Grab deal <i class="dm-arrow" aria-hidden="true"></i></a>
         </div>
       </div>
       `;
@@ -1179,7 +1179,7 @@
         <div style="grid-column: 1 / -1;" class="empty-state">
           <h3>No riding gear matches your criteria</h3>
           <p>Try resetting your price filters, selecting another category, or clearing your search.</p>
-          <button class="btn btn-red" id="resetEmptyFiltersBtn" style="margin-top:14px;">RESET ALL FILTERS ↗</button>
+          <button class="btn btn-red" id="resetEmptyFiltersBtn" style="margin-top:14px;">Reset all filters <i class="dm-arrow" aria-hidden="true"></i></button>
         </div>
       `;
     } else {
@@ -1209,9 +1209,9 @@
           </div>
           <div style="padding:22px;">
             <div style="font-size:28px; margin-bottom:8px;">${c.icon || ''}</div>
-            <h3 style="font:800 28px var(--display); margin:0 0 8px;">${c.name.toUpperCase()}</h3>
+            <h3 style="font:800 28px var(--display); margin:0 0 8px;">${c.name}</h3>
             <p style="color:#aaa; font-size:12px; line-height:1.6; margin:0 0 20px;">${c.description || ''}</p>
-            <a href="#/shop" class="btn btn-red" style="width:100%;" data-select-cat="${c.id}">EXPLORE ${c.name.toUpperCase()} ↗</a>
+            <a href="#/shop" class="btn btn-red" style="width:100%;" data-select-cat="${c.id}">Explore ${c.name} <i class="dm-arrow" aria-hidden="true"></i></a>
           </div>
         </div>
       `;
@@ -1371,7 +1371,7 @@
         <div style="grid-column: 1 / -1;" class="empty-state">
           <h3>Your wishlist is empty</h3>
           <p>Tap the heart icon on any helmet, jacket or accessory to keep it handy for your next ride.</p>
-          <a href="#/shop" class="btn btn-red" style="margin-top:14px;">EXPLORE GEAR ↗</a>
+          <a href="#/shop" class="btn btn-red" style="margin-top:14px;">Explore gear <i class="dm-arrow" aria-hidden="true"></i></a>
         </div>
       `;
       return;
@@ -1390,7 +1390,7 @@
         <div class="empty-state" style="background:#141414; border:1px solid var(--line); padding:60px 20px;">
           <h3>Your cart is empty</h3>
           <p>Add helmets, jackets and riding essentials to get started.</p>
-          <a href="#/shop" class="btn btn-red" style="margin-top:15px;">SHOP COLLECTION ↗</a>
+          <a href="#/shop" class="btn btn-red" style="margin-top:15px;">Shop collection <i class="dm-arrow" aria-hidden="true"></i></a>
         </div>
       `;
       updateCartSummaryDisplays(0, 0, 0, 0);
@@ -1511,8 +1511,8 @@
 
     footEl.innerHTML = `
       <div class="subtotal"><span>Subtotal</span><span>${money(subtotal)}</span></div>
-      <a href="#/checkout" class="btn btn-red" style="width:100%;" onclick="document.querySelectorAll('.drawer').forEach(d=>d.classList.remove('open')); document.getElementById('overlay').classList.remove('show');">PROCEED TO CHECKOUT ↗</a>
-      <a href="#/cart" class="btn btn-secondary" style="width:100%; margin-top:8px;" onclick="document.querySelectorAll('.drawer').forEach(d=>d.classList.remove('open')); document.getElementById('overlay').classList.remove('show');">VIEW FULL CART</a>
+      <a href="#/checkout" class="btn btn-red" style="width:100%;" onclick="document.querySelectorAll('.drawer').forEach(d=>d.classList.remove('open')); document.getElementById('overlay').classList.remove('show');">Proceed to checkout <i class="dm-arrow" aria-hidden="true"></i></a>
+      <a href="#/cart" class="btn btn-secondary" style="width:100%; margin-top:8px;" onclick="document.querySelectorAll('.drawer').forEach(d=>d.classList.remove('open')); document.getElementById('overlay').classList.remove('show');">View full cart</a>
     `;
   }
 
@@ -2034,11 +2034,11 @@
       if (head.lead) head.lead.textContent = lead || head.lead.dataset.text;
     };
     if (isAwaitingPayment(order)) {
-      setHead('!', 'AWAITING PAYMENT', 'COMPLETE YOUR PAYMENT', 'Your order is confirmed as soon as payment is received.');
+      setHead('!', 'AWAITING PAYMENT', 'Complete your payment', 'Your order is confirmed as soon as payment is received.');
     } else if (isPaymentExpired(order)) {
-      setHead('✕', 'PAYMENT NOT RECEIVED', 'THIS ORDER WAS CANCELLED', "We didn't receive payment in time, so the items were released. You can buy them again.");
+      setHead('✕', 'PAYMENT NOT RECEIVED', 'This order was cancelled', "We didn't receive payment in time, so the items were released. You can buy them again.");
     } else if (String(order.orderStatus || '').toUpperCase() === 'CANCELLED') {
-      setHead('✕', 'ORDER CANCELLED', 'THIS ORDER WAS CANCELLED', order.cancelReason || 'This order was cancelled.');
+      setHead('✕', 'ORDER CANCELLED', 'This order was cancelled', order.cancelReason || 'This order was cancelled.');
     } else {
       setHead('', order.paymentMethod === 'COD' ? 'ORDER CONFIRMED • PAY ON DELIVERY' : 'PAYMENT SUCCESSFUL • ORDER CONFIRMED', '', '');
     }
@@ -2062,8 +2062,8 @@
       if (pending) {
         payBox.innerHTML = '<div style="margin-bottom:10px;">' + awaitingPaymentNote(order) + '</div>' +
           '<div style="display:flex; gap:10px; flex-wrap:wrap;">' +
-          '<button type="button" class="btn btn-red" id="confirmPayNowBtn">RETRY PAYMENT</button>' +
-          (getCustomerToken() ? '<button type="button" class="btn btn-outline" id="confirmCancelBtn" style="border-color:#ef4444; color:#ff8b8e;">CANCEL ORDER</button>' : '') +
+          '<button type="button" class="btn btn-red" id="confirmPayNowBtn">Retry payment</button>' +
+          (getCustomerToken() ? '<button type="button" class="btn btn-outline" id="confirmCancelBtn" style="border-color:#ef4444; color:#ff8b8e;">Cancel order</button>' : '') +
           '</div>';
         $('#confirmPayNowBtn').onclick = async () => {
           const btn = $('#confirmPayNowBtn');
@@ -2096,7 +2096,7 @@
         }
       } else if (expired) {
         payBox.innerHTML = '<div style="margin-bottom:10px;">Payment was not received in time, so this order was cancelled.</div>' +
-          '<button type="button" class="btn btn-red" id="confirmBuyAgainBtn">BUY AGAIN</button>';
+          '<button type="button" class="btn btn-red" id="confirmBuyAgainBtn">Buy again</button>';
         $('#confirmBuyAgainBtn').onclick = () => buyAgain(order);
       }
     }
@@ -2215,7 +2215,7 @@
       <div style="display:flex; justify-content:space-between; align-items:start; border-bottom:1px solid #282828; padding-bottom:20px; flex-wrap:wrap; gap:14px;">
         <div>
           <span class="status-pill status-${statusText.toLowerCase()}">${statusLabel}</span>
-          <h3 style="font:800 28px var(--display); margin:8px 0 4px;">ORDER #${orderNum}</h3>
+          <h3 style="font:800 28px var(--display); margin:8px 0 4px;">Order #${orderNum}</h3>
           <span style="font-size:12px; color:#aaa;">Carrier: <strong>${trackEsc(tracking.courier || (statusText === 'CANCELLED' ? '—' : 'Assigned when your order ships'))}</strong>${tracking.awb ? ` • AWB: <strong>${trackEsc(tracking.awb)}</strong>` : ''} • Payment: <strong style="color:var(--red);">${trackEsc(order.paymentMethod === 'COD' ? 'Cash on delivery' : order.paymentStatus === 'PENDING' ? 'Awaiting payment' : (order.paymentStatus || 'PENDING'))}</strong></span>
           ${tracking.trackingUrl ? `<div style="margin-top:8px;"><a href="${trackEsc(tracking.trackingUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--red); font-weight:700;">Track with the courier ↗</a></div>` : ''}
         </div>
@@ -2251,13 +2251,13 @@
         <div style="margin-top:20px; padding:14px; border:1px solid #444; border-radius:8px; font-size:12px; color:#ddd;">
           <div style="margin-bottom:10px;">${awaitingPaymentNote(order)}</div>
           ${order.checkoutId
-            ? '<button type="button" class="btn btn-red" id="trackRetryPayBtn" style="padding:10px 16px; font-size:11px;">RETRY PAYMENT</button>'
+            ? '<button type="button" class="btn btn-red" id="trackRetryPayBtn" style="padding:10px 16px; font-size:11px;">Retry payment</button>'
             : '<span style="color:#aaa;">Sign in with the account that placed this order to pay for it.</span>'}
         </div>` : ''}
       ${isPaymentExpired(order) && order.items && order.items.length && order.items[0].productId ? `
         <div style="margin-top:20px; padding:14px; border:1px solid #444; border-radius:8px; font-size:12px; color:#ddd;">
           <div style="margin-bottom:10px;">Payment was not received in time, so this order was cancelled.</div>
-          <button type="button" class="btn btn-red" id="trackBuyAgainBtn" style="padding:10px 16px; font-size:11px;">BUY AGAIN</button>
+          <button type="button" class="btn btn-red" id="trackBuyAgainBtn" style="padding:10px 16px; font-size:11px;">Buy again</button>
         </div>` : ''}
     `;
     if ($('#trackRetryPayBtn')) {
@@ -2279,9 +2279,9 @@
     if (tab === 'orders') {
       if (!getCustomerToken()) {
         content.innerHTML = `
-          <h2>MY ORDERS & SHIPMENTS</h2>
+          <h2>My orders & shipments</h2>
           <p style="color:#aaa; font-size:13px; margin-bottom:20px;">Sign in to view your ${STORE_SLUG === 'dream-moto' ? 'Dream Moto' : 'Decore Dreams'} orders and live shipment status.</p>
-          <button class="btn btn-red" id="accSignInPromptBtn">SIGN IN TO VIEW ORDERS ↗</button>
+          <button class="btn btn-red" id="accSignInPromptBtn">Sign in to view orders <i class="dm-arrow" aria-hidden="true"></i></button>
         `;
         const btn = $('#accSignInPromptBtn');
         if (btn) btn.onclick = () => openAuthModal();
@@ -2289,14 +2289,14 @@
       }
 
       content.innerHTML = `
-        <h2>MY ORDERS & SHIPMENTS</h2>
+        <h2>My orders & shipments</h2>
         <p style="color:#aaa; font-size:13px; margin-bottom:25px;">Loading your orders...</p>
       `;
 
       try {
         const orders = await customerApiFetch(`/api/orders/my?store=${encodeURIComponent(STORE_SLUG)}`, {}, true);
         content.innerHTML = `
-          <h2>MY ORDERS & SHIPMENTS</h2>
+          <h2>My orders & shipments</h2>
           <p style="color:#aaa; font-size:13px; margin-bottom:25px;">Track live shipments and review your ${STORE_SLUG === 'dream-moto' ? 'Dream Moto' : 'Decore Dreams'} order history.</p>
           ${!orders.length ? '<p style="color:#888; font-size:13px;">No orders found for this store yet.</p>' : `
             <div style="display:flex; flex-direction:column; gap:16px;">
@@ -2324,15 +2324,15 @@
                   ${isPaymentExpired(o) ? '<div style="margin-top:14px; font-size:12px; color:#aaa;">Payment was not received in time, so this order was cancelled.</div>' : ''}
                   ${o.returnRequest ? `<div style="margin-top:14px; font-size:12px; color:#ddd;">${RETURN_TEXT[o.returnRequest.status] || ''}${o.returnRequest.adminNote ? ` ${escHTML(o.returnRequest.adminNote)}` : ''}</div>` : ''}
                   <div style="display:flex; gap:10px; margin-top:18px; border-top:1px solid #262626; padding-top:14px; flex-wrap:wrap;">
-                    ${isAwaitingPayment(o) ? `<button class="btn btn-red retry-pay-btn" data-order-id="${o.id}" style="padding:8px 14px; font-size:10px;">RETRY PAYMENT</button>` : ''}
-                    ${isPaymentExpired(o) ? `<button class="btn btn-red buy-again-btn" data-order-id="${o.id}" style="padding:8px 14px; font-size:10px;">BUY AGAIN</button>` : ''}
-                    <a href="#/track/${o.orderNumber || o.id}" class="btn btn-secondary" style="padding:8px 14px; font-size:10px;">TRACK LIVE ↗</a>
+                    ${isAwaitingPayment(o) ? `<button class="btn btn-red retry-pay-btn" data-order-id="${o.id}" style="padding:8px 14px; font-size:10px;">Retry payment</button>` : ''}
+                    ${isPaymentExpired(o) ? `<button class="btn btn-red buy-again-btn" data-order-id="${o.id}" style="padding:8px 14px; font-size:10px;">Buy again</button>` : ''}
+                    <a href="#/track/${o.orderNumber || o.id}" class="btn btn-secondary" style="padding:8px 14px; font-size:10px;">Track live <i class="dm-arrow" aria-hidden="true"></i></a>
                     ${['CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(o.orderStatus)
-                      ? `<button class="btn btn-secondary invoice-btn" data-order-id="${o.id}" style="padding:8px 14px; font-size:10px;">INVOICE ↓</button>`
+                      ? `<button class="btn btn-secondary invoice-btn" data-order-id="${o.id}" style="padding:8px 14px; font-size:10px;">Invoice ↓</button>`
                       : ''}
-                    ${o.returnBy ? `<button class="btn btn-outline return-order-btn" data-order-id="${o.id}" title="Until ${new Date(o.returnBy).toLocaleDateString('en-IN')}" style="padding:8px 14px; font-size:10px;">RETURN</button>` : ''}
+                    ${o.returnBy ? `<button class="btn btn-outline return-order-btn" data-order-id="${o.id}" title="Until ${new Date(o.returnBy).toLocaleDateString('en-IN')}" style="padding:8px 14px; font-size:10px;">Return</button>` : ''}
                     ${['PENDING', 'CONFIRMED', 'PROCESSING'].includes((o.orderStatus || 'CONFIRMED').toUpperCase())
-                      ? `<button class="btn btn-outline cancel-my-order-btn" data-order-id="${o.id}" style="padding:8px 14px; font-size:10px; border-color:#ef4444; color:#ff8b8e;">CANCEL ORDER</button>`
+                      ? `<button class="btn btn-outline cancel-my-order-btn" data-order-id="${o.id}" style="padding:8px 14px; font-size:10px; border-color:#ef4444; color:#ff8b8e;">Cancel order</button>`
                       : ''}
                   </div>
                 </div>
@@ -2386,7 +2386,7 @@
       }
       const user = State.user || {};
       content.innerHTML = `
-        <h2>PERSONAL PROFILE</h2>
+        <h2>Personal profile</h2>
         <p style="color:#aaa; font-size:13px; margin-bottom:25px;">Manage your profile and contact preferences.</p>
         <form id="profileForm" style="display:flex; flex-direction:column; gap:16px; max-width:540px;">
           <div class="form-group">
@@ -2403,10 +2403,10 @@
             <label>MOBILE NUMBER</label>
             <input id="profPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" value="${escHTML(user.phone || '')}" required>
           </div>
-          <button class="btn btn-red" type="submit" style="width:fit-content; margin-top:10px;">UPDATE PROFILE ↗</button>
+          <button class="btn btn-red" type="submit" style="width:fit-content; margin-top:10px;">Update profile <i class="dm-arrow" aria-hidden="true"></i></button>
         </form>
         ${getCustomerToken() ? `
-        <h3 style="font:800 22px var(--display); margin:36px 0 14px; border-top:1px solid #282828; padding-top:26px;">CHANGE PASSWORD</h3>
+        <h3 style="font:800 22px var(--display); margin:36px 0 14px; border-top:1px solid #282828; padding-top:26px;">Change password</h3>
         <form id="passwordForm" style="display:flex; flex-direction:column; gap:16px; max-width:540px;">
           <div class="form-group">
             <label for="pwCurrent">CURRENT PASSWORD</label>
@@ -2421,7 +2421,7 @@
             <input id="pwRepeat" type="password" autocomplete="new-password" minlength="8" required>
           </div>
           <div id="pwMessage" role="alert" style="font-size:12px; color:#ff8b8e;"></div>
-          <button class="btn btn-red" type="submit" style="width:fit-content;">CHANGE PASSWORD ↗</button>
+          <button class="btn btn-red" type="submit" style="width:fit-content;">Change password <i class="dm-arrow" aria-hidden="true"></i></button>
         </form>` : ''}
       `;
 
@@ -2486,9 +2486,9 @@
     } else if (tab === 'addresses') {
       if (!getCustomerToken()) {
         content.innerHTML = `
-          <h2>SAVED ADDRESSES</h2>
+          <h2>Saved addresses</h2>
           <p style="color:#aaa; font-size:13px; margin-bottom:20px;">Sign in to manage your saved delivery addresses.</p>
-          <button class="btn btn-red" id="addrSignInPromptBtn">SIGN IN TO CONTINUE ↗</button>
+          <button class="btn btn-red" id="addrSignInPromptBtn">Sign in to continue <i class="dm-arrow" aria-hidden="true"></i></button>
         `;
         const btn = $('#addrSignInPromptBtn');
         if (btn) btn.onclick = () => openAuthModal();
@@ -2505,10 +2505,10 @@
       content.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <div>
-            <h2>SAVED ADDRESSES</h2>
+            <h2>Saved addresses</h2>
             <p style="color:#aaa; font-size:13px; margin:0 0 15px;">Default addresses are automatically filled during checkout.</p>
           </div>
-          <button class="btn btn-red" id="addNewAddressBtn" style="padding:10px 16px; font-size:10px;">＋ ADD ADDRESS</button>
+          <button class="btn btn-red" id="addNewAddressBtn" style="padding:10px 16px; font-size:10px;">+ Add address</button>
         </div>
         <div class="address-grid">
           ${addrs.length === 0 ? '<p style="color:#888; font-size:13px;">No saved addresses yet.</p>' : addrs.map(a => `
@@ -2535,7 +2535,7 @@
     } else if (tab === 'accountWishlist') {
       const items = State.wishlist.map(id => DB.getProduct(id)).filter(Boolean);
       content.innerHTML = `
-        <h2>MY SAVED GEAR</h2>
+        <h2>My saved gear</h2>
         <div class="product-grid" style="margin-top:20px;">
           ${items.length ? items.map(p => createProductCardHTML(p)).join('') : '<p style="color:#888;">No saved items in wishlist.</p>'}
         </div>
@@ -2559,7 +2559,7 @@
     };
 
     $('#addressFormModalContent').innerHTML = `
-      <h2 style="font:800 28px var(--display); margin:0 0 16px;">${isEdit ? 'EDIT' : 'ADD NEW'} <em>DELIVERY ADDRESS</em></h2>
+      <h2 style="font:800 28px var(--display); margin:0 0 16px;">${isEdit ? 'Edit' : 'Add new'} <em>delivery address</em></h2>
       <form id="addressForm" style="display:flex; flex-direction:column; gap:12px;">
         <div class="form-grid-2">
           <div class="form-group">
@@ -2606,8 +2606,8 @@
           <input type="checkbox" id="addrDefault" ${addr.isDefault ? 'checked' : ''}> Make this my default delivery address
         </label>
         <div style="display:flex; gap:10px; margin-top:14px;">
-          <button class="btn btn-red" type="submit">SAVE ADDRESS ↗</button>
-          <button class="btn btn-secondary" type="button" data-close>CANCEL</button>
+          <button class="btn btn-red" type="submit">Save address <i class="dm-arrow" aria-hidden="true"></i></button>
+          <button class="btn btn-secondary" type="button" data-close>Cancel</button>
         </div>
       </form>
     `;
@@ -2667,9 +2667,9 @@
 
     content.innerHTML = `
       <div class="auth-tabs-bar">
-        <button class="auth-tab ${State.authTab === 'login' ? 'active' : ''}" data-auth-tab="login">LOGIN</button>
-        <button class="auth-tab ${State.authTab === 'register' ? 'active' : ''}" data-auth-tab="register">REGISTER</button>
-        <button class="auth-tab ${State.authTab === 'forgot' ? 'active' : ''}" data-auth-tab="forgot">FORGOT PASSWORD</button>
+        <button class="auth-tab ${State.authTab === 'login' ? 'active' : ''}" data-auth-tab="login">Login</button>
+        <button class="auth-tab ${State.authTab === 'register' ? 'active' : ''}" data-auth-tab="register">Register</button>
+        <button class="auth-tab ${State.authTab === 'forgot' ? 'active' : ''}" data-auth-tab="forgot">Forgot password</button>
       </div>
 
       ${State.authTab === 'login' ? `
@@ -2683,7 +2683,7 @@
             <label>PASSWORD *</label>
             <input id="loginPassword" type="password" required placeholder="••••••••">
           </div>
-          <button class="btn btn-red" type="submit" id="authLoginSubmitBtn" style="margin-top:6px;">LOG IN TO YOUR ACCOUNT ↗</button>
+          <button class="btn btn-red" type="submit" id="authLoginSubmitBtn" style="margin-top:6px;">Log in to your account <i class="dm-arrow" aria-hidden="true"></i></button>
         </form>
       ` : State.authTab === 'register' ? `
         <div id="authFormError" style="display:none; background:rgba(237,31,36,0.12); border:1px solid #ED1F24; color:#ff8b8e; padding:10px 12px; border-radius:6px; font-size:12px; margin-bottom:12px;"></div>
@@ -2704,7 +2704,7 @@
             <label>CREATE PASSWORD *</label>
             <input id="regPass" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters">
           </div>
-          <button class="btn btn-red" type="submit" id="authRegisterSubmitBtn" style="margin-top:6px;">CREATE ACCOUNT ↗</button>
+          <button class="btn btn-red" type="submit" id="authRegisterSubmitBtn" style="margin-top:6px;">Create account <i class="dm-arrow" aria-hidden="true"></i></button>
         </form>
       ` : `
         <div id="authFormError" role="alert" style="display:none; background:rgba(237,31,36,0.12); border:1px solid #ED1F24; color:#ff8b8e; padding:10px 12px; border-radius:6px; font-size:12px; margin-bottom:12px;"></div>
@@ -2714,7 +2714,7 @@
             <label>REGISTERED EMAIL *</label>
             <input id="forgotEmail" type="email" required placeholder="you@example.com">
           </div>
-          <button class="btn btn-red" type="submit" style="margin-top:6px;">SEND RESET LINK ↗</button>
+          <button class="btn btn-red" type="submit" style="margin-top:6px;">Send reset link <i class="dm-arrow" aria-hidden="true"></i></button>
         </form>
       `}
     `;
@@ -2733,7 +2733,7 @@
         const errBox = $('#authFormError');
         const btn = $('#authLoginSubmitBtn');
         if (errBox) errBox.style.display = 'none';
-        if (btn) { btn.disabled = true; btn.textContent = 'SIGNING IN...'; }
+        if (btn) { btn.disabled = true; btn.textContent = 'Signing in...'; }
         try {
           const data = await customerApiFetch('/api/auth/login', {
             method: 'POST',
@@ -2773,7 +2773,7 @@
             errBox.style.display = 'block';
           }
         } finally {
-          if (btn) { btn.disabled = false; btn.textContent = 'LOG IN TO YOUR ACCOUNT ↗'; }
+          if (btn) { btn.disabled = false; btn.innerHTML = `Log in to your account ${ARROW}`; }
         }
       };
     }
@@ -2784,7 +2784,7 @@
         const errBox = $('#authFormError');
         const btn = $('#authRegisterSubmitBtn');
         if (errBox) errBox.style.display = 'none';
-        if (btn) { btn.disabled = true; btn.textContent = 'CREATING ACCOUNT...'; }
+        if (btn) { btn.disabled = true; btn.textContent = 'Creating account...'; }
         try {
           const data = await customerApiFetch('/api/auth/register', {
             method: 'POST',
@@ -2826,7 +2826,7 @@
             errBox.style.display = 'block';
           }
         } finally {
-          if (btn) { btn.disabled = false; btn.textContent = 'CREATE ACCOUNT ↗'; }
+          if (btn) { btn.disabled = false; btn.innerHTML = `Create account ${ARROW}`; }
         }
       };
     }
@@ -2884,14 +2884,16 @@
   // =========================================================================
   // HELPER HTML FACTORIES
   // =========================================================================
+  // The arrow at the end of a main button (drawn in styles.css).
+  const ARROW = '<i class="dm-arrow" aria-hidden="true"></i>';
   const isSoldOut = p => Number(p.stock) <= 0;
 
   // The button under a product card.
   function cardButtonHTML(p, cls) {
-    if (isSoldOut(p)) return `<button class="${cls}" disabled>Sold Out</button>`;
+    if (isSoldOut(p)) return `<button class="${cls}" disabled>Sold out</button>`;
     return (p.sizes && p.sizes.length) || (p.colors && p.colors.length)
-      ? `<button class="${cls}" data-view-product="${p.id}">Choose Options</button>`
-      : `<button class="${cls}" data-quick-add="${p.id}">Add to Cart</button>`;
+      ? `<button class="${cls}" data-view-product="${p.id}">Choose options</button>`
+      : `<button class="${cls}" data-quick-add="${p.id}">Add to cart</button>`;
   }
 
   function createProductCardHTML(p) {
@@ -3178,7 +3180,7 @@
     const showFilters = on => {
       $('#shopFilters').classList.toggle('open', on);
       $('#shopFilterToggle').setAttribute('aria-expanded', String(on));
-      $('#shopFilterToggle').textContent = on ? 'HIDE FILTERS' : 'FILTERS';
+      $('#shopFilterToggle').textContent = on ? 'Hide filters' : 'Filters';
     };
     // Price, rating, stock and sort: read together on any change and on APPLY.
     const readShopFilters = () => {
@@ -3757,7 +3759,7 @@
   // Confirmation Modal
   // Asks in the page. onConfirm may return a promise; if it fails the message is
   // shown and the question stays open.
-  function askAction({ title, desc, fields = '', confirmLabel, keepLabel = 'KEEP ORDER', onConfirm }) {
+  function askAction({ title, desc, fields = '', confirmLabel, keepLabel = 'Keep order', onConfirm }) {
     $('#confirmModalTitle').textContent = title;
     $('#confirmModalDesc').textContent = desc;
     $('#confirmModalFields').innerHTML = fields;
@@ -3800,7 +3802,7 @@
       title: 'Cancel this order?',
       desc: `Order #${order.orderNumber || order.id}. ${order.paymentStatus === 'PAID' ? 'You have paid for it; our team will refund you to the way you paid.' : 'The items will be released.'}`,
       fields: reasonFields(CANCEL_REASONS, 'Anything we should know?'),
-      confirmLabel: 'YES, CANCEL ORDER',
+      confirmLabel: 'Yes, cancel order',
       onConfirm: async () => {
         const note = $('#askNote').value.trim();
         const cancelled = await customerApiFetch(`/api/orders/${encodeURIComponent(order.id)}/cancel`, {
@@ -3818,7 +3820,7 @@
       title: 'Return this order?',
       desc: `Order #${order.orderNumber || order.id}. We will check your request and email you the next steps.`,
       fields: reasonFields(RETURN_REASONS, 'Which item, and what is wrong with it?'),
-      confirmLabel: 'REQUEST RETURN',
+      confirmLabel: 'Request return',
       onConfirm: async () => {
         await customerApiFetch(`/api/orders/${encodeURIComponent(order.id)}/return`, {
           method: 'POST',

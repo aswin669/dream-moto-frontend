@@ -52,9 +52,15 @@
 .dzs-nav button { background: none; border: 0; padding: 0; color: #fff; font: inherit; cursor: pointer; white-space: nowrap; }
 .dzs-allcats { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; flex-shrink: 0; }
 .dzs-allcats:hover { color: #ff8b8e; }
-/* The menu (three-line) icon only on phones. */
-.dzs-allcats-menu { display: none; }
-@media (max-width: 720px) { .dzs-allcats-menu { display: block; } }
+/* All Categories opens a list below it. */
+.dzs-nav { position: relative; z-index: 4; }
+.dzs-allcats-wrap { position: relative; display: flex; flex-shrink: 0; }
+.dzs-allcats img { transition: transform 0.2s; }
+.dzs-allcats[aria-expanded="true"] img { transform: rotate(180deg); }
+.dzs-allcats-list { position: absolute; top: 100%; left: 0; width: 260px; max-height: min(420px, 60vh); overflow-y: auto; margin: 0; padding: 8px; list-style: none; background: #fff; border: 1px solid var(--dzs-line); border-radius: 0 0 12px 12px; box-shadow: 0 16px 32px rgba(0, 0, 0, 0.18); }
+.dzs-allcats-list button { width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 8px; color: var(--dzs-ink); font-size: 14px; font-weight: 500; text-align: left; text-transform: capitalize; white-space: normal; }
+.dzs-allcats-list button:hover { background: var(--dzs-page); color: var(--red); }
+.dzs-allcats-list button.on { color: var(--red); font-weight: 700; }
 .dzs-nav-divider { align-self: center; width: 1px; height: 20px; background: rgba(255, 255, 255, 0.18); flex-shrink: 0; }
 .dzs-nav-links { display: flex; align-items: stretch; gap: 32px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
 .dzs-nav-links::-webkit-scrollbar { display: none; }
@@ -334,8 +340,8 @@
   .dzs-logo img { width: 130px; height: auto; }
   .dzs-search { order: 5; flex: 1 1 100%; }
   .dzs-actions { gap: 18px; }
-  .dzs-nav-inner { gap: 16px; }
-  .dzs-nav-links { gap: 22px; }
+  /* Phones list the categories only in the All Categories dropdown. */
+  .dzs-nav-links, .dzs-nav-divider { display: none; }
   .dzs-top { position: static; }
   .dzs-stack { gap: 32px; padding-top: 16px; }
   .dzs-landing > .dzs-stack + .dzs-band,
@@ -462,7 +468,7 @@
   .dzs-actions button { min-width: 44px; height: 44px; justify-content: center; }
   .dzs-search { height: 46px; padding-right: 2px; }
   .dzs-search button { width: 44px; height: 44px; }
-  .dzs-nav-links button, .dzs-allcats { font-size: 14px; }
+  .dzs-allcats { font-size: 14px; }
   .dzs-viewall, .az-crumb button { min-height: 40px; }
   .dzs-hero-dots { bottom: 10px; }
   .dzs-hero-dots button, .dzs-hero-dots button.on { display: grid; align-items: center; height: 32px; background: none; }
