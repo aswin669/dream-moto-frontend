@@ -1,14 +1,19 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import {
+  Award, Bell, Bike, Briefcase, CircleHelp, CookingPot, Factory, Hand, Heart, House, LayoutGrid, Lightbulb, LogOut, Menu,
+  Package, Percent, Phone, Plus, RotateCcw, Search, ShieldCheck, ShoppingCart, Sofa, Tag, Truck, User, Users, Wrench, X,
+} from 'lucide-react';
+import { SOCIAL } from './DzoneFooter';
 import { needsOptions } from '@/lib/productOptions';
 import { productPath } from '@/lib/seo/site';
 
 /**
- * The D-Zone shop's landing page, laid out like the marketplace design in
- * Figma: announcement bar, dark header and category nav, a large rotating
- * banner beside a smaller one, pastel category tiles, a trust bar, deal
- * cards, promo tiles, price tiles, themed category bands and feature rows.
+ * The D-Zone shop's landing page: a light header (greeting, search, alerts),
+ * category icons, a rotating banner, Top Picks / New Arrivals tabs, deal
+ * cards, promo tiles, price tiles, category bands and feature rows. Phones
+ * get a tab bar at the bottom. Colours come from the logo (dzone-shop-theme.css).
  * Data comes from GET /api/home; DzoneShop shows it when no category,
  * search or price filter is chosen.
  */
@@ -34,37 +39,62 @@ const inStock = (p) =>
  */
 const FALLBACK_SLIDES = [
   {
+    id: 'fallback-picks',
+    title: 'Best Picks.\nBest Prices.',
+    subtitle: 'Discover top-rated products at amazing prices.',
+    ctaText: 'Shop now',
+    // A see-through product picture, shown on the red shape.
+    cutout: '/assets/banners/dzone-holder-cutout.webp',
+  },
+  {
     id: 'fallback-ride',
-    title: 'Ride-ready gear',
-    subtitle: 'Helmets, gloves and riding accessories',
+    title: 'Ride-ready\ngear.',
+    subtitle: 'Helmets, gloves and riding accessories.',
     ctaText: 'Shop now',
     desktopImage: '/assets/banners/dzone-ride.jpg',
   },
   {
     id: 'fallback-kitchen',
-    title: 'Smart home essentials',
-    subtitle: 'Storage, organisers and everyday utility',
+    title: 'Smart home\nessentials.',
+    subtitle: 'Storage, organisers and everyday utility.',
     ctaText: 'Shop now',
     desktopImage: '/assets/banners/dzone-kitchen.jpg',
   },
   {
     id: 'fallback-living',
-    title: 'Upgrade every corner',
-    subtitle: 'Lighting, decor and lifestyle for modern homes',
+    title: 'Upgrade\nevery corner.',
+    subtitle: 'Lighting, decor and lifestyle for modern homes.',
     ctaText: 'Shop now',
     desktopImage: '/assets/banners/dzone-living.jpg',
   },
-  {
-    id: 'fallback-storage',
-    title: 'Organise your space',
-    subtitle: 'Cabinets, racks and storage for every room',
-    ctaText: 'Shop now',
-    desktopImage: '/assets/banners/dzone-storage.jpg',
-  },
 ];
 
-// Category tile backgrounds, in the design's order.
-const TILE_TINTS = ['#ffe7ed', '#e5eefe', '#fdf6cf', '#fce4fe', '#fde6ed', '#e7f6de', '#dcf5f6', '#fff1df'];
+/* Line icons for categories without a picture, picked by name. */
+const line = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' };
+const HelmetIcon = (props) => (
+  <svg viewBox="0 0 24 24" width="24" height="24" {...line} {...props}>
+    <path d="M21 12.5A9 9 0 1 0 4.2 16.6L5 20h8.5a2 2 0 0 0 1.9-1.4l.6-2.1" />
+    <path d="M21 12.5h-7.5a2 2 0 0 0 0 4H20a1 1 0 0 0 1-1Z" />
+  </svg>
+);
+const HookIcon = (props) => (
+  <svg viewBox="0 0 24 24" width="24" height="24" {...line} {...props}>
+    <rect x="3" y="3" width="5" height="18" rx="1.5" />
+    <path d="M8 7h7M8 13h4.5a2.5 2.5 0 0 1 2.5 2.5 3 3 0 0 0 6 0V13" />
+  </svg>
+);
+const CATEGORY_ICONS = [
+  [/hold|hook|hang|rack|stand|mount/i, HookIcon],
+  [/helmet/i, HelmetIcon],
+  [/hardware|tool|repair|fitting/i, Wrench],
+  [/glove/i, Hand],
+  [/kitchen|cook/i, CookingPot],
+  [/light|lamp/i, Lightbulb],
+  [/storage|organi|box|cabinet/i, Package],
+  [/home|decor|living|furniture/i, Sofa],
+  [/bike|moto|ride|riding/i, Bike],
+];
+const categoryIcon = (name) => (CATEGORY_ICONS.find(([re]) => re.test(name)) || [null, Tag])[1];
 
 /* ---------------- Header ---------------- */
 
@@ -142,6 +172,95 @@ function CategoryMenu({ categories, category, onCategory, onAllCategories }) {
   );
 }
 
+const ALERTS_SEEN_KEY = 'dz_shop_alerts_seen';
+
+/** Bell: what is on in the shop now. The red count goes away once the list has been opened. */
+function AlertsMenu({ alerts, onTrack }) {
+  const [open, setOpen] = useState(false);
+  const [seen, setSeen] = useState(null); // null until read, so no count flashes up
+  const wrapRef = useRef(null);
+  const buttonRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      setSeen(JSON.parse(localStorage.getItem(ALERTS_SEEN_KEY) || '[]'));
+    } catch {
+      setSeen([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointer = (e) => {
+      if (!wrapRef.current?.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation(); // Close only the list, not the product page under it.
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [open]);
+
+  const unseen = Array.isArray(seen) ? alerts.filter((a) => !seen.includes(a.id)).length : 0;
+  const toggle = () => {
+    setOpen((o) => !o);
+    if (!unseen) return;
+    const ids = alerts.map((a) => a.id);
+    setSeen(ids);
+    try {
+      localStorage.setItem(ALERTS_SEEN_KEY, JSON.stringify(ids));
+    } catch {
+      // storage full or blocked
+    }
+  };
+  const pick = (action) => {
+    setOpen(false);
+    action();
+  };
+
+  return (
+    <div className="dzx-alerts" ref={wrapRef}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="dzx-iconbtn"
+        aria-label={unseen ? `Notifications, ${unseen} new` : 'Notifications'}
+        aria-expanded={open}
+        aria-controls="dzx-alerts-list"
+        onClick={toggle}
+      >
+        <Bell size={22} aria-hidden="true" />
+        {unseen > 0 && <span className="dzs-count">{unseen}</span>}
+      </button>
+      {open && (
+        <div className="dzx-alerts-list" id="dzx-alerts-list">
+          <strong>Notifications</strong>
+          {alerts.length === 0 && <p>Nothing new right now.</p>}
+          {alerts.map((a) => (
+            <button key={a.id} type="button" onClick={() => pick(a.onClick)}>
+              <span className="dzx-alert-icon"><Percent size={16} aria-hidden="true" /></span>
+              <span><b>{a.title}</b><small>{a.text}</small></span>
+            </button>
+          ))}
+          {onTrack && (
+            <button type="button" onClick={() => pick(onTrack)}>
+              <span className="dzx-alert-icon"><Truck size={16} aria-hidden="true" /></span>
+              <span><b>Track your order</b><small>See where your parcel is</small></span>
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ShopHeader({
   categories,
   category,
@@ -152,16 +271,19 @@ export function ShopHeader({
   onAllCategories,
   onDeals,
   onLogo,
+  onMenu,
+  menuOpen,
   user,
   onAccount,
   onWishlist,
   wishlistCount,
   onCart,
   cartCount,
+  alerts,
   onTrack,
   onContact,
 }) {
-  const firstName = user ? String(user.name || '').split(' ')[0] : '';
+  const name = user ? String(user.name || '').trim() || 'My account' : '';
   return (
     <div className="dzs-top">
       <div className="dzs-announce">
@@ -186,10 +308,14 @@ export function ShopHeader({
         </div>
       </div>
 
+      {/* Phones show only the menu button, logo and bell over the search box; the rest is in ShopTabBar. */}
       <header className="dzs-header">
         <div className="dzs-wrap dzs-header-inner">
+          <button type="button" className="dzx-menubtn" aria-label="Menu" aria-haspopup="dialog" aria-expanded={menuOpen} onClick={onMenu}>
+            <Menu size={26} aria-hidden="true" />
+          </button>
           <button type="button" className="dzs-logo" aria-label="D-ZONE shop home" onClick={onLogo}>
-            <img src="/assets/home/logo-header.svg" width="176" height="32" alt="D-ZONE" />
+            <img src="/assets/home/logo-header-dark.svg" width="176" height="32" alt="D-ZONE" />
           </button>
           <form
             className="dzs-search"
@@ -199,38 +325,33 @@ export function ShopHeader({
               onSearch();
             }}
           >
+            <button type="submit" aria-label="Search">
+              <Search size={20} aria-hidden="true" />
+            </button>
             <input
               type="search"
-              placeholder="Search for products, brands and more..."
+              placeholder="Search for products, brands..."
               aria-label="Search D-Zone"
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
             />
-            <button type="submit" aria-label="Search">
-              <img src={`${ICONS}/search.svg`} width="18" height="18" alt="" />
-            </button>
           </form>
+          <button type="button" className="dzx-hello" onClick={onAccount} aria-label={user ? `Account, ${name}` : 'Sign in or register'}>
+            <span className="dzx-avatar"><User size={22} aria-hidden="true" /></span>
+            <span className="dzx-hello-text">
+              <small>Hello, 👋</small>
+              <b>{user ? name : 'Sign in'}</b>
+            </span>
+          </button>
           <div className="dzs-actions">
-            <button type="button" className="dzs-account" onClick={onAccount} aria-label={user ? `Account, ${firstName}` : 'Sign in or register'}>
-              <img src={`${ICONS}/user.svg`} width="20" height="20" alt="" />
-              <span>
-                <b>{user ? `Hi, ${firstName}` : 'Sign In / Register'}</b>
-                <small>Account &amp; Orders</small>
-              </span>
+            <AlertsMenu alerts={alerts} onTrack={onTrack} />
+            <button type="button" className="dzx-iconbtn dzx-wide" onClick={onWishlist} aria-label="Wishlist">
+              <Heart size={22} aria-hidden="true" />
+              {wishlistCount > 0 && <span className="dzs-count">{wishlistCount}</span>}
             </button>
-            <button type="button" className="dzs-icon-btn" onClick={onWishlist} aria-label="Wishlist">
-              <span className="dzs-icon-wrap">
-                <img src={`${ICONS}/heart.svg`} width="22" height="22" alt="" />
-                {wishlistCount > 0 && <span className="dzs-count">{wishlistCount}</span>}
-              </span>
-              <span className="dzs-icon-label">Wishlist</span>
-            </button>
-            <button type="button" className="dzs-icon-btn" onClick={onCart} aria-label="Cart">
-              <span className="dzs-icon-wrap">
-                <img src={`${ICONS}/cart.svg`} width="22" height="22" alt="" />
-                {cartCount > 0 && <span className="dzs-count">{cartCount}</span>}
-              </span>
-              <span className="dzs-icon-label">Cart</span>
+            <button type="button" className="dzx-iconbtn dzx-wide" onClick={onCart} aria-label="Cart">
+              <ShoppingCart size={22} aria-hidden="true" />
+              {cartCount > 0 && <span className="dzs-count">{cartCount}</span>}
             </button>
           </div>
         </div>
@@ -264,22 +385,134 @@ export function ShopHeader({
   );
 }
 
-/* ---------------- Hero banners ---------------- */
+/** The three-line menu: slides in from the left. Mounted only while open; the dialog keeps focus inside it. */
+export function ShopMenu({
+  onClose, user, onSignIn, onAccount, onSignOut, categories, category, onCategory, onAllProducts, onDeals, openModal,
+}) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog.showModal();
+    return () => dialog.close(); // gives focus back to the menu button
+  }, []);
 
-/** Title split as in the design: the last word on its own line in red. */
-function BannerTitle({ title, big = 114, small = 84, width = 350 }) {
-  const words = String(title || '').trim().toUpperCase().split(/\s+/);
-  const last = words.length > 1 ? words.pop() : '';
-  const first = words.join(' ');
-  // Shrink long words so each line fits the copy column (sizes are at the 840px design width).
-  const fit = (text, max) => Math.max(36, Math.min(max, Math.floor(width / (0.52 * Math.max(1, text.length)))));
+  const go = (action) => () => {
+    onClose();
+    action();
+  };
+  const item = (Icon, label, action, on = false) => (
+    <li key={label}>
+      <button type="button" className={on ? 'on' : ''} aria-current={on ? 'true' : undefined} onClick={go(action)}>
+        <Icon size={20} aria-hidden="true" />
+        <span>{label}</span>
+      </button>
+    </li>
+  );
+
   return (
-    <strong className="dzs-banner-title">
-      <span style={{ '--fs': fit(first, big) }}>{first}</span>
-      {last && <span className="red" style={{ '--fs': fit(last, small) }}>{last}</span>}
-    </strong>
+    <dialog
+      ref={ref}
+      className="dzx-menu"
+      aria-label="Menu"
+      data-lenis-prevent
+      onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onKeyDown={(e) => { if (e.key === 'Escape') e.stopPropagation(); }} // not the product page under it
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="dzx-menu-panel">
+        <div className="dzx-menu-head">
+          <img src="/assets/home/logo-header-dark.svg" width="132" height="24" alt="D-ZONE" />
+          <button type="button" className="dzx-menu-close" aria-label="Close menu" onClick={onClose}>
+            <X size={20} aria-hidden="true" />
+          </button>
+        </div>
+
+        <button type="button" className="dzx-menu-user" onClick={go(user ? () => onAccount('profile') : onSignIn)}>
+          <span className="dzx-avatar"><User size={22} aria-hidden="true" /></span>
+          <span>
+            <b>{user ? user.name || 'My account' : 'Sign in / Register'}</b>
+            <small>{user ? user.email : 'Orders, addresses and wishlist'}</small>
+          </span>
+        </button>
+
+        <h2>Shop</h2>
+        <ul>
+          {item(LayoutGrid, 'All Products', onAllProducts)}
+          {categories.map((c) => item(categoryIcon(c.name), c.name, () => onCategory(c.slug), category === c.slug))}
+          {onDeals && item(Percent, "Today's Best Deals", onDeals)}
+        </ul>
+
+        <h2>Orders</h2>
+        <ul>
+          {item(Package, 'My Orders', () => onAccount('orders'))}
+          {openModal && item(Truck, 'Track Order', () => openModal({ type: 'track' }))}
+        </ul>
+
+        {openModal && (
+          <>
+            <h2>Help</h2>
+            <ul>
+              {item(Phone, 'Contact Us', () => openModal({ type: 'enquiry', title: 'Contact Us' }))}
+              {item(RotateCcw, 'Returns & Refunds', () => openModal({ type: 'info', key: 'returns' }))}
+              {item(CircleHelp, 'FAQs', () => openModal({ type: 'info', key: 'faq' }))}
+            </ul>
+          </>
+        )}
+
+        <h2>Business</h2>
+        <ul>
+          {openModal && item(Briefcase, 'Business Enquiry', () => openModal({ type: 'enquiry', title: 'Business & B2B Enquiry' }))}
+          <li>
+            <a href="/affiliate"><Users size={20} aria-hidden="true" /><span>Creator Partner</span></a>
+          </li>
+        </ul>
+
+        <div className="dzx-menu-foot">
+          {SOCIAL.map(([label, href, icon]) => (
+            <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={label}>
+              <img src={`/assets/home/${icon}.svg`} width="22" height="22" alt="" />
+            </a>
+          ))}
+          {user && onSignOut && (
+            <button type="button" onClick={go(onSignOut)}><LogOut size={18} aria-hidden="true" />Log Out</button>
+          )}
+        </div>
+      </div>
+    </dialog>
   );
 }
+
+/** Phones only: the shop's main places, fixed to the bottom of the screen. */
+export function ShopTabBar({ active, onHome, onCategories, onCart, cartCount, onWishlist, wishlistCount, onProfile }) {
+  const tabs = [
+    { key: 'home', label: 'Home', Icon: House, onClick: onHome },
+    { key: 'categories', label: 'Categories', Icon: LayoutGrid, onClick: onCategories },
+    { key: 'cart', label: 'Cart', Icon: ShoppingCart, onClick: onCart, count: cartCount },
+    { key: 'wishlist', label: 'Wishlist', Icon: Heart, onClick: onWishlist, count: wishlistCount },
+    { key: 'profile', label: 'Profile', Icon: User, onClick: onProfile },
+  ];
+  return (
+    <nav className="dzx-tabbar" aria-label="Shop">
+      {tabs.map(({ key, label, Icon, onClick, count }) => (
+        <button
+          key={key}
+          type="button"
+          className={active === key ? 'on' : ''}
+          aria-current={active === key ? 'page' : undefined}
+          onClick={onClick}
+        >
+          <span className="dzx-tab-icon">
+            <Icon size={22} aria-hidden="true" />
+            {count > 0 && <span className="dzs-count">{count}</span>}
+          </span>
+          {label}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+/* ---------------- Hero banners ---------------- */
 
 function BannerLink({ banner, onShopAll, className, children, label }) {
   return banner.ctaUrl ? (
@@ -321,16 +554,25 @@ export function HeroBanners({ banners, onShopAll }) {
             key={b.id}
             banner={b}
             onShopAll={onShopAll}
-            className={`dzs-hero-slide ${i === current ? 'on' : ''}`}
+            className={`dzs-hero-slide ${b.cutout ? 'cutout' : ''} ${i === current ? 'on' : ''}`}
             label={b.title}
           >
-            <picture>
-              {b.mobileImage && <source media="(max-width: 640px)" srcSet={b.mobileImage} />}
-              <img src={b.desktopImage} alt="" loading={i === 0 ? 'eager' : 'lazy'} />
-            </picture>
-            <span className="dzs-hero-shade" />
+            {b.cutout ? (
+              <>
+                <span className="dzx-blob" />
+                <img className="dzx-cutout" src={b.cutout} alt="" />
+              </>
+            ) : (
+              <>
+                <picture>
+                  {b.mobileImage && <source media="(max-width: 640px)" srcSet={b.mobileImage} />}
+                  <img src={b.desktopImage} alt="" loading={i === 0 ? 'eager' : 'lazy'} />
+                </picture>
+                <span className="dzs-hero-shade" />
+              </>
+            )}
             <span className="dzs-hero-copy" aria-hidden={i !== current}>
-              <BannerTitle title={b.title} />
+              <strong className="dzs-banner-title">{b.title}</strong>
               {b.subtitle && <small>{b.subtitle}</small>}
               <em>{b.ctaText || 'Shop now'}</em>
             </span>
@@ -387,23 +629,24 @@ export function Section({ id, title, subtitle, action, onAction, children, class
 
 /* ---------------- Category tiles ---------------- */
 
-export function CategoryTiles({ categories, onCategory }) {
+export function CategoryTiles({ categories, onCategory, onAll }) {
   return (
     <div className="dzs-cats">
-      {categories.map((c, i) => (
-        <button
-          key={c.id}
-          type="button"
-          className="dzs-cat"
-          style={{ background: TILE_TINTS[i % TILE_TINTS.length] }}
-          onClick={() => onCategory(c.slug)}
-        >
-          <span className="dzs-cat-media">
-            {c.image ? <img src={c.image} alt="" loading="lazy" /> : <span className="dzs-cat-glyph">{c.icon || c.name.charAt(0)}</span>}
-          </span>
-          <span className="dzs-cat-name">{c.name}</span>
-        </button>
-      ))}
+      <button type="button" className="dzs-cat" onClick={onAll}>
+        <span className="dzs-cat-media"><LayoutGrid aria-hidden="true" /></span>
+        <span className="dzs-cat-name">All</span>
+      </button>
+      {categories.map((c) => {
+        const Icon = categoryIcon(c.name);
+        return (
+          <button key={c.id} type="button" className="dzs-cat" onClick={() => onCategory(c.slug)}>
+            <span className="dzs-cat-media">
+              {c.image ? <img src={c.image} alt="" loading="lazy" /> : <Icon aria-hidden="true" />}
+            </span>
+            <span className="dzs-cat-name">{c.name}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -412,18 +655,16 @@ export function CategoryTiles({ categories, onCategory }) {
 
 export function TrustStrip() {
   const items = [
-    { icon: '/assets/home/icon-factory.svg', tint: '#f4eeff', title: 'In-house Manufacturing', sub: 'Made by Dream Plastics' },
-    { icon: '/assets/home/icon-award.svg', tint: '#f9f5e8', title: 'Made in India', sub: 'For Indian homes and roads' },
-    { icon: `${ICONS}/truck.svg`, tint: '#e8f7ee', title: 'Cash on Delivery', sub: 'On eligible pincodes' },
-    { icon: '/assets/home/icon-shield.svg', tint: '#eaf2ff', title: 'Secure Payments', sub: 'Your details stay protected' },
+    { Icon: Factory, title: 'In-house Manufacturing', sub: 'Made by Dream Plastics' },
+    { Icon: Award, title: 'Made in India', sub: 'For Indian homes and roads' },
+    { Icon: Truck, title: 'Cash on Delivery', sub: 'On eligible pincodes' },
+    { Icon: ShieldCheck, title: 'Secure Payments', sub: 'Your details stay protected' },
   ];
   return (
     <ul className="dzs-trust">
       {items.map((it) => (
         <li key={it.title}>
-          <span className="dzs-trust-icon" style={{ background: it.tint }}>
-            <img src={it.icon} width="20" height="20" alt="" />
-          </span>
+          <span className="dzs-trust-icon"><it.Icon size={20} aria-hidden="true" /></span>
           <span>
             <strong>{it.title}</strong>
             <small>{it.sub}</small>
@@ -473,7 +714,7 @@ export function ProductCard({ product: p, saved, onOpen, onAdd, onToggleWishlist
             else onAdd(p);
           }}
         >
-          <img src={`${ICONS}/plus.svg`} width="16" height="16" alt="" />
+          <Plus size={18} aria-hidden="true" />
         </button>
       </div>
       <div className="dzs-card-info">
@@ -505,8 +746,10 @@ export function ProductCard({ product: p, saved, onOpen, onAdd, onToggleWishlist
           <span className="dzs-oos">Out of stock</span>
         ) : rating > 0 && !compact ? (
           <span className="dzs-rating">
-            <img src={`${ICONS}/star.svg`} width="14" height="14" alt="" />
-            <b>{rating.toFixed(1)}</b>
+            <span className="dzr-stars" role="img" aria-label={`${rating.toFixed(1)} out of 5 stars`}>
+              <span className="dzr-stars-fill" style={{ width: `${(Math.min(5, rating) / 5) * 100}%` }}>★★★★★</span>
+              ★★★★★
+            </span>
             {p.ratingCount ? <span>({Number(p.ratingCount).toLocaleString('en-IN')})</span> : null}
           </span>
         ) : null}
@@ -606,6 +849,38 @@ export function ProductGrid({ products, ...cardProps }) {
         <ProductCard key={p.id} product={p} saved={cardProps.wishlist.includes(String(p.id))} {...cardProps} />
       ))}
     </div>
+  );
+}
+
+/** "Top Picks" and "New Arrivals" as two tabs over one grid. */
+export function PicksTabs({ topPicks, newArrivals, onSeeAll, ...cardProps }) {
+  const tabs = [
+    { key: 'top', label: 'Top Picks', products: topPicks },
+    { key: 'new', label: 'New Arrivals', products: newArrivals },
+  ].filter((t) => t.products.length > 0);
+  const [active, setActive] = useState('top');
+  if (!tabs.length) return null;
+  const tab = tabs.find((t) => t.key === active) || tabs[0];
+  return (
+    <section className="dzs-section" aria-label="Picked for you">
+      <div className="dzx-picks-head">
+        <div className="dzx-pills" role="group" aria-label="Show">
+          {tabs.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              className={t === tab ? 'on' : ''}
+              aria-pressed={t === tab}
+              onClick={() => setActive(t.key)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="dzx-seeall" onClick={onSeeAll}>See All</button>
+      </div>
+      <ProductGrid products={tab.products} {...cardProps} />
+    </section>
   );
 }
 
@@ -763,10 +1038,7 @@ export function LoadError({ message, onRetry }) {
 export function HomeSkeleton() {
   return (
     <div className="dzm-skeleton" aria-busy="true" aria-label="Loading">
-      <div className="dzm-sk-row dzm-sk-hero-row">
-        <div className="dzm-sk dzm-sk-hero" />
-        <div className="dzm-sk dzm-sk-hero" />
-      </div>
+      <div className="dzm-sk dzm-sk-hero" />
       <div className="dzm-sk-row">
         {Array.from({ length: 8 }).map((_, i) => <div key={i} className="dzm-sk dzm-sk-tile" />)}
       </div>

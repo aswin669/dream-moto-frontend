@@ -352,7 +352,7 @@ export default function AdminInventoryPage() {
                 {text}
               </button>
             ))}
-            <div className="ml-auto flex items-center gap-2 pr-1">
+            <div className="w-full sm:w-auto sm:ml-auto flex items-center gap-2 sm:pr-1">
               <Select
                 value={storeFilter}
                 onChange={(e) => {
@@ -360,7 +360,7 @@ export default function AdminInventoryPage() {
                   setStockPage(1);
                   setLedgerPage(1);
                 }}
-                className="w-40 h-8"
+                className="w-full sm:w-40 h-8"
               >
                 {brandOptions.map((opt) => (
                   <option key={opt.value} value={opt.value === "all" ? "All" : opt.value}>
@@ -392,24 +392,24 @@ export default function AdminInventoryPage() {
                     setLevel(e.target.value as "all" | "low" | "out");
                     setStockPage(1);
                   }}
-                  className="w-44"
+                  className="w-full sm:w-44"
                 >
                   <option value="low">Low stock</option>
                   <option value="out">Out of stock</option>
                   <option value="all">All products</option>
                 </Select>
-                <label className="flex items-center gap-2">
+                <label className="flex items-center gap-2 w-full sm:w-auto whitespace-nowrap">
                   Low at ≤
                   <Input
                     type="number"
                     min={0}
                     value={threshold}
                     onChange={(e) => setThreshold(e.target.value)}
-                    className="w-20"
+                    className="w-auto flex-1 min-w-0 sm:flex-none sm:w-20"
                   />
                 </label>
                 <form
-                  className="flex items-center gap-2 flex-1 min-w-56"
+                  className="flex items-center gap-2 w-full sm:w-auto sm:flex-1 sm:min-w-56"
                   onSubmit={(e) => {
                     e.preventDefault();
                     setSearch(searchDraft.trim());
@@ -523,7 +523,7 @@ export default function AdminInventoryPage() {
                     setReason(e.target.value as "" | InventoryReason);
                     setLedgerPage(1);
                   }}
-                  className="w-48"
+                  className="w-full sm:w-48"
                 >
                   <option value="">All reasons</option>
                   {Object.entries(REASON_LABELS).map(([k, v]) => (
@@ -703,7 +703,7 @@ export default function AdminInventoryPage() {
                 </Select>
               </label>
             )}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="block text-xs font-medium text-[#374151]">
                 Change
                 <Select

@@ -1655,3 +1655,124 @@ body{overflow-x:clip}
 /* Sold-out products and unavailable options: visibly off, never highlighted. */
 .add-btn:disabled,.dm-card-cart:disabled,#detailAddToCartBtn:disabled,#detailBuyNowBtn:disabled{background:#1c1c1c!important;border-color:#333!important;color:#777!important;cursor:not-allowed}
 #modalConfirm select,#modalConfirm textarea{width:100%;box-sizing:border-box}
+
+/* ==========================================================================
+   Bell, home product tabs and the phone layout: menu, logo and bell on top,
+   a full search field under them, the main places in a bar at the bottom.
+   ========================================================================== */
+#alertsBtn{position:relative}
+#alertsDot{position:absolute;top:0;right:0;width:9px;height:9px;border:1.5px solid #0b0b0b;border-radius:50%;background:var(--red)}
+.alerts-list{position:absolute;top:100%;right:5%;z-index:4;width:min(320px,calc(100vw - 32px));padding:8px;border:1px solid #303030;border-radius:4px;background:#17181a;box-shadow:0 24px 40px rgba(0,0,0,.6);font-family:var(--font)}
+.alerts-list strong{display:block;padding:8px 10px;font-size:15px;color:#fff}
+.alerts-list p{margin:0;padding:4px 10px 10px;font-size:14px;color:#a5a5a5}
+.alerts-list button,.alerts-list a{display:block;width:100%;padding:10px;border:0;border-radius:4px;background:transparent;color:#fff;font:inherit;text-align:left;cursor:pointer}
+.alerts-list button:hover,.alerts-list a:hover{background:#25272a}
+.alerts-list b{display:block;font-size:14px;font-weight:600}
+.alerts-list small{display:block;margin-top:2px;font-size:13px;color:#a5a5a5}
+
+.shop-toolbar{flex-wrap:wrap;gap:12px}
+.home-tabs{display:flex;gap:10px}
+.home-tabs button{padding:12px 22px;border:1px solid #42464b;border-radius:4px;background:transparent;color:#fff;font:600 16px/20px var(--font);white-space:nowrap;cursor:pointer}
+.home-tabs button:hover{border-color:#777;color:#fff}
+.home-tabs button[aria-pressed=true]{border-color:var(--red);background:var(--red);color:#090909}
+
+.tab-bar{display:none}
+@media(max-width:760px){
+  .site-header{flex-wrap:wrap;height:auto;padding:10px 16px 12px;gap:0 6px}
+  .mobile-menu.icon-btn{margin-left:-8px}
+  .site-header .mobile-menu{order:1}
+  .site-header .brand{order:2}
+  .header-actions{display:contents}
+  #alertsBtn{order:3;margin-right:-8px}
+  #alertsDot{top:9px;right:7px}
+  #accountBtn,#wishlistBtn,#cartBtn{display:none!important}
+  .header-actions .search-box,.header-actions .search-box:focus-within{position:static;order:4;flex:0 0 100%;justify-content:flex-start;gap:10px;width:100%;height:46px;margin:8px 0 0;padding:0 14px;border:1px solid #303030;border-radius:4px;background:#171717;color:#fff;cursor:text}
+  .header-actions .search-box:focus-within{border-color:var(--red)}
+  .header-actions .search-box input{position:static;flex:1;min-width:0;opacity:1;cursor:text}
+  .main-nav{max-height:calc(100dvh - 200px)}
+  .alerts-list{top:62px;right:16px}
+
+  .home-tabs button{padding:11px 16px;font-size:15px}
+  /* "ARCHITECTURAL" fits on one line and the fourth category still peeks in. */
+  .category-strip .category{flex-basis:31%;padding-left:3px;padding-right:3px}
+  .category-strip .category b{letter-spacing:.2px}
+
+  .tab-bar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom);border-top:1px solid #303030;background:#0b0b0b;font-family:var(--font)}
+  .tab-bar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;height:66px;padding:0;border:0;background:transparent;color:#a5a5a5;font:500 12px/16px var(--font);cursor:pointer}
+  .tab-bar button.active{color:var(--red);box-shadow:inset 0 2px var(--red)}
+  .tab-bar svg{display:block;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .tab-bar .with-count{position:relative}
+  .tab-bar .with-count b{top:-7px;right:-11px}
+  footer{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .toast{bottom:calc(82px + env(safe-area-inset-bottom))}
+}
+/* Small tablets: one more icon in the header, so everything sits a little closer. */
+@media(min-width:761px) and (max-width:860px){.site-header{padding:0 14px;gap:8px}.site-header .brand img{width:124px}.main-nav{gap:9px}.header-actions{gap:0}.header-actions .icon-btn{padding-left:5px;padding-right:5px}}
+
+/* ==========================================================================
+   Letters and buttons as in Dream Moto: Hanken Grotesk, tight bold headings
+   and flat buttons with round corners. The gold stays.
+   ========================================================================== */
+:root{--font:var(--font-hanken),'Hanken Grotesk',var(--font-inter),sans-serif;--display:var(--font)}
+
+/* Headings */
+:is(.page-view,.modal,.drawer,.campaign,.section-heading,.newsletter) :is(h1,h2,h3,h4),
+.section-heading h2,.newsletter h2{font-weight:700!important;font-style:normal;letter-spacing:-.03em}
+:is(h1,h2,h3) em,.hero h1 em,.section-heading h2 em,.campaign h2 em,.newsletter h2 em{color:var(--red);font-style:normal}
+.hero h1,.hero h1.long{font-size:clamp(40px,5vw,72px);line-height:.96;letter-spacing:-.035em}
+.hero-copy{font-size:18px;line-height:1.4}
+.hero-stamp b{font-weight:700;font-style:normal;line-height:1;letter-spacing:-.03em}
+.page-view h1[style],.policy-container h1{line-height:1!important}
+.campaign h2{line-height:.95}
+.section-heading h2,.newsletter h2{line-height:1}
+.text-link{display:inline-flex;align-items:center;gap:6px;font-size:16px;font-weight:500;letter-spacing:0}
+
+/* Buttons */
+.btn{min-height:50px;gap:10px;padding:12px 22px;border-radius:4px;font-family:var(--font);font-size:16px;line-height:1.25;font-weight:600;letter-spacing:0;text-align:center}
+.btn-red{clip-path:none;font-weight:600}
+.btn-red:hover{transform:none}
+.btn-secondary{background:#17191c;border:1px solid #42464b}
+.btn-secondary:hover{background:#222326;border-color:#969ca3}
+.btn-outline{border:1px solid #969ca3}
+.btn:disabled{opacity:.6;cursor:default}
+.dm-arrow{flex:none;width:24px;height:24px;background:currentColor;-webkit-mask:url('/moto/assets/icon-arrow-white.svg') center/contain no-repeat;mask:url('/moto/assets/icon-arrow-white.svg') center/contain no-repeat}
+.text-link .dm-arrow{width:20px;height:20px}
+/* The small buttons in order and address rows. */
+.btn[style*="font-size:1"]{min-height:42px;padding:8px 16px!important;font-size:14px!important}
+.btn[style*="font-size:1"] .dm-arrow{width:20px;height:20px}
+.cta-group .btn{height:50px}
+.filter-actions .btn{padding:8px 12px;font-size:15px}
+.add-btn,.chip-btn,.table-btn,.thumb-btn,.qty-control,.account-nav-btn{border-radius:4px}
+.chip-btn,.table-btn,.account-nav-btn,.auth-tab{font-family:var(--font);font-weight:600;letter-spacing:0}
+.chip-btn,.account-nav-btn{font-size:14px}
+.auth-tab{font-size:15px}
+
+/* Header, categories and product cards */
+.main-nav a{position:relative;color:#fff}
+.main-nav a.active:after{position:absolute;left:0;right:0;top:100%;margin-top:6px}
+@media(min-width:1051px){.main-nav a{font-size:14px}.site-header{gap:16px}.site-header .brand{min-width:0}}
+@media(min-width:1241px){.main-nav a{font-size:16px}}
+.category b{font-size:16px;font-weight:400;letter-spacing:0}
+@media(min-width:761px){#shopProductGrid{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}}
+.product-card{display:flex;flex-direction:column;border-radius:4px;overflow:hidden}
+.product-info{display:flex;flex-direction:column;flex:1;padding:12px 15px 15px}
+.product-category{font-size:12px;line-height:16px;letter-spacing:0;color:#a7adb4}
+.product-info h3{margin:12px 0 0;font-size:20px;line-height:26px;font-weight:500!important;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.price-row{flex-wrap:wrap;gap:0 12px;margin:6px 0 0}
+.price-row .price{font-size:24px;line-height:31px;font-weight:700}
+.price-row .old-price{font-size:16px;font-weight:500;color:#969ca3}
+.price-row .discount{font-size:12px;font-weight:500}
+.add-btn{height:48px;margin-top:auto;padding:0;border-color:#969ca3;font-family:var(--font);font-size:20px;line-height:28px;font-weight:600}
+.price-row+.add-btn{margin-top:24px}
+.add-btn:hover:not(:disabled){color:#090909}
+
+@media(max-width:1050px){.category b{font-size:13px}}
+@media(max-width:760px){
+  .hero h1,.hero h1.long{font-size:clamp(36px,11vw,46px);line-height:1}
+  .category-strip .category b{font-size:12px;letter-spacing:0}
+  .text-link{font-size:15px}
+  .cta-group .btn{padding:0 8px;font-size:15px}
+  .cta-group .dm-arrow{display:none}
+  .product-grid .add-btn{font-size:14px;font-weight:600}
+  #accountTabContent [style*="flex-wrap"]>.btn{letter-spacing:0;font-size:14px!important}
+}

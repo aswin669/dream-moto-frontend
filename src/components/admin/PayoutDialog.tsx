@@ -138,8 +138,11 @@ export function PayoutDialog({
                       <td className="px-3 py-2 w-8">
                         <input type="checkbox" checked={selected.has(c.id)} onChange={() => toggle(c.id)} />
                       </td>
-                      <td className="px-3 py-2 font-mono text-xs">{c.orderNumber}</td>
-                      <td className="px-3 py-2 text-xs text-[#6B7280]">{fmtDate(c.createdAt)}</td>
+                      <td className="px-3 py-2 font-mono text-xs">
+                        {c.orderNumber}
+                        <div className="sm:hidden font-sans text-[#6B7280]">{fmtDate(c.createdAt)}</div>
+                      </td>
+                      <td className="max-sm:hidden px-3 py-2 text-xs text-[#6B7280]">{fmtDate(c.createdAt)}</td>
                       <td className="px-3 py-2 text-right tabular-nums font-medium">{formatINR(c.amount)}</td>
                     </tr>
                   ))}
@@ -171,12 +174,12 @@ export function PayoutDialog({
 
         {error && <p className="text-sm text-red-600">{error}</p>}
 
-        <div className="flex items-center justify-between gap-3 pt-1">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
           <span className="text-sm">
             Total: <strong className="tabular-nums">{formatINR(total)}</strong> ({selected.size} commission
             {selected.size === 1 ? "" : "s"})
           </span>
-          <div className="flex gap-2.5">
+          <div className="flex justify-end gap-2.5">
             <Button variant="outline" onClick={onClose} disabled={saving}>
               Cancel
             </Button>

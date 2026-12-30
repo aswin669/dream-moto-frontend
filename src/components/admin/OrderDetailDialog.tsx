@@ -367,10 +367,10 @@ export function OrderDetailDialog({
             </div>
           )}
 
-          {/* Items */}
+          {/* Items. On phones: name and "qty × price" on the left, amount on the right. */}
           <div className="rounded-lg border border-[#E5E7EB] overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-[#F8F9FA] text-xs text-[#6B7280]">
+            <table className="w-full text-sm max-sm:block max-sm:[&_tbody]:block max-sm:[&_tfoot]:block max-sm:[&_tr]:flex max-sm:[&_tr]:justify-between">
+              <thead className="max-sm:hidden bg-[#F8F9FA] text-xs text-[#6B7280]">
                 <tr>
                   <th className="text-left px-3 py-2">Item</th>
                   <th className="text-right px-3 py-2">Qty</th>
@@ -388,9 +388,12 @@ export function OrderDetailDialog({
                           {[item.size, item.color].filter(Boolean).join(" / ")}
                         </div>
                       )}
+                      <div className="sm:hidden text-xs text-[#6B7280]">
+                        {item.qty} × {money(item.price)}
+                      </div>
                     </td>
-                    <td className="px-3 py-2 text-right">{item.qty}</td>
-                    <td className="px-3 py-2 text-right">{money(item.price)}</td>
+                    <td className="max-sm:hidden px-3 py-2 text-right">{item.qty}</td>
+                    <td className="max-sm:hidden px-3 py-2 text-right">{money(item.price)}</td>
                     <td className="px-3 py-2 text-right">{money((item.price ?? 0) * item.qty)}</td>
                   </tr>
                 ))}
@@ -584,19 +587,19 @@ export function OrderDetailDialog({
                 {r.status === "PENDING" && canRefund && (
                   processing?.id === r.id ? (
                     <form onSubmit={submitProcess} className="flex flex-wrap items-end gap-2 pt-2">
-                      <label className="text-xs text-[#374151]">
+                      <label className="w-full sm:w-auto text-xs text-[#374151]">
                         Pay out via
                         <Select
                           value={processMethod}
                           onChange={(e) => setProcessMethod(e.target.value as "" | "GATEWAY" | "MANUAL")}
-                          className="mt-1 w-52"
+                          className="mt-1 sm:w-52"
                         >
                           <option value="">{paidOnline ? "Payment gateway (default)" : "Manual (default)"}</option>
                           {paidOnline && <option value="GATEWAY">Payment gateway</option>}
                           <option value="MANUAL">Manual (bank / UPI / cash)</option>
                         </Select>
                       </label>
-                      <label className="text-xs text-[#374151] flex-1 min-w-40">
+                      <label className="text-xs text-[#374151] w-full sm:w-auto sm:flex-1 sm:min-w-40">
                         Reference (UTR, cheque no.)
                         <Input
                           value={processReference}
@@ -667,7 +670,7 @@ export function OrderDetailDialog({
                     {order.items.map((item) => {
                       const left = item.qty - (claimed.get(item.id!) ?? 0);
                       return (
-                        <div key={item.id} className="flex items-center gap-2 text-xs">
+                        <div key={item.id} className="flex flex-wrap sm:flex-nowrap items-center gap-2 text-xs">
                           <Input
                             type="number"
                             min={0}
@@ -678,11 +681,11 @@ export function OrderDetailDialog({
                             className="w-20 h-8"
                             placeholder="0"
                           />
-                          <span className="text-[#374151]">
+                          <span className="flex-1 min-w-0 sm:flex-none text-[#374151]">
                             {item.name}
                             {(item.size || item.color) && ` (${[item.size, item.color].filter(Boolean).join(" / ")})`}
                           </span>
-                          <span className="text-[#6B7280]">— {left} of {item.qty} can be returned</span>
+                          <span className="w-full sm:w-auto text-[#6B7280]">— {left} of {item.qty} can be returned</span>
                         </div>
                       );
                     })}

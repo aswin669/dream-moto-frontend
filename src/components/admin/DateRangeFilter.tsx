@@ -48,21 +48,27 @@ export function DateRangeFilter({
       </div>
 
       {value.preset === "custom" && (
-        <div className="inline-flex items-center gap-1.5 bg-white border border-[#E5E7EB] rounded-lg px-2.5 py-1 text-xs">
-          <Calendar className="w-3.5 h-3.5 text-[#6B7280]" />
-          <input
-            type="date"
-            value={value.from || "2026-11-08"}
-            onChange={(e) => onChange({ ...value, from: e.target.value })}
-            className="text-xs text-[#111111] focus:outline-none"
-          />
-          <span className="text-[#9CA3AF]">–</span>
-          <input
-            type="date"
-            value={value.to || "2026-12-08"}
-            onChange={(e) => onChange({ ...value, to: e.target.value })}
-            className="text-xs text-[#111111] focus:outline-none"
-          />
+        <div className="flex w-full flex-col gap-2 sm:inline-flex sm:w-auto sm:flex-row sm:items-center sm:gap-1.5 bg-white border border-[#E5E7EB] rounded-lg px-2.5 py-2 sm:py-1 text-xs">
+          <Calendar className="hidden sm:block w-3.5 h-3.5 text-[#6B7280]" />
+          <label className="flex items-center justify-between gap-3">
+            <span className="sm:hidden text-[#6B7280]">From</span>
+            <input
+              type="date"
+              value={value.from || "2026-11-08"}
+              onChange={(e) => onChange({ ...value, from: e.target.value })}
+              className="text-xs text-[#111111] focus:outline-none"
+            />
+          </label>
+          <span className="hidden sm:inline text-[#9CA3AF]">–</span>
+          <label className="flex items-center justify-between gap-3">
+            <span className="sm:hidden text-[#6B7280]">To</span>
+            <input
+              type="date"
+              value={value.to || "2026-12-08"}
+              onChange={(e) => onChange({ ...value, to: e.target.value })}
+              className="text-xs text-[#111111] focus:outline-none"
+            />
+          </label>
         </div>
       )}
     </div>

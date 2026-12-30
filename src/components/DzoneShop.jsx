@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Lenis from 'lenis';
 import { getPublicCategories, getPublicProducts, getStorefrontHome, loadWithCache } from '@/lib/publicApi';
 import '../app/dzone-market.css';
+import '../app/dzone-shop-theme.css';
 import DzoneFooter from './DzoneFooter';
 import DzoneReviews from './DzoneReviews';
 import { optionAvailable, priceFor, productOptions, stockFor } from '@/lib/productOptions';
@@ -17,6 +18,7 @@ import {
   HeroBanners,
   HomeSkeleton,
   LoadError,
+  PicksTabs,
   PriceTiles,
   ProductGrid,
   ProductRail,
@@ -24,6 +26,8 @@ import {
   SaleSection,
   Section,
   ShopHeader,
+  ShopMenu,
+  ShopTabBar,
   StoreCards,
   TrustStrip,
 } from './DzoneShopSections';
@@ -80,6 +84,7 @@ export default function DzoneShop({
   onSignIn,
   // Opens the account dashboard on a tab ('orders', 'wishlist', ...); asks to sign in first.
   onOpenAccount,
+  onSignOut,
   initialCategory = '',
   initialProduct = null,
   // Approved reviews for initialProduct, loaded on the server (/shop/[slug]).
@@ -96,6 +101,7 @@ export default function DzoneShop({
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('');
   const [band, setBand] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false); // the phone header's three-line menu
   // Landing view (GET /api/home) until a category, search or price is chosen,
   // or "View all" asks for the full list.
   const [browseAll, setBrowseAll] = useState(false);
@@ -289,11 +295,33 @@ export default function DzoneShop({
     scrollTop();
   };
 
-  // "Today's deals": the landing page's deals row.
-  const showDeals = () => {
+  // A part of the landing page, from anywhere in the shop.
+  const showSection = (id) => {
     if (!landing || detail) goLanding();
-    setTimeout(() => scrollToId('dzs-deals'), 60);
+    setTimeout(() => scrollToId(id), 60);
   };
+  const showDeals = () => showSection('dzs-deals');
+
+  // The bell's list: sales and deals that are on now.
+  const alerts = [
+    ...sales.map((s) => ({
+      id: `sale-${s.id}`,
+      title: s.name,
+      text: s.discountPercent === null ? 'Special prices for a short time' : `${s.discountPercent}% off while the sale lasts`,
+      onClick: () => showSection('dzs-sales'),
+    })),
+    ...(home?.deals.length
+      ? [{
+          id: `deals-${home.deals.map((p) => p.id).join(',')}`,
+          title: "Today's best deals",
+          text: `${home.deals.length} product${home.deals.length === 1 ? '' : 's'} at a lower price`,
+          onClick: showDeals,
+        }]
+      : []),
+  ];
+
+  const openAccountTab = () => (onOpenAccount ? onOpenAccount(user ? 'menu' : undefined) : onSignIn());
+  const openWishlist = () => (onOpenAccount ? onOpenAccount('wishlist') : onSignIn());
 
   const pickFromLanding = (slug) => {
     pickCategory(slug);
@@ -407,9 +435,12 @@ export default function DzoneShop({
         onAllCategories={() => { setCategory(''); showAll(); }}
         onDeals={showDeals}
         onLogo={goLanding}
+        onMenu={() => setMenuOpen(true)}
+        menuOpen={menuOpen}
         user={user}
-        onAccount={() => (onOpenAccount ? onOpenAccount(user ? 'orders' : undefined) : onSignIn())}
-        onWishlist={() => (onOpenAccount ? onOpenAccount('wishlist') : onSignIn())}
+        onAccount={openAccountTab}
+        onWishlist={openWishlist}
+        alerts={alerts}
         wishlistCount={wishlist.length}
         onCart={onOpenCart}
         cartCount={cartCount}
@@ -547,16 +578,22 @@ export default function DzoneShop({
             )}
 
             {home && home.categories.length > 0 && (
-              <Section title="Shop by Category" onAction={showAll} action="View all categories">
-                <CategoryTiles categories={home.categories} onCategory={pickFromLanding} />
+              <Section title="Shop by Category" className="dzx-cats-section">
+                <CategoryTiles categories={home.categories} onCategory={pickFromLanding} onAll={showAll} />
               </Section>
             )}
 
-            {home && <TrustStrip />}
+            {home && (
+              <PicksTabs topPicks={home.topPicks} newArrivals={home.newArrivals} onSeeAll={showAll} {...cardProps} />
+            )}
 
-            {sales.map((sale) => (
-              <SaleSection key={sale.id} sale={sale} {...cardProps} />
-            ))}
+            {sales.length > 0 && (
+              <div className="dzx-sales" id="dzs-sales">
+                {sales.map((sale) => (
+                  <SaleSection key={sale.id} sale={sale} {...cardProps} />
+                ))}
+              </div>
+            )}
 
             {home && home.deals.length > 0 && (
               <Section
@@ -571,12 +608,6 @@ export default function DzoneShop({
             )}
 
             {home && <StoreCards onShopAll={showAll} />}
-
-            {home && home.topPicks.length > 0 && (
-              <Section title="Top Picks For You" subtitle="Handpicked from across D-Zone" onAction={showAll}>
-                <ProductGrid products={home.topPicks} {...cardProps} />
-              </Section>
-            )}
 
             {home && home.priceBands.length > 0 && (
               <Section title="Shop by Price">
@@ -620,11 +651,7 @@ export default function DzoneShop({
                 <BusinessBanner onEnquiry={() => openModal({ type: 'enquiry', title: 'Business & B2B Enquiry' })} />
               )}
 
-              {home.newArrivals.length > 0 && (
-                <Section title="Explore Your Interests" subtitle="New arrivals on D-Zone" onAction={showAll}>
-                  <ProductGrid products={home.newArrivals} {...cardProps} />
-                </Section>
-              )}
+              <TrustStrip />
             </div>
           )}
         </div>
@@ -742,6 +769,33 @@ export default function DzoneShop({
           ]}
         />
       )}
+
+      {menuOpen && (
+        <ShopMenu
+          onClose={() => setMenuOpen(false)}
+          user={user}
+          onSignIn={onSignIn}
+          onAccount={(tab) => (onOpenAccount ? onOpenAccount(tab) : onSignIn())}
+          onSignOut={onSignOut}
+          categories={categories}
+          category={detail ? '' : category}
+          onCategory={(slug) => { goLanding(); pickCategory(slug); }}
+          onAllProducts={() => { goLanding(); showAll(); }}
+          onDeals={home?.deals.length ? showDeals : undefined}
+          openModal={openModal}
+        />
+      )}
+
+      <ShopTabBar
+        active={landing && !detail ? 'home' : 'categories'}
+        onHome={goLanding}
+        onCategories={() => { goLanding(); showAll(); }}
+        onCart={onOpenCart}
+        cartCount={cartCount}
+        onWishlist={openWishlist}
+        wishlistCount={wishlist.length}
+        onProfile={openAccountTab}
+      />
     </div>
   );
 }

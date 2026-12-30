@@ -683,7 +683,7 @@ export function ProductFormDialog({
         </div>
 
         {/* Price, Old Price, Status, Tag */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <div>
             <label className="block text-xs font-medium text-[#374151] mb-1">
               Price <span className="text-[#ED1F24]">*</span>
@@ -769,7 +769,7 @@ export function ProductFormDialog({
 
         {/* Product Images */}
         <div className="border border-[#E5E7EB] rounded-lg p-3 space-y-2.5 bg-[#F9FAFB]">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-xs font-semibold text-[#111111]">
               Product Images (up to {MAX_IMAGES}) <span className="text-[#ED1F24]">*</span>
             </span>
@@ -781,7 +781,7 @@ export function ProductFormDialog({
             {imageSlots.map((slotUrl, idx) => (
               <div
                 key={idx}
-                className="flex items-center gap-2 bg-white border border-[#E5E7EB] rounded-lg p-2"
+                className="flex flex-wrap sm:flex-nowrap items-center gap-2 bg-white border border-[#E5E7EB] rounded-lg p-2"
               >
                 <div className="w-10 h-10 rounded-md border border-[#E5E7EB] bg-[#F8F9FA] overflow-hidden shrink-0 flex items-center justify-center text-[10px] font-semibold text-[#9CA3AF]">
                   {slotUrl ? (
@@ -794,7 +794,7 @@ export function ProductFormDialog({
                     `#${idx + 1}`
                   )}
                 </div>
-                <div className="flex-1 min-w-0">
+                <div className="flex-1 basis-[calc(100%-3rem)] sm:basis-0 min-w-0">
                   <div className="text-[10px] font-medium text-[#6B7280] mb-0.5">
                     {idx === 0 ? "Image 1 (Primary)" : `Image ${idx + 1} (Gallery)`}
                   </div>
@@ -811,9 +811,9 @@ export function ProductFormDialog({
                     }
                   />
                 </div>
-                <label className="inline-flex items-center justify-center h-8 px-2 rounded-md border border-[#E5E7EB] bg-white text-[11px] font-medium text-[#111111] hover:bg-[#F3F4F6] cursor-pointer shrink-0">
+                <label className="inline-flex flex-1 sm:flex-none items-center justify-center h-8 px-2 rounded-md border border-[#E5E7EB] bg-white text-[11px] font-medium text-[#111111] hover:bg-[#F3F4F6] cursor-pointer shrink-0">
                   <Upload className="w-3 h-3 mr-1" />
-                  {uploadingSlot === idx ? "..." : "Up"}
+                  {uploadingSlot === idx ? "..." : <>Up<span className="sm:hidden">load</span></>}
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,image/avif"
@@ -903,7 +903,7 @@ export function ProductFormDialog({
           <p className="text-[11px] text-[#6B7280] mb-2">
             Packed weight and box size, used to book the courier. Leave empty to use the store&apos;s default package.
           </p>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div>
               <label className="block text-xs font-medium text-[#374151] mb-1">
                 Packed weight (g)
@@ -1041,8 +1041,9 @@ export function ProductFormDialog({
             </Button>
           </div>
           {specsRows.map((row, idx) => (
-            <div key={idx} className="flex gap-2 items-center">
+            <div key={idx} className="grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_1fr_auto] gap-2 items-center">
               <Input
+                className="col-span-2 sm:col-span-1"
                 placeholder="Key (e.g. Safety Standard)"
                 value={row.key}
                 onChange={(e) =>
@@ -1080,7 +1081,7 @@ export function ProductFormDialog({
 
         {/* Variants & Stock */}
         <div className="border border-[#E5E7EB] rounded-lg p-3 space-y-2 bg-[#F9FAFB]">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <span className="text-xs font-semibold text-[#111111]">
                 Variants
@@ -1113,7 +1114,7 @@ export function ProductFormDialog({
           </div>
 
           {variants.length === 0 ? (
-            <div className="max-w-[180px]">
+            <div className="sm:max-w-[180px]">
               <label className="block text-xs font-medium text-[#374151] mb-1">
                 Product Stock
               </label>
@@ -1126,7 +1127,7 @@ export function ProductFormDialog({
             </div>
           ) : (
             <div className="space-y-2">
-              <div className="grid grid-cols-12 gap-2 text-[11px] font-medium text-[#6B7280]">
+              <div className="hidden sm:grid grid-cols-12 gap-2 text-[11px] font-medium text-[#6B7280]">
                 <span className="col-span-2">Size / Pack</span>
                 <span className="col-span-2">Color</span>
                 <span className="col-span-3">SKU</span>
@@ -1136,85 +1137,98 @@ export function ProductFormDialog({
               {variants.map((v, idx) => (
                 <div
                   key={idx}
-                  className="grid grid-cols-12 gap-2 items-center"
+                  className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 sm:gap-2 items-center rounded-lg border border-[#E5E7EB] bg-white p-3 sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0"
                 >
-                  <Input
-                    className="col-span-2"
-                    placeholder="Size"
-                    value={v.size}
-                    onChange={(e) =>
-                      setVariants((prev) =>
-                        prev.map((item, i) =>
-                          i === idx ? { ...item, size: e.target.value } : item
+                  <span className="sm:hidden text-xs font-semibold text-[#111111]">
+                    Variant {idx + 1}
+                  </span>
+                  <label className="block sm:col-span-2">
+                    <span className="block sm:hidden text-xs font-medium text-[#374151] mb-1">Size / Pack</span>
+                    <Input
+                      placeholder="Size"
+                      value={v.size}
+                      onChange={(e) =>
+                        setVariants((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, size: e.target.value } : item
+                          )
                         )
-                      )
-                    }
-                  />
-                  <Input
-                    className="col-span-2"
-                    placeholder="Color"
-                    value={v.color}
-                    onChange={(e) =>
-                      setVariants((prev) =>
-                        prev.map((item, i) =>
-                          i === idx ? { ...item, color: e.target.value } : item
+                      }
+                    />
+                  </label>
+                  <label className="block sm:col-span-2">
+                    <span className="block sm:hidden text-xs font-medium text-[#374151] mb-1">Color</span>
+                    <Input
+                      placeholder="Color"
+                      value={v.color}
+                      onChange={(e) =>
+                        setVariants((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, color: e.target.value } : item
+                          )
                         )
-                      )
-                    }
-                  />
-                  <Input
-                    className="col-span-3"
-                    placeholder="Variant SKU"
-                    value={v.sku}
-                    onChange={(e) =>
-                      setVariants((prev) =>
-                        prev.map((item, i) =>
-                          i === idx ? { ...item, sku: e.target.value } : item
+                      }
+                    />
+                  </label>
+                  <label className="block sm:col-span-3">
+                    <span className="block sm:hidden text-xs font-medium text-[#374151] mb-1">SKU</span>
+                    <Input
+                      placeholder="Variant SKU"
+                      value={v.sku}
+                      onChange={(e) =>
+                        setVariants((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, sku: e.target.value } : item
+                          )
                         )
-                      )
-                    }
-                  />
-                  <Input
-                    className="col-span-2"
-                    type="number"
-                    step="0.01"
-                    min={0}
-                    placeholder="Price"
-                    title="Leave empty to use the product price"
-                    value={v.price ?? ""}
-                    onChange={(e) =>
-                      setVariants((prev) =>
-                        prev.map((item, i) =>
-                          i === idx
-                            ? {
-                                ...item,
-                                price:
-                                  e.target.value === ""
-                                    ? null
-                                    : Number(e.target.value),
-                              }
-                            : item
+                      }
+                    />
+                  </label>
+                  <label className="block sm:col-span-2">
+                    <span className="block sm:hidden text-xs font-medium text-[#374151] mb-1">Price (₹)</span>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min={0}
+                      placeholder="Price"
+                      title="Leave empty to use the product price"
+                      value={v.price ?? ""}
+                      onChange={(e) =>
+                        setVariants((prev) =>
+                          prev.map((item, i) =>
+                            i === idx
+                              ? {
+                                  ...item,
+                                  price:
+                                    e.target.value === ""
+                                      ? null
+                                      : Number(e.target.value),
+                                }
+                              : item
+                          )
                         )
-                      )
-                    }
-                  />
-                  <Input
-                    className="col-span-2"
-                    type="number"
-                    min={0}
-                    placeholder="0"
-                    value={v.stock || ""}
-                    onChange={(e) =>
-                      setVariants((prev) =>
-                        prev.map((item, i) =>
-                          i === idx
-                            ? { ...item, stock: Number(e.target.value) || 0 }
-                            : item
+                      }
+                    />
+                  </label>
+                  <label className="block sm:col-span-2">
+                    <span className="block sm:hidden text-xs font-medium text-[#374151] mb-1">Stock</span>
+                    <Input
+                      type="number"
+                      min={0}
+                      placeholder="0"
+                      value={v.stock || ""}
+                      onChange={(e) =>
+                        setVariants((prev) =>
+                          prev.map((item, i) =>
+                            i === idx
+                              ? { ...item, stock: Number(e.target.value) || 0 }
+                              : item
+                          )
                         )
-                      )
-                    }
-                  />
-                  <div className="col-span-1 flex justify-end">
+                      }
+                    />
+                  </label>
+                  <div className="sm:col-span-1 flex justify-end">
                     <Button
                       type="button"
                       size="sm"
@@ -1222,8 +1236,10 @@ export function ProductFormDialog({
                       onClick={() =>
                         setVariants((prev) => prev.filter((_, i) => i !== idx))
                       }
+                      aria-label={`Remove variant ${idx + 1}`}
                     >
                       <Trash2 className="w-3.5 h-3.5 text-red-600" />
+                      <span className="sm:hidden text-red-600">Remove</span>
                     </Button>
                   </div>
                 </div>

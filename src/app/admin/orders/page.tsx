@@ -411,7 +411,7 @@ function AdminOrdersList() {
                   setStoreFilter(e.target.value as "All" | CategoryStore);
                   setPage(1);
                 }}
-                className="w-40"
+                className="w-full sm:w-40"
               >
                 {brandOptions.map((opt) => (
                   <option key={opt.value} value={opt.value === "all" ? "All" : opt.value}>
@@ -426,7 +426,7 @@ function AdminOrdersList() {
                   setStatusFilter(e.target.value);
                   setPage(1);
                 }}
-                className="w-44"
+                className="w-full sm:w-44"
               >
                 <option value="All">All order statuses</option>
                 {ORDER_STATUSES.map((s) => (
@@ -442,7 +442,7 @@ function AdminOrdersList() {
                   setPaymentFilter(e.target.value);
                   setPage(1);
                 }}
-                className="w-48"
+                className="w-full sm:w-48"
               >
                 <option value="All">All payment statuses</option>
                 {PAYMENT_STATUSES.map((s) => (
@@ -453,7 +453,7 @@ function AdminOrdersList() {
               </Select>
 
               <form
-                className="flex items-center gap-2 flex-1 min-w-56"
+                className="flex items-center gap-2 w-full sm:w-auto sm:flex-1 sm:min-w-56"
                 onSubmit={(e) => {
                   e.preventDefault();
                   setSearch(searchDraft.trim());
@@ -470,7 +470,7 @@ function AdminOrdersList() {
                 </Button>
               </form>
 
-              <Button variant="outline" onClick={fetchOrders} disabled={loading}>
+              <Button variant="outline" onClick={fetchOrders} disabled={loading} className="w-full sm:w-auto">
                 <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
                 Refresh
               </Button>
@@ -479,15 +479,15 @@ function AdminOrdersList() {
             <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#F3F4F6] text-xs text-[#374151]">
               <span className="font-medium">Export CSV</span>
               <span className="text-[#6B7280]">(uses the filters above)</span>
-              <label className="flex items-center gap-1 ml-auto">
-                From
-                <Input type="date" value={exportFrom} onChange={(e) => setExportFrom(e.target.value)} className="w-40" />
+              <label className="flex items-center gap-1 w-full sm:w-auto sm:ml-auto">
+                <span className="w-10 sm:w-auto">From</span>
+                <Input type="date" value={exportFrom} onChange={(e) => setExportFrom(e.target.value)} className="w-auto flex-1 min-w-0 sm:flex-none sm:w-40" />
               </label>
-              <label className="flex items-center gap-1">
-                To
-                <Input type="date" value={exportTo} onChange={(e) => setExportTo(e.target.value)} className="w-40" />
+              <label className="flex items-center gap-1 w-full sm:w-auto">
+                <span className="w-10 sm:w-auto">To</span>
+                <Input type="date" value={exportTo} onChange={(e) => setExportTo(e.target.value)} className="w-auto flex-1 min-w-0 sm:flex-none sm:w-40" />
               </label>
-              <Button variant="outline" onClick={handleExportCsv} disabled={exporting}>
+              <Button variant="outline" onClick={handleExportCsv} disabled={exporting} className="w-full sm:w-auto">
                 <Download className="w-4 h-4" />
                 {exporting ? "Exporting…" : "Download"}
               </Button>

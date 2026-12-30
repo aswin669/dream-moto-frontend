@@ -375,7 +375,7 @@ export default function AdminSettingsPage() {
         </Card>
       ) : (
         <>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant={activeTab === "store" ? "primary" : "outline"}
               onClick={() => setActiveTab("store")}
@@ -395,7 +395,7 @@ export default function AdminSettingsPage() {
             <Card className="p-5">
               <form onSubmit={handleSaveSettings} className="space-y-4">
                 <div className="flex items-center justify-between gap-4 border-b border-[#E5E7EB] pb-4">
-                  <div className="w-48">
+                  <div className="w-full sm:w-48">
                     <label className="block text-xs font-medium text-[#374151] mb-1">
                       Select Store
                     </label>
@@ -503,7 +503,7 @@ export default function AdminSettingsPage() {
                     Used when booking a courier for products without their own packed weight or box size.
                     Leave empty to use 500 g in a 20 × 15 × 10 cm box.
                   </p>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
                     {(
                       [
                         ["weightGrams", "Weight (g)", "500", 1],
@@ -595,7 +595,7 @@ export default function AdminSettingsPage() {
                 <Card className="p-5 space-y-4">
                   <h3 className="text-sm font-bold text-[#111111]">Roles</h3>
                   <form onSubmit={handleCreateRole} className="space-y-3">
-                    <div className="flex gap-2">
+                    <div className="flex flex-col sm:flex-row gap-2">
                       <Input
                         required
                         placeholder="Role name (e.g. Support Agent)"
@@ -666,7 +666,7 @@ export default function AdminSettingsPage() {
                   </h3>
                   <form
                     onSubmit={handleCreateStaffUser}
-                    className="grid grid-cols-2 gap-2"
+                    className="grid grid-cols-1 sm:grid-cols-2 gap-2"
                   >
                     <Input
                       required
@@ -688,23 +688,18 @@ export default function AdminSettingsPage() {
                       value={newUserPassword}
                       onChange={(e) => setNewUserPassword(e.target.value)}
                     />
-                    <div className="flex gap-2">
-                      <Select
-                        required
-                        value={newUserRoleId}
-                        onChange={(e) => setNewUserRoleId(e.target.value)}
-                      >
-                        {roles.map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.name}
-                          </option>
-                        ))}
-                      </Select>
-                      <Button type="submit" variant="primary">
-                        <Plus className="w-4 h-4" /> Add user
-                      </Button>
-                    </div>
-                    <div className="col-span-2 flex flex-wrap items-center gap-3 text-xs text-[#374151]">
+                    <Select
+                      required
+                      value={newUserRoleId}
+                      onChange={(e) => setNewUserRoleId(e.target.value)}
+                    >
+                      {roles.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </Select>
+                    <div className="sm:col-span-2 flex flex-wrap items-center gap-3 text-xs text-[#374151]">
                       <span className="text-[#6B7280]">Storefronts:</span>
                       {STOREFRONT_OPTIONS.map((opt) => (
                         <label
@@ -729,6 +724,9 @@ export default function AdminSettingsPage() {
                         {newUserStores.length === 0 ? "None ticked = all storefronts" : ""}
                       </span>
                     </div>
+                    <Button type="submit" variant="primary" className="sm:col-span-2 sm:justify-self-end">
+                      <Plus className="w-4 h-4" /> Add user
+                    </Button>
                   </form>
                   <div className="space-y-2">
                     {staffUsers.map((u) => (

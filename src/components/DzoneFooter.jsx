@@ -5,7 +5,7 @@ import { subscribeNewsletter } from '@/lib/analyticsAndContactApi';
 
 const HOME = '/assets/home';
 
-const SOCIAL = [
+export const SOCIAL = [
   ['Instagram', 'https://www.instagram.com/dream_.moto/', 'social-instagram'],
   ['YouTube', 'https://youtube.com/@dreammoto', 'social-youtube'],
 ];
@@ -48,7 +48,7 @@ export default function DzoneFooter({ openModal, onSubscribed, shopLinks, id }) 
       <div className="dh-wrap">
         <div className="dh-footer-grid">
           <div className="dh-footer-brand">
-            <img src={`${HOME}/logo-footer.svg`} width="220" height="40" alt="D-ZONE" />
+            <img src={`${HOME}/${shopLinks ? 'logo-header-dark' : 'logo-footer'}.svg`} width="220" height="40" alt="D-ZONE" />
             <p>Smart &amp; practical utility products for everyday life</p>
             {!shopLinks && (
               <div className="dh-footer-badges">

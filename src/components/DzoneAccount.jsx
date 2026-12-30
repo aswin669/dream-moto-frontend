@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Heart, LogOut, MapPin, Package, Phone, ShoppingCart, Trash2, Truck, User } from 'lucide-react';
 import {
   changePassword,
   createAddress,
@@ -12,6 +13,7 @@ import {
   updateAddress,
 } from '@/lib/accountApi';
 import { CUSTOMER_USER_KEY } from '@/lib/customerAuth';
+import { needsOptions } from '@/lib/productOptions';
 import { getWishlist } from '@/lib/wishlistApi';
 import { DzoneMyOrders } from './DzoneOrders';
 
@@ -19,10 +21,10 @@ const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
 
 
 const TABS = [
-  { key: 'orders', icon: '📦', label: 'My Orders' },
-  { key: 'profile', icon: '👤', label: 'Personal Profile' },
-  { key: 'addresses', icon: '📍', label: 'Saved Addresses' },
-  { key: 'wishlist', icon: '♡', label: 'My Wishlist' },
+  { key: 'orders', Icon: Package, label: 'My Orders', text: 'Track, return or buy again' },
+  { key: 'wishlist', Icon: Heart, label: 'My Wishlist', text: 'Products you saved' },
+  { key: 'addresses', Icon: MapPin, label: 'Saved Addresses', text: 'Where we deliver' },
+  { key: 'profile', Icon: User, label: 'Personal Profile', text: 'Name, mobile number, password' },
 ];
 
 const initials = (name) =>
@@ -85,7 +87,7 @@ function PasswordForm({ notify }) {
   };
 
   return (
-    <form onSubmit={submit} className="dza-form" style={{ marginTop: 28, paddingTop: 20, borderTop: '1px solid #2b2b2b' }}>
+    <form onSubmit={submit} className="dza-form" style={{ marginTop: 28, paddingTop: 20, borderTop: '1px solid var(--ov-line, #2b2b2b)' }}>
       <b style={{ display: 'block', marginBottom: 12 }}>Change password</b>
       {field('current', 'dzaPwCurrent', 'CURRENT PASSWORD *', 'current-password')}
       {field('next', 'dzaPwNew', 'NEW PASSWORD * (AT LEAST 8 CHARACTERS)', 'new-password')}
@@ -446,7 +448,8 @@ function AddressesTab({ user, notify }) {
   );
 }
 
-function WishlistTab({ wishlist, onToggleWishlist, onAddToCart }) {
+/** The saved products; `items` is null while they load. */
+function useWishlistItems(wishlist) {
   const [items, setItems] = useState(null);
   const [error, setError] = useState('');
 
@@ -469,7 +472,67 @@ function WishlistTab({ wishlist, onToggleWishlist, onAddToCart }) {
       active = false;
     };
   }, [key]);
+  return { items, error };
+}
 
+const wishImage = (p) => p.image || (Array.isArray(p.images) ? p.images[0] : '') || '/assets/store-all-dzone.webp';
+
+/** The window behind the shop's Wishlist buttons: only the saved products, as cards. */
+export function ShopWishlist({ wishlist, onToggleWishlist, onAddToCart, onOpen, onClose }) {
+  const { items, error } = useWishlistItems(wishlist);
+  const count = items?.length || 0;
+  return (
+    <div className="dzx-wish">
+      <h2>My Wishlist {count > 0 && <span>{count} {count === 1 ? 'item' : 'items'}</span>}</h2>
+      {items === null ? (
+        <div className="dzx-wish-grid" aria-busy="true" aria-label="Loading wishlist">
+          <div className="dzx-wish-sk" />
+          <div className="dzx-wish-sk" />
+        </div>
+      ) : error ? (
+        <p className="dzo-error" role="alert">{error}</p>
+      ) : count === 0 ? (
+        <div className="dzx-wish-empty">
+          <span><Heart size={34} aria-hidden="true" /></span>
+          <b>Nothing saved yet</b>
+          <p>Tap the heart on any product to save it here.</p>
+          <button type="button" className="dz-btn-primary" style={{ border: 0 }} onClick={onClose}>Start shopping</button>
+        </div>
+      ) : (
+        <ul className="dzx-wish-grid">
+          {items.map((p) => {
+            const old = Number(p.oldPrice || 0);
+            const off = old > p.price ? Math.round((1 - p.price / old) * 100) : 0;
+            const soldOut = Number(p.stock) === 0;
+            return (
+              <li key={p.id} className="dzx-wish-card">
+                <button type="button" className="dzx-wish-open" onClick={() => onOpen(p)}>
+                  <img src={wishImage(p)} alt="" />
+                  <b>{p.name}</b>
+                </button>
+                {off > 0 && <span className="dzx-wish-off">{off}% OFF</span>}
+                <button type="button" className="dzx-wish-remove" aria-label={`Remove ${p.name} from wishlist`} onClick={() => onToggleWishlist(p.id)}>
+                  <Trash2 size={18} aria-hidden="true" />
+                </button>
+                <p className="dzx-wish-price">
+                  <b>{money(p.price)}</b>
+                  {off > 0 && <s>{money(old)}</s>}
+                </p>
+                <button type="button" className="dzx-wish-add" disabled={soldOut} onClick={() => onAddToCart(p)}>
+                  {!soldOut && <ShoppingCart size={17} aria-hidden="true" />}
+                  {soldOut ? 'Out of stock' : needsOptions(p) ? 'Choose options' : 'Add to cart'}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function WishlistTab({ wishlist, onToggleWishlist, onAddToCart }) {
+  const { items, error } = useWishlistItems(wishlist);
   return (
     <div>
       <small className="dzo-eyebrow">SAVED FOR LATER</small>
@@ -518,6 +581,10 @@ function WishlistTab({ wishlist, onToggleWishlist, onAddToCart }) {
 /**
  * The signed-in customer's D-Zone account: orders, profile, saved addresses
  * and wishlist, like the account pages of the other stores.
+ * Tab 'menu' (the shop's Profile button): phones show the list of sections by
+ * itself, and each section then opens alone with a Back button; wider screens
+ * show the list beside the orders. `onHelp` (shop only) adds Track Order and
+ * Contact Us; it takes the home page's modal descriptors.
  */
 export default function DzoneAccount({
   tab,
@@ -533,9 +600,39 @@ export default function DzoneAccount({
   wishlist,
   onToggleWishlist,
   onAddToCart,
+  onHelp,
 }) {
+  const ref = useRef(null);
+  const section = tab === 'menu' ? 'orders' : tab;
+  const counts = { orders: orders.length, wishlist: wishlist.length };
+
+  // Each section starts at its top.
+  useEffect(() => {
+    const scroller = ref.current?.closest('.dz-modal');
+    if (scroller) scroller.scrollTop = 0;
+  }, [tab]);
+
+  const row = (key, Icon, label, text, onClick, className = '') => (
+    <button
+      key={key}
+      type="button"
+      className={`dza-tab ${className}`}
+      aria-current={section === key ? 'page' : undefined}
+      onClick={onClick}
+    >
+      <span className="dza-tab-icon"><Icon size={18} aria-hidden="true" /></span>
+      <span className="dza-tab-label">{label}{text && <small>{text}</small>}</span>
+      {counts[key] > 0 && <span className="dza-tab-count">{counts[key]}</span>}
+      {text && <ChevronRight className="dza-tab-go" size={18} aria-hidden="true" />}
+    </button>
+  );
+
   return (
-    <div className="dza">
+    <div className={`dza ${tab === 'menu' ? 'dza-menu' : ''}`} ref={ref}>
+      <h2 className="dza-page-title">Profile</h2>
+      <button type="button" className="dza-back" onClick={() => onTabChange('menu')}>
+        <ChevronLeft size={20} aria-hidden="true" /> Profile
+      </button>
       <aside className="dza-nav">
         <div className="dza-user">
           <div className="dza-avatar">{initials(user?.name)}</div>
@@ -545,25 +642,17 @@ export default function DzoneAccount({
           </div>
         </div>
         <nav className="dza-tabs" aria-label="Account sections">
-          {TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              className={`dza-tab ${tab === t.key ? 'active' : ''}`}
-              aria-current={tab === t.key ? 'page' : undefined}
-              onClick={() => onTabChange(t.key)}
-            >
-              <span aria-hidden="true">{t.icon}</span> {t.label}
-            </button>
-          ))}
-          <button type="button" className="dza-tab dza-logout" onClick={onSignOut}>
-            <span aria-hidden="true">⎋</span> Log Out
-          </button>
+          {TABS.map((t) =>
+            row(t.key, t.Icon, t.label, t.text, () => onTabChange(t.key), section === t.key ? 'active' : '')
+          )}
+          {onHelp && row('track', Truck, 'Track Order', 'Find a parcel by order number', () => onHelp({ type: 'track' }), 'dza-gap')}
+          {onHelp && row('contact', Phone, 'Contact Us', 'We are here to help', () => onHelp({ type: 'enquiry', title: 'Contact Us' }))}
+          {row('logout', LogOut, 'Log Out', '', onSignOut, 'dza-logout')}
         </nav>
       </aside>
 
       <section className="dza-content">
-        {tab === 'orders' && (
+        {section === 'orders' && (
           <DzoneMyOrders
             orders={orders}
             loading={ordersLoading}

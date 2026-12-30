@@ -524,6 +524,7 @@
     selectedDetailSize: null,
     selectedDetailColor: null,
     detailQty: 1,
+    homeTab: 'top', // home product row: 'top' (picks) or 'new' (arrivals)
     shopCategory: 'All',
     shopSearch: '',
     shopSort: 'featured',
@@ -582,6 +583,60 @@
     if (cartCountEl) setBadge(cartCountEl, cartTotalCount);
     if (drawerCartCountEl) drawerCartCountEl.textContent = `(${cartTotalCount})`;
     if (wishCountEl) setBadge(wishCountEl, wishTotalCount);
+    if ($('#tabCartCount')) setBadge($('#tabCartCount'), cartTotalCount);
+    if ($('#tabWishCount')) setBadge($('#tabWishCount'), wishTotalCount);
+    updateAlertsDot();
+  }
+
+  // The bell's list: sales, deals and price drops that are on now.
+  const ALERTS_SEEN_KEY = 'dm-alerts-seen';
+  const isRunning = x => x && x.isActive !== false && (!x.endTime || new Date(x.endTime).getTime() > Date.now());
+  function currentAlerts() {
+    if (catalogStatus !== 'ready') return [];
+    const list = (DB.data.flashSales || []).filter(isRunning).map(s => ({
+      id: `sale-${s.id}`,
+      title: s.name || 'Flash sale',
+      text: `Up to ${s.discountPercent}% off while the sale lasts`
+    }));
+    const deals = (DB.data.deals || []).filter(d => isRunning(d) && (d.product || DB.getProduct(d.productId)));
+    if (deals.length) list.push({
+      id: `deals-${deals.map(d => d.id).join(',')}`,
+      title: 'Limited-time deals',
+      text: `${deals.length} product${deals.length === 1 ? '' : 's'} at a special price`
+    });
+    const lower = DB.getProducts().filter(p => (p.discount ?? 0) > 0);
+    if (lower.length) list.push({
+      id: `offers-${lower.map(p => p.id).sort().join(',')}`,
+      title: "Today's best deals",
+      text: `${lower.length} product${lower.length === 1 ? '' : 's'} at a lower price`
+    });
+    return list;
+  }
+  function updateAlertsDot() {
+    const dot = $('#alertsDot');
+    if (!dot) return;
+    const seen = readJSON(ALERTS_SEEN_KEY, []);
+    const unseen = currentAlerts().filter(a => !(Array.isArray(seen) && seen.includes(a.id))).length;
+    dot.hidden = !unseen;
+    $('#alertsBtn').setAttribute('aria-label', unseen ? `Notifications, ${unseen} new` : 'Notifications');
+  }
+  function showAlerts(open) {
+    const box = $('#alertsList');
+    if (!box || (!open && box.hidden)) return;
+    if (open) {
+      const list = currentAlerts();
+      box.innerHTML = `<strong>Notifications</strong>${list.length ? '' : '<p>Nothing new right now.</p>'}${list.map(a => `
+        <button type="button" data-select-cat="All"><b>${escHTML(a.title)}</b><small>${escHTML(a.text)}</small></button>`).join('')}
+        <a href="#/track"><b>Track your order</b><small>See where your parcel is</small></a>`;
+      if (list.length) writeJSON(ALERTS_SEEN_KEY, list.map(a => a.id));
+      updateAlertsDot();
+    }
+    box.hidden = !open;
+    $('#alertsBtn').setAttribute('aria-expanded', String(open));
+  }
+  function showMenu(open) {
+    $('#mainNav')?.classList.toggle('open', open);
+    $('#mobileMenu')?.setAttribute('aria-expanded', String(open));
   }
 
   // Drawers and Modal Controls
@@ -617,7 +672,8 @@
     const rawHash = window.location.hash.slice(1).trim();
     const path = rawHash.startsWith('/') ? rawHash.slice(1) : rawHash;
     State.currentRoute = path;
-    $('#mainNav')?.classList.remove('open');
+    showMenu(false);
+    showAlerts(false);
 
     // Direct Auth routes
     if (path === 'login') {
@@ -654,6 +710,13 @@
     $$('.main-nav a').forEach(a => {
       const targetRoute = a.getAttribute('data-route') || '';
       a.classList.toggle('active', targetRoute === mainView);
+    });
+    const tab = { '': 'home', shop: 'categories', product: 'categories', checkout: 'cart' }[mainView] ?? mainView;
+    $$('#tabBar [data-go]').forEach(b => {
+      const on = b.getAttribute('data-go') === tab;
+      b.classList.toggle('active', on);
+      if (on) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
     });
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -750,8 +813,9 @@
       const known = ['helmet', 'jacket', 'boot', 'glove'].find(w => name.toLowerCase().includes(w));
       return known ? `${known}s` : 'accessories';
     };
-    row.style.setProperty('--cats', Math.min(cats.length, 5) || 1);
-    row.innerHTML = cats.map(c => `
+    row.style.setProperty('--cats', Math.min(cats.length + 1, 6)); // with "All"
+    const all = '<button class="category" data-category="All"><span class="dm-cat-icon"><img src="/moto/assets/cat-all.svg" width="48" height="47" alt=""></span><b>All</b></button>';
+    row.innerHTML = (cats.length ? all : '') + cats.map(c => `
       <button class="category" data-category="${escHTML(c.id)}"><span class="dm-cat-icon"><img src="/moto/assets/cat-${icon(c.name)}.svg" width="48" height="47" alt=""></span><b>${escHTML(c.name)}</b></button>`).join('');
   }
 
@@ -918,7 +982,17 @@
       grid.innerHTML = pendingHTML;
       return;
     }
-    const list = DB.getProducts().slice(0, 8);
+    // Products marked in the admin. Unmarked stores show the whole list as picks and no arrivals tab.
+    const every = DB.getProducts();
+    const arrivals = every.filter(p => p.isNewArrival);
+    if (!arrivals.length) State.homeTab = 'top';
+    const picks = every.filter(p => p.isFeatured || p.isBestseller);
+    $$('[data-home-tab]').forEach(b => {
+      const key = b.getAttribute('data-home-tab');
+      b.setAttribute('aria-pressed', String(key === State.homeTab));
+      if (key === 'new') b.hidden = !arrivals.length;
+    });
+    const list = (State.homeTab === 'new' ? arrivals : picks.length ? picks : every).slice(0, 8);
     grid.innerHTML = list.length
       ? list.map(p => createBelovedCardHTML(p)).join('')
       : '<p class="dm-empty">New gear is on its way. Check back soon.</p>';
@@ -2930,6 +3004,10 @@
 
     // Global click delegation
     document.addEventListener('click', e => {
+      // The bell's list and the phone menu close on a click anywhere else.
+      if (!e.target.closest('#alertsBtn, #alertsList')) showAlerts(false);
+      if (!e.target.closest('#mobileMenu, #mainNav')) showMenu(false);
+
       // Overlay & close buttons
       if (e.target.id === 'overlay' || e.target.closest('[data-close]')) {
         closeAllModalsAndDrawers();
@@ -2992,10 +3070,19 @@
         return;
       }
 
+      // Links to the product list start fresh: an old search would hide the products.
+      if (State.shopSearch && e.target.closest('[data-select-cat], #homeCategories .category, a[href="#/shop"]')) {
+        State.shopSearch = '';
+        $('#searchInput').value = '';
+        if (State.currentRoute === 'shop') renderShopPage();
+      }
+
       // Category select buttons
       const catBtn = e.target.closest('[data-select-cat]');
       if (catBtn) {
         State.shopCategory = catBtn.getAttribute('data-select-cat');
+        showAlerts(false);
+        if (State.currentRoute === 'shop') renderShopPage(); // already there: no route change to redraw it
         navigateTo('#/shop');
         return;
       }
@@ -3004,6 +3091,13 @@
       const heroStep = e.target.closest('[data-hero-step]');
       if (heroStep) {
         stepHero(Number(heroStep.getAttribute('data-hero-step')));
+        return;
+      }
+      const homeTabBtn = e.target.closest('[data-home-tab]');
+      if (homeTabBtn) {
+        State.homeTab = homeTabBtn.getAttribute('data-home-tab');
+        $('#featuredProductGrid').scrollLeft = 0;
+        renderHomeFeatured();
         return;
       }
       const belovedStep = e.target.closest('[data-beloved-step]');
@@ -3173,8 +3267,26 @@
       }
     };
     $('#mobileMenu').onclick = () => {
-      $('#mainNav').classList.toggle('open');
+      showMenu(!$('#mainNav').classList.contains('open'));
     };
+    $('#alertsBtn').onclick = () => showAlerts($('#alertsList').hidden);
+    $('#alertsList').onclick = e => { if (e.target.closest('a')) showAlerts(false); };
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      if (!$('#alertsList').hidden) { showAlerts(false); $('#alertsBtn').focus(); }
+      if ($('#mainNav').classList.contains('open')) { showMenu(false); $('#mobileMenu').focus(); }
+    }, { signal: lifetime.signal });
+    // Phones: the bar at the bottom. Cart, wishlist and profile do what the header icons do.
+    $$('#tabBar [data-go]').forEach(b => {
+      b.onclick = () => {
+        const go = b.getAttribute('data-go');
+        if (go === 'cart') $('#cartBtn').click();
+        else if (go === 'wishlist') $('#wishlistBtn').click();
+        else if (go === 'account') $('#accountBtn').click();
+        else if (go === 'home' && !State.currentRoute) window.scrollTo({ top: 0, behavior: 'smooth' });
+        else navigateTo(go === 'home' ? '#/' : `#/${go}`);
+      };
+    });
 
     // Phones: the shop filters open from a button and close again once used.
     const showFilters = on => {
@@ -3212,6 +3324,11 @@
       } else {
         applyShopFiltersAndRender();
       }
+    };
+
+    // Phones: Enter puts the keyboard away so the results can be seen.
+    $('#searchInput').onkeydown = e => {
+      if (e.key === 'Enter' && window.matchMedia('(max-width:760px)').matches) e.target.blur();
     };
 
     // Product Detail quantity adjustments

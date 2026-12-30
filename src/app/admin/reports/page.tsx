@@ -158,7 +158,7 @@ export default function AdminReportsPage() {
               onChange={(e) =>
                 setStoreFilter(e.target.value as "All" | CategoryStore)
               }
-              className="w-40"
+              className="w-full sm:w-40"
             >
               {brandOptions.map((opt) => (
                 <option key={opt.value} value={opt.value === "all" ? "All" : opt.value}>
@@ -170,7 +170,7 @@ export default function AdminReportsPage() {
             <Select
               value={days}
               onChange={(e) => setDays(e.target.value)}
-              className="w-36"
+              className="w-full sm:w-36"
             >
               <option value="7">Last 7 days</option>
               <option value="30">Last 30 days</option>
@@ -181,7 +181,7 @@ export default function AdminReportsPage() {
               variant="outline"
               onClick={fetchAll}
               disabled={loading}
-              className="ml-auto"
+              className="w-full sm:w-auto sm:ml-auto"
             >
               <RefreshCw
                 className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}

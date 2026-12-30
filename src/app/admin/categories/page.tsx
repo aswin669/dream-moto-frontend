@@ -422,7 +422,7 @@ export default function AdminCategoriesPage() {
                   onChange={(e) =>
                     setStoreFilter(e.target.value as "All" | CategoryStore)
                   }
-                  className="w-40"
+                  className="w-full sm:w-40"
                 >
                   {brandOptions.map((opt) => (
                     <option key={opt.value} value={opt.value === "all" ? "All" : opt.value}>
@@ -436,7 +436,7 @@ export default function AdminCategoriesPage() {
                   onChange={(e) =>
                     setStatusFilter(e.target.value as "All" | CategoryStatus)
                   }
-                  className="w-36"
+                  className="w-full sm:w-36"
                 >
                   <option value="All">All Statuses</option>
                   <option value="Active">Active</option>
@@ -447,6 +447,7 @@ export default function AdminCategoriesPage() {
                   variant="outline"
                   onClick={fetchCategories}
                   disabled={loading}
+                  className="w-full sm:w-auto"
                   title="Refresh categories"
                 >
                   <RefreshCw

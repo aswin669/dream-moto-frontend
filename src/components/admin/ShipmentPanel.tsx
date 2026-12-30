@@ -319,7 +319,7 @@ export function ShipmentPanel({
                 <p className="text-xs text-[#6B7280]">Book the courier once the online payment has arrived.</p>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 items-end">
+                  <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-end">
                     {(
                       [
                         ["weightGrams", "Weight (g)"],
@@ -366,14 +366,14 @@ export function ShipmentPanel({
               ) : (
                 <div className="rounded-lg border border-[#F3F4F6] divide-y divide-[#F3F4F6] max-h-56 overflow-y-auto">
                   {couriers.map((c) => (
-                    <label key={c.courierId} className="flex items-center gap-3 px-3 py-2 text-xs cursor-pointer hover:bg-[#FAFAFA]">
+                    <label key={c.courierId} className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1 px-3 py-2 text-xs cursor-pointer hover:bg-[#FAFAFA]">
                       <input
                         type="radio"
                         name="courier"
                         checked={courierId === c.courierId}
                         onChange={() => setCourierId(c.courierId)}
                       />
-                      <span className="font-medium text-[#111111] flex-1">
+                      <span className="font-medium text-[#111111] flex-1 basis-[calc(100%-2rem)] sm:basis-0">
                         {c.name}
                         {c.recommended && (
                           <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -381,8 +381,8 @@ export function ShipmentPanel({
                           </span>
                         )}
                       </span>
-                      <span className="text-[#4B5563]">{rupees(c.rate)}</span>
-                      <span className="text-[#6B7280] w-20 text-right">
+                      <span className="text-[#4B5563] pl-[25px] sm:pl-0">{rupees(c.rate)}</span>
+                      <span className="text-[#6B7280] sm:w-20 text-right">
                         {c.etaDays != null ? `${c.etaDays} day${c.etaDays === 1 ? "" : "s"}` : "—"}
                       </span>
                       {c.rating != null && <span className="text-[#6B7280] w-10 text-right">★ {c.rating.toFixed(1)}</span>}

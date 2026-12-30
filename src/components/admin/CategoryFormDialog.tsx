@@ -284,7 +284,7 @@ export function CategoryFormDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-[#374151] mb-1">
                 Status
@@ -297,7 +297,7 @@ export function CategoryFormDialog({
                 <option value="Inactive">Inactive</option>
               </Select>
             </div>
-            <div className="flex items-end pb-2">
+            <div className="flex items-end sm:pb-2">
               <label className="inline-flex items-center gap-2 text-xs font-medium text-[#374151] cursor-pointer">
                 <input
                   type="checkbox"
@@ -340,7 +340,7 @@ export function CategoryFormDialog({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-medium text-[#374151] mb-1">
               Icon
@@ -364,7 +364,7 @@ export function CategoryFormDialog({
             />
           </div>
 
-          <div className="sm:col-span-1">
+          <div className="sm:col-span-2">
             <label className="block text-xs font-medium text-[#374151] mb-1">
               Image URL
             </label>

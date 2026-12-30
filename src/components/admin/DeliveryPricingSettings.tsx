@@ -151,7 +151,7 @@ export function DeliveryPricingSettings({
         <p className="text-[11px] text-[#6B7280] mb-2">
           Shows Shiprocket&apos;s current price. It changes nothing in your store.
         </p>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
           <div>
             <label htmlFor="ratePincode" className="block text-xs font-medium text-[#374151] mb-1">
               Delivery pincode

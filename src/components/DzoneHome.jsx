@@ -36,7 +36,7 @@ import { validateCoupon } from '@/lib/marketingApi';
 import DzoneFooter from './DzoneFooter';
 import DzoneShop from './DzoneShop';
 import { HeartIcon } from './DzoneShopSections';
-import DzoneAccount from './DzoneAccount';
+import DzoneAccount, { ShopWishlist } from './DzoneAccount';
 import { listAddresses } from '@/lib/accountApi';
 import { AwaitingPaymentNote, DzoneTrackOrder, STORE_NAMES, isAwaitingPayment, payByText, paymentText, statusLabel } from './DzoneOrders';
 
@@ -415,8 +415,9 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
       setModalMode({ type: 'auth' });
       return;
     }
-    setModalMode({ type: 'account', tab });
-    if (tab === 'orders') loadMyOrders();
+    // The Wishlist buttons show the saved products only, without the account around them.
+    setModalMode(tab === 'wishlist' ? { type: 'wishlist' } : { type: 'account', tab });
+    if (tab === 'orders' || tab === 'menu') loadMyOrders();
   };
 
   const signOut = () => {
@@ -638,7 +639,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
   const maxTestimonialOffset = Math.max(0, testimonials.length - 2);
 
   return (
-    <div className="dz-page-shell">
+    <div className={`dz-page-shell ${shopOpen ? 'dzx' : ''}`}>
       {/* FLOATING QUICK CART PILL */}
       <button
         type="button"
@@ -1083,6 +1084,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
             setModalMode({ type: 'auth' });
           }}
           onOpenAccount={(tab) => openAccount(tab || 'orders')}
+          onSignOut={signOut}
         />
       )}
 
@@ -1104,7 +1106,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
 
         <div className="dz-drawer-body">
           {!cart.length ? (
-            <div style={{ textAlign: 'center', padding: '60px 10px', color: '#888' }}>
+            <div style={{ textAlign: 'center', padding: '60px 10px', color: 'var(--ov-muted, #888)' }}>
               Your D-Zone bag is empty.
               <br />
               Add bestsellers or explore the shop.
@@ -1121,14 +1123,14 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                 <div key={line.itemId || line.id} className="dz-cart-item">
                   <img src={img} alt={title} />
                   <div>
-                    <small style={{ color: '#ff5b64', fontSize: 9, fontWeight: 700 }}>{brand}</small>
-                    <div style={{ fontSize: 13, fontWeight: 600, marginTop: 2 }}>{title}</div>
+                    <small style={{ color: 'var(--ov-accent, #ff5b64)', fontSize: 9, fontWeight: 700 }}>{brand}</small>
+                    <div className="dz-cart-name" style={{ fontSize: 13, fontWeight: 600, marginTop: 2 }}>{title}</div>
                     {(line.size || line.color) && (
-                      <div style={{ fontSize: 12, color: '#ccc', marginTop: 2 }}>
+                      <div style={{ fontSize: 12, color: 'var(--ov-soft, #ccc)', marginTop: 2 }}>
                         {[line.size, line.color].filter(Boolean).join(' / ')}
                       </div>
                     )}
-                    <div style={{ fontSize: 12, color: '#aaa', marginTop: 2 }}>{money(price)}</div>
+                    <div style={{ fontSize: 12, color: 'var(--ov-muted, #aaa)', marginTop: 2 }}>{money(price)}</div>
                     <div className="dz-qty-bar">
                       <button type="button" onClick={() => updateCartQty(line.itemId, -1)}>−</button>
                       <span style={{ fontSize: 12, minWidth: 18, textAlign: 'center' }}>{line.qty}</span>
@@ -1139,7 +1141,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                     type="button"
                     className="dz-close-btn"
                     onClick={() => removeFromCart(line.itemId)}
-                    style={{ fontSize: 14, color: '#888' }}
+                    style={{ fontSize: 14, color: 'var(--ov-muted, #888)' }}
                     title="Remove"
                   >
                     ✕
@@ -1174,7 +1176,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
               </div>
               {!customerUser ? (
                 <>
-                  <p style={{ margin: '0 0 10px', fontSize: 12.5, color: '#aaa', textAlign: 'center' }}>
+                  <p style={{ margin: '0 0 10px', fontSize: 12.5, color: 'var(--ov-muted, #aaa)', textAlign: 'center' }}>
                     Only signed-in customers can check out.
                   </p>
                   <button
@@ -1224,12 +1226,12 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
       </aside>
 
       {/* SHARED MODAL */}
-      <div className={`dz-modal ${modalMode ? 'show' : ''} ${modalMode?.type === 'account' ? 'dz-modal-wide' : ''}`}>
+      <div className={`dz-modal ${modalMode ? 'show' : ''} ${modalMode?.type === 'account' ? 'dz-modal-wide' : ''} ${modalMode?.type === 'wishlist' ? 'dzx-wish-modal' : ''}`}>
         <button type="button" className="dz-close-btn dz-modal-close" onClick={closeOverlays}>✕</button>
 
         {modalMode?.type === 'story' && (
           <div>
-            <small style={{ color: '#ff4d57', fontSize: 10, fontWeight: 800, letterSpacing: '1.5px' }}>
+            <small style={{ color: 'var(--ov-accent, #ff4d57)', fontSize: 10, fontWeight: 800, letterSpacing: '1.5px' }}>
               THE D-ZONE STORY
             </small>
             <h2 style={{ margin: '6px 0 12px', fontSize: 24 }}>Everyday Products for a Better Lifestyle</h2>
@@ -1239,7 +1241,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
               alt="Dream Plastics Manufacturing"
               style={{ width: '100%', height: 200, objectFit: 'cover', borderRadius: 8, marginBottom: 14 }}
             />
-            <p style={{ color: '#ccc', fontSize: 13, lineHeight: 1.65, margin: '0 0 14px' }}>
+            <p style={{ color: 'var(--ov-soft, #ccc)', fontSize: 13, lineHeight: 1.65, margin: '0 0 14px' }}>
               Founded as a multi-category Indian consumer brand, <strong>D-Zone</strong> unites in-house precision polymer engineering at <strong>Dream Plastics</strong> with two dedicated direct-to-consumer brands: <strong>Dream Moto</strong> and <strong>Decore Dreams</strong>.
             </p>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -1257,11 +1259,11 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
 
         {modalMode?.type === 'enquiry' && (
           <div style={{ paddingTop: 6 }}>
-            <small style={{ color: '#ff4d57', fontSize: 10, fontWeight: 800, letterSpacing: '1.5px' }}>
+            <small style={{ color: 'var(--ov-accent, #ff4d57)', fontSize: 10, fontWeight: 800, letterSpacing: '1.5px' }}>
               D-ZONE CONCIERGE &amp; B2B
             </small>
             <h2 style={{ margin: '6px 0 8px', fontSize: 24 }}>{modalMode.title}</h2>
-            <p style={{ color: '#aaa', fontSize: 12.5, margin: '0 0 18px' }}>
+            <p style={{ color: 'var(--ov-muted, #aaa)', fontSize: 12.5, margin: '0 0 18px' }}>
               Reach our central team for retail distribution, Dream Plastics OEM manufacturing, bulk orders, or customer support.
             </p>
             <form
@@ -1314,7 +1316,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
 
         {modalMode?.type === 'info' && DZONE_INFO[modalMode.key] && (
           <div>
-            <small style={{ color: '#ff4d57', fontSize: 10, fontWeight: 800, letterSpacing: '1.5px' }}>
+            <small style={{ color: 'var(--ov-accent, #ff4d57)', fontSize: 10, fontWeight: 800, letterSpacing: '1.5px' }}>
               D-ZONE SUPPORT
             </small>
             <h2 style={{ margin: '6px 0 12px', fontSize: 22 }}>
@@ -1323,7 +1325,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
             {DZONE_INFO[modalMode.key].blocks.map(([heading, text]) => (
               <div key={text} style={{ margin: '0 0 18px' }}>
                 {heading && <h3 style={{ margin: '0 0 4px', fontSize: 14 }}>{heading}</h3>}
-                <p style={{ color: '#ccc', fontSize: 13, lineHeight: 1.7, margin: 0 }}>{text}</p>
+                <p style={{ color: 'var(--ov-soft, #ccc)', fontSize: 13, lineHeight: 1.7, margin: 0 }}>{text}</p>
               </div>
             ))}
             <button type="button" className="dz-btn-primary" onClick={closeOverlays} style={{ border: 0 }}>
@@ -1334,13 +1336,13 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
 
         {modalMode?.type === 'auth' && (
           <div style={{ paddingTop: 6 }}>
-            <small style={{ color: '#ff4d57', fontSize: 10, fontWeight: 800, letterSpacing: '1.5px' }}>
+            <small style={{ color: 'var(--ov-accent, #ff4d57)', fontSize: 10, fontWeight: 800, letterSpacing: '1.5px' }}>
               D-ZONE ACCOUNT
             </small>
             {customerUser ? (
               <div>
                 <h2 style={{ margin: '6px 0 8px', fontSize: 22 }}>Welcome, {customerUser.name}</h2>
-                <p style={{ color: '#aaa', fontSize: 13, margin: '0 0 16px' }}>{customerUser.email}</p>
+                <p style={{ color: 'var(--ov-muted, #aaa)', fontSize: 13, margin: '0 0 16px' }}>{customerUser.email}</p>
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                   <button type="button" className="dz-btn-primary" style={{ border: 0 }} onClick={() => openAccount('orders')}>
                     <span>My Account</span>
@@ -1373,9 +1375,9 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                     Register
                   </button>
                 </div>
-                {authNote && <p role="status" style={{ color: '#7ddc9b', fontSize: 13, margin: '0 0 12px' }}>{authNote}</p>}
+                {authNote && <p role="status" style={{ color: 'var(--ov-ok, #7ddc9b)', fontSize: 13, margin: '0 0 12px' }}>{authNote}</p>}
                 {authError && (
-                  <div role="alert" style={{ background: 'rgba(237,31,36,0.12)', border: '1px solid #ed1f24', color: '#ff8b8e', padding: '8px 10px', borderRadius: 6, fontSize: 12, marginBottom: 12 }}>
+                  <div role="alert" style={{ background: 'rgba(237,31,36,0.12)', border: '1px solid #ed1f24', color: 'var(--ov-bad, #ff8b8e)', padding: '8px 10px', borderRadius: 6, fontSize: 12, marginBottom: 12 }}>
                     {authError}
                   </div>
                 )}
@@ -1498,9 +1500,14 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
           <DzoneAccount
             tab={modalMode.tab || 'orders'}
             onTabChange={(tab) => {
-              setModalMode({ type: 'account', tab });
-              if (tab === 'orders') loadMyOrders();
+              // The shop has its own wishlist window.
+              if (tab === 'wishlist' && shopOpen) openAccount(tab);
+              else {
+                setModalMode({ type: 'account', tab });
+                if (tab === 'orders') loadMyOrders();
+              }
             }}
+            onHelp={shopOpen ? setModalMode : undefined}
             user={customerUser}
             onUserChange={setCustomerUser}
             onSignOut={signOut}
@@ -1515,11 +1522,24 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
           />
         )}
 
+        {modalMode?.type === 'wishlist' && customerUser && (
+          <ShopWishlist
+            wishlist={wishlist}
+            onToggleWishlist={toggleWishlist}
+            onAddToCart={addToCart}
+            onOpen={(p) => {
+              setModalMode(null);
+              openShop(p);
+            }}
+            onClose={closeOverlays}
+          />
+        )}
+
         {modalMode?.type === 'track' && <DzoneTrackOrder initialNumber={modalMode.orderNumber || ''} />}
 
         {modalMode?.type === 'checkout' && (
           <div style={{ paddingTop: 6 }}>
-            <small style={{ color: '#ff4d57', fontSize: 10, fontWeight: 800, letterSpacing: '1.5px' }}>
+            <small style={{ color: 'var(--ov-accent, #ff4d57)', fontSize: 10, fontWeight: 800, letterSpacing: '1.5px' }}>
               D-ZONE CHECKOUT
             </small>
             {checkoutResult ? (
@@ -1527,13 +1547,13 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                 <h2 style={{ margin: '6px 0 8px', fontSize: 22 }}>
                   {(checkoutResult.orders || []).some(isAwaitingPayment) ? 'Complete your payment' : 'Order Confirmed!'}
                 </h2>
-                <p style={{ color: '#aaa', fontSize: 12.5, margin: '0 0 12px' }}>
+                <p style={{ color: 'var(--ov-muted, #aaa)', fontSize: 12.5, margin: '0 0 12px' }}>
                   Total:{' '}
-                  <strong style={{ color: '#fff' }}>{money(checkoutResult.grandTotal)}</strong>
+                  <strong style={{ color: 'var(--ov-ink, #fff)' }}>{money(checkoutResult.grandTotal)}</strong>
                 </p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
                   {(checkoutResult.orders || []).map((ord) => (
-                    <div key={ord.id} style={{ border: '1px solid #2b2b2b', borderRadius: 8, padding: 10, background: '#141414', fontSize: 12 }}>
+                    <div key={ord.id} style={{ border: '1px solid var(--ov-line, #2b2b2b)', borderRadius: 8, padding: 10, background: 'var(--ov-card, #141414)', fontSize: 12 }}>
                       <strong>{ord.orderNumber}</strong> ({STORE_NAMES[ord.store] || ord.store}) — {money(ord.total)} •{' '}
                       {String(statusLabel(ord) || '').replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())} • {paymentText(ord)}
                       <button
@@ -1571,7 +1591,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
               <div>
                 <h2 style={{ margin: '6px 0 12px', fontSize: 22 }}>Complete Order</h2>
                 {checkoutError && (
-                  <div style={{ background: 'rgba(237,31,36,0.12)', border: '1px solid #ed1f24', color: '#ff8b8e', padding: '8px 10px', borderRadius: 6, fontSize: 12, marginBottom: 12 }}>
+                  <div style={{ background: 'rgba(237,31,36,0.12)', border: '1px solid #ed1f24', color: 'var(--ov-bad, #ff8b8e)', padding: '8px 10px', borderRadius: 6, fontSize: 12, marginBottom: 12 }}>
                     {checkoutError}
                   </div>
                 )}
@@ -1682,7 +1702,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                       style={{
                         fontSize: 12,
                         margin: '-4px 0 10px',
-                        color: pinCheck.loading ? '#aaa' : pinBlocked || noPayment ? '#ff8b8e' : '#7ddc9b',
+                        color: pinCheck.loading ? 'var(--ov-muted, #aaa)' : pinBlocked || noPayment ? 'var(--ov-bad, #ff8b8e)' : 'var(--ov-ok, #7ddc9b)',
                       }}
                     >
                       {pinCheck.loading
@@ -1713,7 +1733,7 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                     <label htmlFor="dzCoupon">COUPON CODE</label>
                     {activeCoupon ? (
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, fontSize: 13 }}>
-                        <span role="status" style={{ color: '#7ddc9b' }}>
+                        <span role="status" style={{ color: 'var(--ov-ok, #7ddc9b)' }}>
                           <strong>{activeCoupon.code}</strong> applied
                         </span>
                         <button type="button" className="dzo-btn" disabled={checkoutSubmitting} onClick={clearCoupon}>
@@ -1747,23 +1767,23 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                       </div>
                     )}
                     {!activeCoupon && couponNote && (
-                      <div role="alert" style={{ fontSize: 12, color: '#ff8b8e' }}>{couponNote}</div>
+                      <div role="alert" style={{ fontSize: 12, color: 'var(--ov-bad, #ff8b8e)' }}>{couponNote}</div>
                     )}
                   </div>
-                  <div style={{ borderTop: '1px solid #2a2a2a', margin: '4px 0 14px', paddingTop: 10, fontSize: 13, display: 'grid', gap: 6 }}>
+                  <div style={{ borderTop: '1px solid var(--ov-line, #2a2a2a)', margin: '4px 0 14px', paddingTop: 10, fontSize: 13, display: 'grid', gap: 6 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span>Subtotal</span>
                       <span>{money(cartSubtotal)}</span>
                     </div>
                     {activeCoupon && (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#7ddc9b' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--ov-ok, #7ddc9b)' }}>
                         <span>Discount ({activeCoupon.code})</span>
                         <span>−{money(activeCoupon.discount)}</span>
                       </div>
                     )}
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span>Delivery</span>
-                      <span style={{ color: shipFee === 0 ? '#7ddc9b' : undefined }}>{shipLabel}</span>
+                      <span style={{ color: shipFee === 0 ? 'var(--ov-ok, #7ddc9b)' : undefined }}>{shipLabel}</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 15 }}>
                       <span>Total</span>

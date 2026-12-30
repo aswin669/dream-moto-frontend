@@ -242,7 +242,7 @@ export function ApproveDialog({ open, onClose, app, onDone }: {
           Create a coupon code for their audience
         </label>
         {withCoupon && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 rounded-lg border border-[#E5E7EB] p-3 bg-[#FAFAFA]">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-lg border border-[#E5E7EB] p-3 bg-[#FAFAFA]">
             <Field label="Code">
               <Input value={coupon.code} maxLength={30} onChange={(e) => setCoupon({ ...coupon, code: e.target.value.toUpperCase() })} />
             </Field>
@@ -361,7 +361,7 @@ export function ProgramSettingsDialog({ open, onClose, canEdit }: { open: boolea
                   Block if: {text}
                 </label>
               ))}
-              <div className="flex items-center gap-2 text-sm text-[#374151] pt-1">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 text-sm text-[#374151] pt-1">
                 After a rejection, the same email can apply again after
                 <Input type="number" min={0} max={3650} className="w-20" value={c.duplicateCheck.reapplyAfterRejectionDays} onChange={(e) => dup("reapplyAfterRejectionDays", Number(e.target.value))} />
                 days

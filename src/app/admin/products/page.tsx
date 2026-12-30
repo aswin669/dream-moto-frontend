@@ -599,7 +599,7 @@ export default function AdminProductsPage() {
                     setCategoryFilter("All");
                     setPage(1);
                   }}
-                  className="w-36"
+                  className="w-full sm:w-36"
                 >
                   {brandOptions.map((opt) => (
                     <option key={opt.value} value={opt.value === "all" ? "All" : opt.value}>
@@ -614,7 +614,7 @@ export default function AdminProductsPage() {
                     setCategoryFilter(e.target.value);
                     setPage(1);
                   }}
-                  className="w-40"
+                  className="w-full sm:w-40"
                 >
                   <option value="All">All Categories</option>
                   {filteredCategoriesForSelect.map((c) => (
@@ -630,7 +630,7 @@ export default function AdminProductsPage() {
                     setStockFilter(e.target.value as "All" | "in" | "low" | "out");
                     setPage(1);
                   }}
-                  className="w-32"
+                  className="w-full sm:w-32"
                 >
                   <option value="All">All Stock</option>
                   <option value="in">In stock</option>
@@ -644,7 +644,7 @@ export default function AdminProductsPage() {
                     setStatusFilter(e.target.value as "All" | ProductStatus);
                     setPage(1);
                   }}
-                  className="w-32"
+                  className="w-full sm:w-32"
                 >
                   <option value="All">All Status</option>
                   <option value="Active">Active</option>
@@ -656,6 +656,7 @@ export default function AdminProductsPage() {
                   variant="outline"
                   onClick={fetchProducts}
                   disabled={loading}
+                  className="w-full sm:w-auto"
                 >
                   <RefreshCw
                     className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}
@@ -714,12 +715,12 @@ export default function AdminProductsPage() {
               <strong className="text-[#111111]">{selectedIds.size}</strong>{" "}
               selected
             </span>
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              <Store className="w-3.5 h-3.5 text-[#6B7280]" />
+            <div className="w-full sm:w-auto sm:ml-auto flex flex-wrap items-center gap-2">
+              <Store className="hidden sm:block w-3.5 h-3.5 text-[#6B7280]" />
               <Select
                 value={bulkStore}
                 onChange={(e) => setBulkStore(e.target.value as CategoryStore)}
-                className="w-36"
+                className="w-full sm:w-36"
               >
                 {STOREFRONT_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>

@@ -297,7 +297,7 @@ export default function AdminCustomersPage() {
                 setStoreFilter(e.target.value as "All" | CategoryStore);
                 setPage(1);
               }}
-              className="w-40"
+              className="w-full sm:w-40"
             >
               {brandOptions.map((opt) => (
                 <option key={opt.value} value={opt.value === "all" ? "All" : opt.value}>
@@ -312,7 +312,7 @@ export default function AdminCustomersPage() {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="w-36"
+              className="w-full sm:w-36"
             >
               <option value="All">All Statuses</option>
               <option value="ACTIVE">ACTIVE</option>
@@ -323,7 +323,7 @@ export default function AdminCustomersPage() {
               variant="outline"
               onClick={fetchCustomers}
               disabled={loading}
-              className="ml-auto"
+              className="w-full sm:w-auto sm:ml-auto"
             >
               <RefreshCw
                 className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}

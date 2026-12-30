@@ -783,7 +783,24 @@
   .dh-trust-item { width: auto; margin: 0; border: 0; }
   .dh-head { flex-wrap: wrap; }
   .dh-title span, .dh-title em { white-space: normal; }
-  .dh-products { grid-template-columns: minmax(0, 1fr); }
+  /* Bestsellers swipe sideways, the next card peeking in. The gradient band is the
+     row's own background here, so it stays still while the cards move. */
+  .dh-featured { padding-bottom: 0; }
+  .dh-products {
+    display: flex;
+    margin: 76px calc(-1 * var(--dh-gut)) 0;
+    padding: 4px var(--dh-gut) 80px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--dh-gut);
+    scrollbar-width: none;
+    background: linear-gradient(165.96deg, #0e0f0f 0%, #260e0d 40%, var(--dh-red) 100%) 0 135px / 100% calc(100% - 135px) no-repeat;
+  }
+  .dh-products::-webkit-scrollbar { display: none; }
+  .dh-products::before { content: none; }
+  .dh-products-note { flex: 1; }
+  .dh-card { flex: 0 0 min(300px, 82vw); min-width: 0; scroll-snap-align: start; }
   .dh-store-all { min-height: 460px; padding: 28px; }
   .dh-store p { left: 28px; right: 100px; bottom: 28px; max-width: none; }
   .dh-store p br { display: none; }

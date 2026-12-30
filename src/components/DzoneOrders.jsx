@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Package } from 'lucide-react';
 import { cancelMyOrder, downloadInvoice, requestReturn, trackOrderByNumber } from '@/lib/ordersApi';
 import { lastPaymentFailure, payCheckoutOnline } from '@/lib/paymentsApi';
 
@@ -352,7 +353,11 @@ export function DzoneMyOrders({ orders, loading, onChanged, notify, onBuyAgain }
       {loading ? (
         <p className="dzo-muted">Loading orders…</p>
       ) : orders.length === 0 ? (
-        <p className="dzo-muted">No orders placed yet.</p>
+        <div className="dzo-empty">
+          <span><Package size={32} aria-hidden="true" /></span>
+          <b>No orders yet</b>
+          <p className="dzo-muted">Your orders will show here once you place one.</p>
+        </div>
       ) : (
         <div className="dzo-list">
           {orders.map((ord) => {

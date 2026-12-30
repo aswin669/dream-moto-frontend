@@ -128,7 +128,7 @@ export function Dialog({
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
       <div
         className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
         onClick={onClose}
@@ -142,7 +142,7 @@ export function Dialog({
           maxWidth
         )}
       >
-        <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[#E5E7EB]">
+        <div className="flex items-start justify-between gap-4 px-4 sm:px-6 py-4 border-b border-[#E5E7EB]">
           <div>
             <h3 className="text-base font-semibold text-[#111111]">{title}</h3>
             {description && (
@@ -158,7 +158,7 @@ export function Dialog({
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-6 overflow-y-auto">{children}</div>
+        <div className="p-4 sm:p-6 overflow-y-auto">{children}</div>
       </div>
     </div>
   );
