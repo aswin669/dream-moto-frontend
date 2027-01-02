@@ -16,6 +16,7 @@ import { CUSTOMER_USER_KEY } from '@/lib/customerAuth';
 import { needsOptions } from '@/lib/productOptions';
 import { getWishlist } from '@/lib/wishlistApi';
 import { DzoneMyOrders } from './DzoneOrders';
+import PasswordInput from './PasswordInput';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
 
@@ -55,9 +56,8 @@ function PasswordForm({ notify }) {
   const field = (key, id, label, autoComplete) => (
     <div className="dz-form-field">
       <label htmlFor={id}>{label}</label>
-      <input
+      <PasswordInput
         id={id}
-        type="password"
         required
         minLength={key === 'current' ? undefined : 8}
         autoComplete={autoComplete}

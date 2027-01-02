@@ -1776,3 +1776,10 @@ body{overflow-x:clip}
   .product-grid .add-btn{font-size:14px;font-weight:600}
   #accountTabContent [style*="flex-wrap"]>.btn{letter-spacing:0;font-size:14px!important}
 }
+/* Password box with its show/hide eye */
+.password-box{position:relative}
+.form-group .password-box input{width:100%;padding-right:50px}
+.password-box input::-ms-reveal{display:none}
+.password-box button{position:absolute;top:0;right:2px;bottom:0;width:46px;display:grid;place-items:center;padding:0;border:0;background:none;color:#aaa;cursor:pointer}
+.password-box button:hover{color:#fff}
+.password-box button:not(.on) .eye-slash{display:none}

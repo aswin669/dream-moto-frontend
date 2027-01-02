@@ -35,6 +35,7 @@ import { getFeaturedReviews } from '@/lib/reviewsApi';
 import { validateCoupon } from '@/lib/marketingApi';
 import DzoneFooter from './DzoneFooter';
 import DzoneShop from './DzoneShop';
+import PasswordInput from './PasswordInput';
 import { HeartIcon } from './DzoneShopSections';
 import DzoneAccount, { ShopWishlist } from './DzoneAccount';
 import { listAddresses } from '@/lib/accountApi';
@@ -1457,9 +1458,8 @@ export default function DzoneHome({ startInShop = false, initialShopProduct = nu
                   {authTab !== 'forgot' && (
                     <div className="dz-form-field">
                       <label htmlFor="dzAuthPassword">PASSWORD *</label>
-                      <input
+                      <PasswordInput
                         id="dzAuthPassword"
-                        type="password"
                         required
                         minLength={authTab === 'register' ? 8 : undefined}
                         autoComplete={authTab === 'register' ? 'new-password' : 'current-password'}

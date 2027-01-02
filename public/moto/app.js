@@ -2484,15 +2484,15 @@
         <form id="passwordForm" style="display:flex; flex-direction:column; gap:16px; max-width:540px;">
           <div class="form-group">
             <label for="pwCurrent">CURRENT PASSWORD</label>
-            <input id="pwCurrent" type="password" autocomplete="current-password" required>
+            <div class="password-box"><input id="pwCurrent" type="password" autocomplete="current-password" required>${PASSWORD_EYE}</div>
           </div>
           <div class="form-group">
             <label for="pwNew">NEW PASSWORD</label>
-            <input id="pwNew" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters">
+            <div class="password-box"><input id="pwNew" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters">${PASSWORD_EYE}</div>
           </div>
           <div class="form-group">
             <label for="pwRepeat">REPEAT NEW PASSWORD</label>
-            <input id="pwRepeat" type="password" autocomplete="new-password" minlength="8" required>
+            <div class="password-box"><input id="pwRepeat" type="password" autocomplete="new-password" minlength="8" required>${PASSWORD_EYE}</div>
           </div>
           <div id="pwMessage" role="alert" style="font-size:12px; color:#ff8b8e;"></div>
           <button class="btn btn-red" type="submit" style="width:fit-content;">Change password <i class="dm-arrow" aria-hidden="true"></i></button>
@@ -2735,6 +2735,9 @@
     openModal('#modalAuth');
   }
 
+  // The eye inside every password box. Clicks are handled in setupEventListeners.
+  const PASSWORD_EYE = `<button type="button" data-toggle-password aria-label="Show password"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M3 3l18 18"/></svg></button>`;
+
   function renderAuthModalContent() {
     const content = $('#authModalContent');
     if (!content) return;
@@ -2755,7 +2758,7 @@
           </div>
           <div class="form-group">
             <label>PASSWORD *</label>
-            <input id="loginPassword" type="password" required placeholder="••••••••">
+            <div class="password-box"><input id="loginPassword" type="password" required placeholder="••••••••">${PASSWORD_EYE}</div>
           </div>
           <button class="btn btn-red" type="submit" id="authLoginSubmitBtn" style="margin-top:6px;">Log in to your account <i class="dm-arrow" aria-hidden="true"></i></button>
         </form>
@@ -2776,7 +2779,7 @@
           </div>
           <div class="form-group">
             <label>CREATE PASSWORD *</label>
-            <input id="regPass" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters">
+            <div class="password-box"><input id="regPass" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters">${PASSWORD_EYE}</div>
           </div>
           <button class="btn btn-red" type="submit" id="authRegisterSubmitBtn" style="margin-top:6px;">Create account <i class="dm-arrow" aria-hidden="true"></i></button>
         </form>
@@ -3004,6 +3007,16 @@
 
     // Global click delegation
     document.addEventListener('click', e => {
+      const eye = e.target.closest('[data-toggle-password]');
+      if (eye) {
+        const input = eye.parentElement.querySelector('input');
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        eye.classList.toggle('on', show);
+        eye.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+        return;
+      }
+
       // The bell's list and the phone menu close on a click anywhere else.
       if (!e.target.closest('#alertsBtn, #alertsList')) showAlerts(false);
       if (!e.target.closest('#mobileMenu, #mainNav')) showMenu(false);

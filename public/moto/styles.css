@@ -1869,3 +1869,10 @@ body{overflow-x:clip}
 }
 /* Small tablets: one more icon in the header, so everything sits a little closer. */
 @media(min-width:761px) and (max-width:860px){.site-header{padding:0 14px;gap:8px}.site-header .brand img{width:124px}.main-nav{gap:9px}.header-actions{gap:0}.header-actions .icon-btn{padding-left:5px;padding-right:5px}}
+/* Password box with its show/hide eye */
+.password-box{position:relative}
+.form-group .password-box input{width:100%;padding-right:50px}
+.password-box input::-ms-reveal{display:none}
+.password-box button{position:absolute;top:0;right:2px;bottom:0;width:46px;display:grid;place-items:center;padding:0;border:0;background:none;color:#aaa;cursor:pointer}
+.password-box button:hover{color:#fff}
+.password-box button:not(.on) .eye-slash{display:none}

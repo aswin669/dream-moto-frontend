@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import AuthLinkCard, { useLinkToken } from '@/components/AuthLinkCard';
+import PasswordInput from '@/components/PasswordInput';
 import { resetPassword } from '@/lib/customerAuth';
 
 /** Opened from the link in the "reset your password" email. */
@@ -50,11 +51,11 @@ export default function ResetPassword() {
       <form onSubmit={submit}>
         <div className="dz-form-field">
           <label htmlFor="newPassword">NEW PASSWORD (AT LEAST 8 CHARACTERS)</label>
-          <input id="newPassword" type="password" required minLength={8} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordInput id="newPassword" required minLength={8} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>
         <div className="dz-form-field">
           <label htmlFor="repeatPassword">REPEAT NEW PASSWORD</label>
-          <input id="repeatPassword" type="password" required minLength={8} autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
+          <PasswordInput id="repeatPassword" required minLength={8} autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
         </div>
         {error && <p className="dzo-error" role="alert">{error}</p>}
         <button type="submit" className="dz-btn-primary" style={{ border: 0 }} disabled={state === 'saving' || token === null}>
